@@ -4,7 +4,7 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 import {
   COPY_PROJECTION_PROPERTY, CopyLines, appendCopyLines, asCopyLines, cloneCopyLines,
   copyRowSelection, copyRowText, copySegment, forgetCopyProjection, projectCopyLines,
-  projectFrameCopy, projectRailCopy, readCopyProjection, rememberCopyProjection,
+  projectFrameCopy, projectRailCopy, readCopyProjection, rememberCopyProjection, rememberFrameCopy,
 } from "../src/copy.ts";
 
 /** @param {import("../src/copy.ts").CopyProjection["rows"]} rows */
@@ -160,4 +160,10 @@ test("projection memory accepts only matching visible prefixes and can be forgot
   rememberCopyProjection(owner, 9, rows, projection);
   forgetCopyProjection(owner);
   assert.equal(Object.hasOwn(owner, COPY_PROJECTION_PROPERTY), false);
+
+  const conventional = ["╭───────╮", "│ body  │", "╰───────╯"];
+  assert.deepEqual(rememberFrameCopy(owner, "test:helper", 9, conventional, 6), conventional);
+  assert.equal(copyRowSelection(owner.piCopyProjection.rows[0], 0, 9), undefined);
+  assert.equal(copyRowSelection(owner.piCopyProjection.rows[1], 0, 9), " body");
+  assert.equal(copyRowSelection(owner.piCopyProjection.rows[2], 0, 9), undefined);
 });

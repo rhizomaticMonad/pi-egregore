@@ -190,8 +190,15 @@ export function projectCopyRows(surfaceId: string, width: number, renderedRows: 
 /** Project a conventional top-rail/content/bottom-rail frame. `padding` counts
  * semantic blank edge rows inside the frame; `height` can exclude native rows
  * after the bottom rail (for example Composer completion menus). */
+export interface FrameCopyOptions {
+  inset?: number;
+  padding?: number;
+  bottom?: number;
+  height?: number;
+}
+
 export function projectFrameCopy(surfaceId: string, width: number, renderedRows: readonly string[], revision: string | number,
-  options: { inset?: number; padding?: number; bottom?: number; height?: number } = {}): CopyProjection {
+  options: FrameCopyOptions = {}): CopyProjection {
   const bottom = options.bottom ?? renderedRows.length - 1;
   const height = options.height ?? bottom + 1;
   const inset = options.inset ?? 0, padding = options.padding ?? 0;
@@ -201,6 +208,16 @@ export function projectFrameCopy(surfaceId: string, width: number, renderedRows:
     if (end > start) regions.push({ row, start, end });
   }
   return projectCopyRows(surfaceId, width, renderedRows.slice(0, height), revision, regions);
+}
+
+/** Publish the conventional semantic projection for a frame in one operation.
+ * Rails, side edges, inset and optional padding stay decoration; body cells are
+ * copyable content. The projection is validated against the exact rendered rows
+ * before it is attached to the component owner. */
+export function rememberFrameCopy(owner: object, surfaceId: string, width: number, renderedRows: readonly string[], revision: string | number,
+  options: FrameCopyOptions = {}): string[] {
+  return rememberCopyProjection(owner, width, renderedRows,
+    projectFrameCopy(surfaceId, width, renderedRows, revision, options));
 }
 
 /** Project collapsed tool rows: the left rail and its following space are

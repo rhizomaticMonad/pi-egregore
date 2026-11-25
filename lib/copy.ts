@@ -14,6 +14,6 @@ export const {
   COPY_PROJECTION_PROPERTY, copySegment, readCopyProjection, copyRowSelection, copyRowText,
   CopyLines, asCopyLines, cloneCopyLines, appendCopyLines,
   visibleCopyText, projectCopyRows, projectCopyLines, projectFrameCopy, projectRailCopy,
-  rememberCopyProjection, forgetCopyProjection, copyProjectionOf,
+  rememberCopyProjection, rememberFrameCopy, forgetCopyProjection, copyProjectionOf,
 } = copy;
 export type * from "pi-agent-contracts/copy";

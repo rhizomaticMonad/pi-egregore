@@ -6,6 +6,9 @@ runtime validators, layout helpers and the versioned `pi.events` IDs for the
 Egregore/Tasks dock (`./dock`), the Ask posted-question protocol
 (`./posted`) and semantic fullscreen-copy projections (`./copy`). No components, React-style callbacks, settings writers, or plan and
 answer mutation live here — a consumer validates what it receives and renders it
-itself. The repository owns these modules; compatibility is versioned by the
+itself. `rememberFrameCopy` is the conventional framed-surface adapter: rails,
+side edges, inset and padding remain decoration while body cells are copyable.
+The component still owns render lifecycle and the host still owns selection.
+The repository owns these modules; compatibility is versioned by the
 `:vN` suffix inside each event ID, so a new field shape is published as a new ID
 rather than redefining an existing one.
