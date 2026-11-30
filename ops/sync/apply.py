@@ -8,9 +8,15 @@ device state such as `deviceId` and the default model survives. The Egregore pac
 source is stored as the `@EGREGORE@` token and replaced with the active release, the one
 value that must differ between machines.
 
-Themes are copied into the agent directory and bundled skills into the Agent Skills
+Themes, appearance preferences and bundled skills are copied when their bytes differ.
+Themes and preferences land in the agent directory; skills land in the Agent Skills
 location `~/.agents/skills`, which Pi discovers alongside the agent directory and where
-this profile keeps its other skills. Files are written only when their bytes differ.
+this profile keeps its other skills.
+
+`ops/config/prefs/` carries the Egregore appearance authority (`pi-egregore.json`), the
+Composer preferences (`pi-composer.json`) and the Tasks dock preferences
+(`pi-tasks.json`). Because these are appearance, not machine state, the release owns
+them: a local `/egregore` change is overwritten on the next sync. Edit them here.
 """
 import argparse
 import json
@@ -72,6 +78,7 @@ def copy_resources(agent, config=CONFIG, skills_root=None):
     skills_root = Path(skills_root) if skills_root is not None else Path.home() / ".agents/skills"
     written = []
     for source_root, target_root in ((config / "themes", agent / "themes"),
+                                     (config / "prefs", agent),
                                      (config / "skills", skills_root)):
         if not source_root.is_dir():
             continue

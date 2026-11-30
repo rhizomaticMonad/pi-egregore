@@ -20,7 +20,8 @@ The job never syncs credentials, updates Pi itself or restarts Pi. Updating Pi i
 
 - `settings.json` holds the shared keys: `packages`, `extensions`, `skills`, `prompts`, `theme`, `defaultTools` and the display preferences. Keys the file does not name, such as `deviceId`, `defaultProvider`, `defaultModel` and `lastChangelogVersion`, are left untouched, so device state survives.
 - `themes/` holds the custom themes, currently the Rex pair generated on the Mac by `~/.pi/agent/scripts/rex-theme.mjs`. Copying them here is how Linux machines get the same colors.
-- `skills/` holds skills that should exist on every machine, currently `socratic-tutor`.
+- `prefs/` holds the Egregore appearance authority: `pi-egregore.json` (footer, Composer rails and customisation), `pi-composer.json` and `pi-tasks.json`. Appearance is not machine state, so the release owns these files and a local `/egregore` change is overwritten on the next sync.
+- `skills/` holds skills that should exist on every machine.
 
 `ops/sync/apply.py` merges those keys over the machine's settings and copies changed theme and skill files. The Egregore package source is written as the `@EGREGORE@` token in `settings.json` and replaced with the active release path, since that path genuinely differs per machine. Every other list entry is literal and portable: relative sources like `../workspaces/pi-vim` and `../../code/pi-update-impact` resolve from the settings file's directory, so the same bytes resolve under `~/.pi/` and `~` on any machine.
 

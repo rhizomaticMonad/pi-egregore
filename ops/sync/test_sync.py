@@ -19,8 +19,10 @@ class SharedConfigTest(unittest.TestCase):
             (release / "ops/sync").mkdir(parents=True)
             (config / "themes").mkdir(parents=True)
             (config / "skills/socratic-tutor").mkdir(parents=True)
+            (config / "prefs").mkdir(parents=True)
             (config / "themes/night.json").write_text('{"name": "night"}')
             (config / "skills/socratic-tutor/SKILL.md").write_text("---\nname: socratic-tutor\n---\n")
+            (config / "prefs/pi-egregore.json").write_text('{"version": 1, "density": "compact"}')
             (config / "settings.json").write_text(json.dumps({
                 "theme": "night",
                 "packages": [{"source": "@EGREGORE@", "extensions": ["+a.ts"]}, "npm:kept"],
@@ -42,6 +44,8 @@ class SharedConfigTest(unittest.TestCase):
                                        "extensions": ["+builtin:codemode"], "tuiMode": "fullscreen"})
             self.assertIn(agent / "themes/night.json", changed)
             self.assertIn(skills / "socratic-tutor/SKILL.md", changed)
+            self.assertEqual((agent / "pi-egregore.json").read_text(), '{"version": 1, "density": "compact"}')
+            self.assertIn(agent / "pi-egregore.json", changed)
             self.assertTrue((root / "backups").is_dir())
 
             raw = settings.read_bytes()
