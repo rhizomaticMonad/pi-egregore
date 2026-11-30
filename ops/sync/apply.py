@@ -8,8 +8,9 @@ device state such as `deviceId` and the default model survives. The Egregore pac
 source is stored as the `@EGREGORE@` token and replaced with the active release, the one
 value that must differ between machines.
 
-Themes and bundled skills under `ops/config/` are copied when their bytes differ.
-Nothing is written when nothing changed.
+Themes are copied into the agent directory and bundled skills into the Agent Skills
+location `~/.agents/skills`, which Pi discovers alongside the agent directory and where
+this profile keeps its other skills. Files are written only when their bytes differ.
 """
 import argparse
 import json
@@ -67,10 +68,11 @@ def backup(settings, raw, backups):
         stale.unlink(missing_ok=True)
 
 
-def copy_resources(agent, config=CONFIG):
+def copy_resources(agent, config=CONFIG, skills_root=None):
+    skills_root = Path(skills_root) if skills_root is not None else Path.home() / ".agents/skills"
     written = []
     for source_root, target_root in ((config / "themes", agent / "themes"),
-                                     (config / "skills", agent / "skills")):
+                                     (config / "skills", skills_root)):
         if not source_root.is_dir():
             continue
         for source in sorted(path for path in source_root.rglob("*") if path.is_file()):
@@ -80,7 +82,7 @@ def copy_resources(agent, config=CONFIG):
     return written
 
 
-def apply(active, source=HERE, agent=None, backups=None):
+def apply(active, source=HERE, agent=None, backups=None, skills_root=None):
     """Merge shared settings into the agent directory and install bundled resources.
 
     `source` is the release whose `../config` is authoritative. Returns the paths that
@@ -99,7 +101,7 @@ def apply(active, source=HERE, agent=None, backups=None):
     if changed:
         backup(settings, raw, Path(backups) if backups is not None else None)
         write_if_changed(settings, (json.dumps(merged, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
-    return changed + copy_resources(agent, config)
+    return changed + copy_resources(agent, config, skills_root)
 
 
 def main(argv=None):
@@ -112,9 +114,11 @@ def main(argv=None):
                         help=f"Pi agent directory (default: ${'PI_CODING_AGENT_DIR'} or ~/.pi/agent)")
     parser.add_argument("--backups", type=Path, default=None,
                         help="Directory for settings backups (default: alongside the release)")
+    parser.add_argument("--skills-root", type=Path, default=None,
+                        help="Skills directory (default: ~/.agents/skills)")
     args = parser.parse_args(argv)
     backups = args.backups if args.backups is not None else args.active.parent
-    changed = apply(args.active, args.source, args.agent, backups)
+    changed = apply(args.active, args.source, args.agent, backups, args.skills_root)
     print("\n".join(f"Wrote {path}" for path in changed) if changed else "Shared configuration already current",
           flush=True)
 

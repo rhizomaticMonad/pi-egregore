@@ -34,17 +34,18 @@ class SharedConfigTest(unittest.TestCase):
             settings.write_text(json.dumps(device))
             active = root / "current"
 
-            changed = apply.apply(active, release / "ops/sync", agent, root / "backups")
+            skills = root / "agents/skills"
+            changed = apply.apply(active, release / "ops/sync", agent, root / "backups", skills)
             applied = json.loads(settings.read_text())
             self.assertEqual(applied, {**device, "theme": "night",
                                        "packages": [{"source": str(active), "extensions": ["+a.ts"]}, "npm:kept"],
                                        "extensions": ["+builtin:codemode"], "tuiMode": "fullscreen"})
             self.assertIn(agent / "themes/night.json", changed)
-            self.assertIn(agent / "skills/socratic-tutor/SKILL.md", changed)
+            self.assertIn(skills / "socratic-tutor/SKILL.md", changed)
             self.assertTrue((root / "backups").is_dir())
 
             raw = settings.read_bytes()
-            self.assertEqual(apply.apply(active, release / "ops/sync", agent, root / "backups"), [])
+            self.assertEqual(apply.apply(active, release / "ops/sync", agent, root / "backups", skills), [])
             self.assertEqual(settings.read_bytes(), raw)
 
     def test_substitutes_only_the_egregore_token(self):
