@@ -2,6 +2,7 @@
 """Fetch, check and activate Pi Egregore releases without touching a dev checkout."""
 import argparse
 import fcntl
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -70,6 +71,7 @@ def sync():
     candidate = RELEASES / revision
     if ACTIVE.is_symlink() and ACTIVE.resolve() == candidate:
         print(f"Already current: {revision}", flush=True)
+        apply_config()
         return
     if ACTIVE.is_symlink():
         git("merge-base", "--is-ancestor", ACTIVE.resolve().name, revision)
@@ -95,6 +97,23 @@ def sync():
         link.symlink_to(candidate, target_is_directory=True)
         link.replace(ACTIVE)
     print(f"Activated {revision}", flush=True)
+    apply_config()
+
+
+def apply_config():
+    """Apply the shared Pi configuration from the active release.
+
+    The release owns both the code and the configuration it ships, so the module is
+    loaded from ACTIVE rather than from this script's own copy.
+    """
+    source = ACTIVE / "ops/sync/apply.py"
+    if not source.is_file():
+        return
+    spec = importlib.util.spec_from_file_location("egregore_apply", source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for path in module.apply(ACTIVE, backups=STATE):
+        print(f"Wrote {path}", flush=True)
 
 
 def register(settings, replace):

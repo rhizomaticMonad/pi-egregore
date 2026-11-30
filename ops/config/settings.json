@@ -1,0 +1,111 @@
+{
+  "packages": [
+    {
+      "source": "@EGREGORE@",
+      "extensions": [
+        "+packages/pi-ask/extensions/questions.ts",
+        "+extensions/pi-tasks/index.ts"
+      ]
+    },
+    {
+      "source": "npm:pi-observational-memory",
+      "extensions": [
+        "-src/index.ts"
+      ]
+    },
+    {
+      "source": "../workspaces/pi-vim",
+      "extensions": [
+        "-index.ts"
+      ]
+    },
+    {
+      "source": "npm:pi-web-access",
+      "extensions": [
+        "+dist/index.js"
+      ]
+    },
+    "../../code/pi-update-impact",
+    "npm:@tintinweb/pi-subagents"
+  ],
+  "extensions": [
+    "-extensions/pi-tasks/index.ts",
+    "-extensions/harness-learning/index.ts",
+    "-extensions/failure-journal/index.ts",
+    "-extensions/autonomic.ts",
+    "-extensions/ingest/index.ts",
+    "-extensions/orca-agent-status.ts",
+    "-extensions/orca-prefill.ts",
+    "-extensions/orca-titlebar-spinner.ts",
+    "-extensions/tuios-agent-state.ts",
+    "-extensions/tuios-mailbox/index.ts",
+    "-extensions/tuios-shell/index.ts",
+    "-extensions/tuios-session-name.ts",
+    "-extensions/tuios-watch/index.ts",
+    "-extensions/subagent/index.ts",
+    "-extensions/nvim-buffer/index.ts",
+    "-extensions/queued-reload/index.ts",
+    "-extensions/text-me/index.ts",
+    "-builtin:llama.cpp",
+    "+builtin:mcp",
+    "+builtin:codemode",
+    "-extensions/session-name-prompt.ts"
+  ],
+  "skills": [
+    "-skills/ask-jev/SKILL.md",
+    "-skills/tinyfish-authenticated/SKILL.md",
+    "-skills/tinyfish-automation/SKILL.md",
+    "-skills/tinyfish-browser/SKILL.md",
+    "-skills/tinyfish-monitor/SKILL.md",
+    "-skills/tinyfish-research/SKILL.md",
+    "-skills/tinyfish-web/SKILL.md",
+    "-skills/reverse-engineer-anything/SKILL.md",
+    "-skills/orchestration/SKILL.md",
+    "-skills/orca-cli/SKILL.md",
+    "-skills/anatomy/SKILL.md",
+    "-skills/monid/SKILL.md",
+    "-skills/obs-vps-recording/SKILL.md",
+    "-skills/deploy-to-vercel/SKILL.md",
+    "-skills/design-inspiration/SKILL.md",
+    "-skills/diataxis/SKILL.md",
+    "-skills/local-recon/SKILL.md",
+    "-skills/obsidian-vault-hosting/SKILL.md",
+    "-skills/ux-design/SKILL.md",
+    "-skills/agent-reach/SKILL.md",
+    "-skills/tailscale-skill/README.md",
+    "-skills/tailscale-skill/skills/tailscale/SKILL.md",
+    "-skills/autonomic-ingest/SKILL.md",
+    "-skills/debate/SKILL.md",
+    "-skills/decipher/SKILL.md",
+    "-skills/tldraw-offline/SKILL.md",
+    "-skills/text-me/SKILL.md",
+    "+skills/rex/SKILL.md",
+    "+skills/firecrawl-local/SKILL.md",
+    "+skills/typesafe-ai/SKILL.md",
+    "-skills/photoshop-text-assets/SKILL.md",
+    "+skills/better/SKILL.md"
+  ],
+  "prompts": [
+    "-prompts/ask.md",
+    "-prompts/debate.md",
+    "-prompts/digest.md",
+    "-prompts/last-chance.md",
+    "-prompts/orchestrate.md",
+    "-prompts/think.md"
+  ],
+  "theme": "rex-light/rex-dark",
+  "defaultTools": [
+    "+codemode"
+  ],
+  "editorPaddingX": 2,
+  "outputPad": 1,
+  "tuiMode": "fullscreen",
+  "steeringMode": "all",
+  "followUpMode": "all",
+  "hideThinkingBlock": true,
+  "doubleEscapeAction": "tree",
+  "treeFilterMode": "no-tools",
+  "markdown": {
+    "mermaid": "streaming"
+  }
+}
