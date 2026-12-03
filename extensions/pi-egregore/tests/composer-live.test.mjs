@@ -255,9 +255,10 @@ test("composer top-right shows only a recorded user-send time in user red, with 
   assert.match(plain(composerMessageRail(theme, 100, egregore, now, "Alchemy")), /Next: review tests/);
   egregore.lastUserSentAt = () => at;
   const sent = composerMessageRail(theme, 100, egregore, now, "Alchemy");
-  const seconds = new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
-  assert.ok(plain(sent).includes(`${COMPOSER_ICONS.sent} ${seconds}`));
-  assert.ok(sent.includes(theme.style(` ${COMPOSER_ICONS.sent} ${seconds} `, { fg: userFrameColor(theme), bold: true })), "time uses the user identity color");
+  const minutes = new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
+  assert.ok(plain(sent).includes(minutes));
+  assert.doesNotMatch(plain(sent), new RegExp(COMPOSER_ICONS.sent), "the sent time carries no send glyph");
+  assert.ok(sent.includes(theme.style(` ${minutes} `, { fg: userFrameColor(theme), bold: true })), "time uses the user identity color");
   assert.doesNotMatch(plain(sent), /Next: review tests/);
   assert.equal(sent, composerMessageRail(theme, 100, egregore, now + 20_000, "Alchemy"), "recorded time does not tick");
   assert.match(plain(composerMessageRail(theme, 100, egregore, now, "Alchemy", "↑ 3 more")), /↑ 3 more/);

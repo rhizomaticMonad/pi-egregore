@@ -110,17 +110,20 @@ test("stock Sent and directory rails follow the existing icon preference without
   const h = egregore();
   const top = () => plain(appearanceRow(theme, 140, h.egregore, "top", new Date(2026, 9, 8, 12, 31).valueOf()));
   const bottom = () => plain(appearanceRow(theme, 140, h.egregore, "bottom", 0));
-  assert.match(top(), new RegExp(`${COMPOSER_ICONS.sent} \\d{2}:\\d{2}:\\d{2}`));
+  assert.match(top(), /\d{2}:\d{2}/);
+  assert.doesNotMatch(top(), new RegExp(COMPOSER_ICONS.sent), "the sent time has no send glyph");
   assert.doesNotMatch(top(), /Sent \d/);
+  assert.doesNotMatch(top(), /:\d{2}:\d{2}/, "minute precision only");
   assert.ok(bottom().includes(`${COMPOSER_ICONS.directory} /project/界面`));
   assert.equal(h.egregore.layout.appearance.elements.model.color, "text");
   h.egregore.layout.icons = "plain";
-  assert.match(top(), /Sent \d{2}:\d{2}:\d{2}/);
+  assert.match(top(), /Sent \d{2}:\d{2}/);
   assert.doesNotMatch(bottom(), new RegExp(COMPOSER_ICONS.directory));
   assert.ok(bottom().includes("/project/界面"));
   h.egregore.layout.icons = "nerd";
   h.egregore.layout.appearance.elements.sentTime.text = "Posted {value}";
-  assert.match(top(), new RegExp(`${COMPOSER_ICONS.sent} Posted \\d`), "custom text remains intact");
+  assert.match(top(), / Posted \d/);
+  assert.doesNotMatch(top(), new RegExp(COMPOSER_ICONS.sent), "custom text keeps its own words, not a glyph");
   await h.discard();
 });
 

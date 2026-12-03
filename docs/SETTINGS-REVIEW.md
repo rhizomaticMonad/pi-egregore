@@ -125,7 +125,7 @@ These controls style Egregore's overview, not the stored plan or standalone fall
 | Footer: Selection shimmer | Brief keyboard selection cue; hover remains static |
 | Footer: Style preset | Footer-row treatment, not the input border; empty rows explain the limit |
 | Footer: Accent color | Footer palette; semantic warnings remain distinct |
-| Footer: Icons | Nerd Font/plain metadata and Sent labels; does not require special fonts in Plain |
+| Footer: Icons | Nerd Font/plain footer and input metadata; Sent times carry no glyph; Plain needs no special font |
 | Footer: Directory | Full path/folder/hidden from real cwd |
 | Footer: Footer motion | Real-work effects or off; settings suspend motion |
 | Context: Context usage | Actual capacity, counts/percent/automatic/off; thresholds 75%/90% |

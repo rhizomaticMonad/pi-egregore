@@ -46,7 +46,7 @@ export function composerMessageRail(theme: Theme, width: number, egregore: Egreg
   // The native scroll indicator wins. A real user-send time takes priority over
   // the optional task hint; the hint can return before the first recorded send.
   const right = hint ? quietFrameLabel(theme, ` ${hint} `, border)
-    : width >= 42 && sent ? styledSentLabel(theme, sent, userFrameColor(theme), "user", egregore.layout?.icons)
+    : width >= 42 && sent ? styledSentLabel(theme, sent, userFrameColor(theme), "user")
     : width >= 66 && next ? quietFrameLabel(theme, ` Next: ${next} `, border) : "";
   // Center stays cell-centered. Reserve the status and a modest right slot first;
   // frameRail can shorten a long time before hiding the session identity.

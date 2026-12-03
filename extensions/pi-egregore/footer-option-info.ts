@@ -10,7 +10,7 @@ export const LABELS: Record<FooterOption, string> = {
   toolLabels: "Tool label treatment", questionLabels: "Question label treatment", selectionShimmer: "Selection shimmer",
 };
 export const DESCRIPTIONS: Partial<Record<FooterOption, string>> = {
-  icons: "Nerd Font glyphs or plain text for footer/input metadata and Sent labels. Plain text needs no special font.",
+  icons: "Nerd Font glyphs or plain text for footer and input metadata. Sent times have no glyph either way and stay hh:mm. Plain text needs no special font.",
   directory: "Full path, folder name or hidden. The path comes from the real working directory.",
   selectionShimmer: "One brief selection highlight on keyboard navigation. Hover stays still. Off keeps the steady focus and selection cues.",
   style: "Style for parts placed in footer rows. It does not recolor the input border; empty footer rows have nothing to demonstrate.",

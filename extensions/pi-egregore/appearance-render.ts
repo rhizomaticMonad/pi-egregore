@@ -82,9 +82,10 @@ export function appearanceRow(theme: Theme, width: number, egregore: EgregoreSta
       const template = id === "sentTime" && p.icons === "nerd" && e.text === "Sent {value}" ? "{value}" : e.text;
       let text = template.replaceAll("{value}", clean(values[id]));
       if (id === "session" && text) text = ` ${text} `;
-      const icon = p.icons === "nerd" ? (COMPOSER_ICONS as Record<string, string>)[id === "sentTime" ? "sent" : id === "branch" ? "git" : id]
+      const icon = p.icons === "nerd" ? (COMPOSER_ICONS as Record<string, string>)[id === "branch" ? "git" : id]
         : id === "branch" ? "⑂" : !framed ? ({ directory: "dir", git: "git", session: "session", context: "ctx" } as Record<string, string>)[id] : "";
-      if (icon && (id === "sentTime" || id === "directory" || id === "branch" || !framed)) text = `${icon} ${text}`;
+      // A sent time is a fact, not an action: it carries no send glyph.
+      if (icon && (id === "directory" || id === "branch" || !framed)) text = `${icon} ${text}`;
       if (!framed) {
         const tone = id === "git" && data?.git?.conflicts || id === "context" && (data?.usage?.percent ?? 0) >= 90 ? "error"
           : id === "context" && (data?.usage?.percent ?? 0) >= 75 ? "warning" : undefined;

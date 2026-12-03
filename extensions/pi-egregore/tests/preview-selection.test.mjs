@@ -105,7 +105,7 @@ for (const [room, selected, target, scope] of [
   ["Input", "Assistant status", "Chat title", "Actual chat 界面"],
   ["Tasks", "Border and motion", "Progress", "3 of 6 done · 1 blocked"],
   ["Ask", "Question title", "Question text", "Which option suits this sample?"],
-  ["Transcript", "Chat identity", "Sourced Sent time", "9:41:05 AM"],
+  ["Transcript", "Chat identity", "Sourced Sent time", "9:41 AM"],
 ]) test(`${room}: hover inspects without selection, edits or native-state mutation; keyboard restores selection`, async () => {
   const h = egregore({ ...FOOTER_DEFAULTS, motion: "off", selectionShimmer: "off" });
   try {

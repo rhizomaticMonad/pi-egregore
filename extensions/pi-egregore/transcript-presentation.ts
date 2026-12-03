@@ -43,7 +43,7 @@ export function toolIdentity(theme: Theme, label: string, color: ReturnType<type
 export const matchedToolStatus = (style: TranscriptAppearance, failedOrAttention: boolean): boolean => style.tools.status === "matched" && !failedOrAttention;
 
 /** Synthetic facts, never a session message or tool call. Hit regions come from actually rendered labels. */
-export function transcriptPreview(theme: Theme, width: number, style: TranscriptAppearance, group: "chat" | "tools", icons: FooterPrefs["icons"] = "nerd", density: FooterPrefs["density"] = "spaced"):
+export function transcriptPreview(theme: Theme, width: number, style: TranscriptAppearance, group: "chat" | "tools", density: FooterPrefs["density"] = "spaced"):
   { rows: string[]; hits: TranscriptHit[] } {
   if (width < 24) return { rows: ["Preview needs 24 columns".slice(0, width)], hits: [] };
   const rows: string[] = [], hits: TranscriptHit[] = [];
@@ -60,15 +60,15 @@ export function transcriptPreview(theme: Theme, width: number, style: Transcript
   };
   if (group === "chat") {
     const user = userFrameColor(theme), assistant = assistantFrameColor(theme);
-    const userSent = style.chat.showSent ? sentLabel("9:41:05 AM", icons) : "";
-    const assistantSent = style.chat.showSent ? sentLabel("9:42:09 AM", icons) : "";
+    const userSent = style.chat.showSent ? sentLabel("9:41 AM") : "";
+    const assistantSent = style.chat.showSent ? sentLabel("9:42 AM") : "";
     const userRows = frameRows({ theme, width, rows: messageBodyRows(["  Sample user message"], density), color: user,
-      corners: { topLeft: theme.style(" jordan ", { fg: user, bold: true }), [style.chat.sentPosition]: styledSentLabel(theme, style.chat.showSent ? "9:41:05 AM" : "", user, "user", icons) },
+      corners: { topLeft: theme.style(" jordan ", { fg: user, bold: true }), [style.chat.sentPosition]: styledSentLabel(theme, style.chat.showSent ? "9:41 AM" : "", user, "user") },
       surface: (text, cells) => composerSurface(theme, text, cells) });
     add(userRows, [{ id: "chatIdentity", text: " jordan ", y: 0, affected: false }, { id: "chatSent", text: userSent, y: userRows.length - 1 }], "chatFrame");
     const assistantRows = frameRows({ theme, width, rows: messageBodyRows(["  Sample assistant reply"], density), color: assistant,
       corners: { topLeft: assistantIdentity(theme, " Assistant ", assistant, style),
-        [style.chat.sentPosition]: styledSentLabel(theme, style.chat.showSent ? "9:42:09 AM" : "", assistant, "matched", icons) },
+        [style.chat.sentPosition]: styledSentLabel(theme, style.chat.showSent ? "9:42 AM" : "", assistant, "matched") },
       surface: (text, cells) => composerSurface(theme, text, cells) });
     add(assistantRows, [{ id: "chatIdentity", text: " Assistant ", y: 0 }, { id: "chatSent", text: assistantSent, y: assistantRows.length - 1 }], "chatFrame");
   } else {

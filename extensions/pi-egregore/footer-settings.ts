@@ -238,7 +238,7 @@ export async function chooseFooter(ctx: ExtensionCommandContext, initial: Footer
         const askView = pane === "ask" && askStyle(true) ? connectPreview(theme, questionPreview(theme, width, askStyle(true)!),
           askTarget, { frameId: "frame", phase: targetPhase }) : undefined;
         const transcriptView = pane === "transcript" && transcriptStyle(true) ? connectPreview(theme,
-          transcriptPreview(theme, place, transcriptStyle(true)!, transcriptTarget.startsWith("chat") ? "chat" : "tools", draft.icons, (auditionPrefs ?? draft).density),
+          transcriptPreview(theme, place, transcriptStyle(true)!, transcriptTarget.startsWith("chat") ? "chat" : "tools", (auditionPrefs ?? draft).density),
           transcriptTarget, { frameId: transcriptTarget.startsWith("chat") ? "chatFrame" : "toolFrame", phase: targetPhase }) : undefined;
         const generalView = pane === "general" ? connectPreview(theme, generalPreview(theme, place, displayPrefs),
           inspected?.room === "general" ? inspected.id : "identity", { frameId: "spacing", phase: targetPhase }) : undefined;

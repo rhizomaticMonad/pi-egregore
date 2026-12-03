@@ -73,7 +73,7 @@ test('General and Transcript message examples demonstrate the exact same symmetr
     initTheme(appearance, false);
     for (const width of [24, 40, 90]) for (const density of ['spaced', 'compact']) {
       const prefs = { displayName: 'Alex 界面', density };
-      for (const sample of [generalPreview(theme, width, prefs), transcriptPreview(theme, width, transcriptDefaults(), 'chat', 'plain', density)]) {
+      for (const sample of [generalPreview(theme, width, prefs), transcriptPreview(theme, width, transcriptDefaults(), 'chat', density)]) {
         const perMessage = sample.rows.length / 2, first = sample.rows.slice(0, perMessage), second = sample.rows.slice(perMessage);
         for (const rows of [first, second]) {
           const body = interior(rows);

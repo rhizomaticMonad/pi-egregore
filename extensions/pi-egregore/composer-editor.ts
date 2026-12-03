@@ -40,8 +40,10 @@ export function dressComposerEditor(editor: EditorComponent, ctx: () => Extensio
     if (canFrame) {
       const nativeWidth = framed ? width - 2 : Math.max(3, width);
       // The native wrapper needs at least three content cells for CJK + cursor.
+      // The frame edge is the rail, so one inner cell puts the draft on the same column
+      // as framed message text; the old second cell pushed the Composer out of line.
       appliedPadding = egregore.footerPickerOpen || egregore.prefs.enabled
-        ? Math.min(2, Math.max(0, Math.floor((nativeWidth - 3) / 2))) : oldPadding;
+        ? Math.min(1, Math.max(0, Math.floor((nativeWidth - 3) / 2))) : oldPadding;
       padded.setPaddingX!(appliedPadding!);
     }
     if (!framed) return railRows(original.render.call(editor, Math.max(3, width)).map(line => truncateToWidth(line, Math.max(0, width), "")), box);

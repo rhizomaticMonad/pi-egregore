@@ -159,7 +159,7 @@ test("chat frames show only sourced times: user send times and reply finish time
     frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs, users, replies }));
     const firstTime = sentTime(users[0].timestamp, prefs, Date.now());
     const secondTime = sentTime(users[1].timestamp, prefs, Date.now());
-    const label = time => `${COMPOSER_ICONS.sent} ${time}`;
+    const label = time => time;
     assert.ok(plain(first.render(70).at(-1)).includes(label(firstTime)));
     assert.ok(first.render(70).at(-1).includes(theme.style(` ${label(firstTime)} `, { fg: userFrameColor(theme), bold: true })), "user timestamp matches the user frame red");
     assert.ok(plain(second.render(70).at(-1)).includes(label(secondTime)));
@@ -184,7 +184,7 @@ test("chat frames show only sourced times: user send times and reply finish time
       "moving the label and quieting the assistant identity do not mute the timestamp");
     assert.doesNotMatch(plain(synthetic.render(70).at(-1)), /Sent /);
     prefs.icons = "plain";
-    assert.ok(plain(first.render(70).at(-1)).includes(`Sent ${firstTime}`), "plain mode retains a readable label");
+    assert.ok(plain(first.render(70).at(-1)).includes(firstTime), "the icon preference never changes the time itself");
     assert.doesNotMatch(plain(first.render(70).at(-1)), new RegExp(COMPOSER_ICONS.sent));
     prefs.transcript.chat.showSent = false;
     assert.ok(!plain(first.render(70).at(-1)).includes(firstTime), "saved transcript section takes precedence over legacy field");
@@ -292,6 +292,6 @@ test("a reply without a recorded finish shows no time rather than its start", ()
   const prefs = { messageTime: "on", timestamps: "24h", icons: "nerd" };
   try {
     frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs, users: [], replies: new Map() }));
-    assert.doesNotMatch(plain(assistant.render(70).at(-1)), /\d{2}:\d{2}:\d{2}/);
+    assert.doesNotMatch(plain(assistant.render(70).at(-1)), /\d{2}:\d{2}/, 'no invented minute-precision time either');
   } finally { frames.dispose(); }
 });

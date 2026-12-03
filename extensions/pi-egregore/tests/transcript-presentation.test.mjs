@@ -26,8 +26,7 @@ test('transcript list and synthetic preview select only visible labels; Undo/Dis
   const h = egregore();
   h.click('[Transcript]');
   assert.match(h.rows().join('\n'), /Example messages · nothing is sent/);
-  const { COMPOSER_ICONS } = await jiti.import(join(source, 'composer-icons.ts'));
-  h.click(`${COMPOSER_ICONS.sent} 9:41:05 AM`);
+  h.click('9:41 AM');
   assert.match(h.rows().join('\n'), /Egregore · Transcript · Sourced Sent time/);
   h.click('Sent position'); h.pick('bottomLeft');
   assert.equal(h.latest.transcript.chat.sentPosition, 'bottomLeft');
