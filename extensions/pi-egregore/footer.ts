@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { wrapTextWithAnsi, type TUI } from "@earendil-works/pi-tui";
@@ -8,7 +8,7 @@ import { DOCK } from "pi-agent-contracts/dock";
 import { shouldAnimate, type EgregoreState } from "./state.ts";
 import { composerStatus } from "./composer-live.ts";
 import { composerInset, composerPadding, composerSurface } from "./composer-style.ts";
-import { ActivityClock, FOOTER_DEFAULTS, FOOTER_ENTRY, activityParts, clean, parseGit, type FooterPrefs, type GitState, recordedTime } from "./footer-state.ts";
+import { ActivityClock, FOOTER_DEFAULTS, FOOTER_ENTRY, activityParts, clean, parseGit, staleMarker, type FooterPrefs, type GitBase, type GitState, recordedTime } from "./footer-state.ts";
 import { loadEgregorePrefs, egregoreSnapshot, EGREGORE_SETTINGS, EGREGORE_VERSION } from "./settings-files.ts";
 import { footerRows, timingRows } from "./footer-view.ts";
 import { chooseFooter } from "./footer-settings.ts";
@@ -38,6 +38,8 @@ export function registerEgregoreAppearance(pi: ExtensionAPI, egregore: EgregoreS
   let git: GitState | undefined, gitUnavailable = false, lastGitAt = 0;
   let gitJob: AbortController | undefined, generation = 0, pickerOpen = false;
   const gitProcesses = new Set<Promise<void>>();
+  /** Repository paths and the base ref change rarely; resolve them once per checkout, not per poll. */
+  let gitRoots: { cwd: string; dirs?: { git: string; common: string }; base?: string } = { cwd: "" };
   let pickerAbort: AbortController | undefined, pickerBaseline: FooterPrefs | undefined;
   const cancelPicker = () => {
     if (pickerBaseline) { prefs = pickerBaseline; egregore.layout = prefs; }
@@ -106,18 +108,70 @@ export function registerEgregoreAppearance(pi: ExtensionAPI, egregore: EgregoreS
   }
   pi.events.on(DOCK.host, afterDock);
   pi.events.on(DOCK.update, afterDock);
+  /** One read-only Git read, tracked like the status check so shutdown waits for real closure. */
+  function readGit(cwd: string, args: string[], job: AbortController): Promise<string | undefined> {
+    return new Promise(resolve => {
+      const child = execFile("git", ["--no-optional-locks", "-C", cwd, ...args],
+        { timeout: 3000, maxBuffer: 1024 * 1024, encoding: "utf8", signal: job.signal, env: { ...process.env, LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0" } },
+        (error, stdout) => resolve(error ? undefined : String(stdout ?? "")));
+      const closed = new Promise<void>(done => child.once("close", () => done()));
+      gitProcesses.add(closed);
+      void closed.then(() => gitProcesses.delete(closed));
+    });
+  }
+  /** A remote's default branch, else main or master. Local refs only: never a fetch. */
+  async function resolveBase(cwd: string, job: AbortController): Promise<void> {
+    if (gitRoots.cwd !== cwd) gitRoots = { cwd };
+    if (!gitRoots.dirs) {
+      const out = (await readGit(cwd, ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], job) ?? "").split("\n");
+      if (out[0] && out[1]) gitRoots.dirs = { git: out[0], common: out[1] };
+    }
+    if (gitRoots.base) return;
+    const head = await readGit(cwd, ["rev-parse", "--abbrev-ref", "refs/remotes/origin/HEAD"], job);
+    if (head?.trim()) { gitRoots.base = head.trim(); return; }
+    for (const name of ["origin/main", "origin/master"])
+      if ((await readGit(cwd, ["rev-parse", "--abbrev-ref", `refs/remotes/${name}`], job))?.trim()) { gitRoots.base = name; return; }
+  }
+  /** When this ref was last confirmed: the newest of the last fetch and the ref's own write. */
+  async function fetchedAt(dirs: { git: string; common: string }, base: string): Promise<number | undefined> {
+    let newest: number | undefined;
+    for (const path of [join(dirs.git, "FETCH_HEAD"), join(dirs.common, "refs", "remotes", base)]) {
+      try { const at = (await stat(path)).mtimeMs; newest = newest === undefined ? at : Math.max(newest, at); } catch { /* try the next source */ }
+    }
+    // A ref that exists only in the pack file falls back to the pack's own last write.
+    if (newest === undefined) try { newest = (await stat(join(dirs.common, "packed-refs"))).mtimeMs; } catch { /* unknown */ }
+    return newest;
+  }
+  /** Commits the base branch has that this branch lacks, plus how old that answer is. */
+  async function describeBase(cwd: string, job: AbortController): Promise<GitBase | undefined> {
+    await resolveBase(cwd, job);
+    const base = gitRoots.base, dirs = gitRoots.dirs;
+    if (!base || !dirs) return undefined;
+    const counts = await readGit(cwd, ["rev-list", "--left-right", "--count", `HEAD...${base}`], job);
+    const behind = Number(counts?.trim().split(/\s+/)[1]);
+    if (!Number.isFinite(behind) || behind <= 0) return undefined;
+    return { name: base, behind, stale: staleMarker(await fetchedAt(dirs, base), Date.now()) };
+  }
   function pollGit(force = false) {
     if (!ctx || (prefs.git === "off" && !(composer() && prefs.appearance?.elements.branch.visible)) || gitJob || (!force && Date.now() - lastGitAt < 10000)) return;
     lastGitAt = Date.now();
+    // Both count-bearing modes need the base read; counts/simple do not.
+    const withBase = prefs.git === "detailed" || prefs.git === "commits";
     const gen = generation, cwd = ctx.cwd, job = new AbortController(); gitJob = job;
     const child = execFile("git", ["--no-optional-locks", "-C", cwd, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"],
       { timeout: 3000, maxBuffer: 2 * 1024 * 1024, encoding: "utf8", signal: job.signal, env: { ...process.env, LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0" } },
       (error, stdout, stderr) => {
         if (gitJob === job) gitJob = undefined;
         if (gen !== generation) return;
-        if (error) { git = undefined; gitUnavailable = !stderr.includes("not a git repository"); }
-        else { git = parseGit(stdout); gitUnavailable = false; }
-        refresh();
+        if (error) { git = undefined; gitUnavailable = !stderr.includes("not a git repository"); refresh(); return; }
+        const parsed = parseGit(stdout);
+        // Base counts are optional detail: a failure leaves the ordinary Git field intact.
+        void (withBase ? describeBase(cwd, job).catch(() => undefined) : Promise.resolve(undefined)).then(base => {
+          if (gen !== generation) return;
+          git = base ? { ...parsed, base } : parsed;
+          gitUnavailable = false;
+          refresh();
+        });
       });
     // Abort reports an error before Windows necessarily releases the cwd handle.
     // Wait for actual process/stdio closure at shutdown, not just the callback.
@@ -207,7 +261,7 @@ export function registerEgregoreAppearance(pi: ExtensionAPI, egregore: EgregoreS
       context.ui.notify(`Egregore settings could not be read: ${String(error)}. Using defaults; saved files are unchanged.`, "warning");
     }
     promptPauses.length = 0;
-    restore(context); git = undefined; gitUnavailable = false; lastGitAt = 0;
+    restore(context); git = undefined; gitUnavailable = false; lastGitAt = 0; gitRoots = { cwd: "" };
     install(context); pollGit(true);
     wake();
   });

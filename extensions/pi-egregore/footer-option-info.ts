@@ -20,7 +20,7 @@ export const DESCRIPTIONS: Partial<Record<FooterOption, string>> = {
   motion: "Footer effects during real work, or off. Egregore motion-off also wins. Settings and input dialogs remain still.",
   bar: "Blocks, dots or a thin line for Classic. Other treatments draw their own rails.",
   color: "Footer colors only. Semantic uses role colors; Theme follows Pi. Warning and error meanings stay distinct.",
-  git: "Local Git details only: staged, changed, untracked, conflicts and locally known ahead/behind counts. No network fetch.",
+  git: "Local Git details only: file counts and commit counts together, commit counts alone, or file counts alone. No network fetch.",
   gitLabels: "Symbols are compact; Words explain file counts. Zero counts stay hidden.",
   thinking: "Show the selected thinking level beside the model at the composer bottom-right (or in the ordinary footer outside Composer).",
   context: "Real context capacity used. Automatic adapts to width; unknown usage is —. Warnings begin at 75% and 90%.",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, utimesSync, writeFileSync, mkdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { jiti, source, root, initTheme, theme, visibleWidth, plain, kb } from "./host.mjs";
 const state = await jiti.import(join(source, "footer-state.ts"));
-const { FOOTER_DEFAULTS: defaults, OPTIONS, FOOTER_ENTRY, footerPrefs, parseGit, gitLabel, ActivityClock, activityParts, stamp, clean } = state;
+const { FOOTER_DEFAULTS: defaults, OPTIONS, FOOTER_ENTRY, footerPrefs, parseGit, gitLabel, baseBranchName, shortAge, staleMarker, ActivityClock, activityParts, stamp, clean } = state;
 const { footerRows, contextText, timingRows } = await jiti.import(join(source, "footer-view.ts"));
 const { registerEgregoreAppearance, saveFooter } = await jiti.import(join(source, "footer.ts"));
 const { chooseFooter, OTHER_OPTIONS } = await jiti.import(join(source, "footer-settings.ts"));
@@ -69,6 +69,39 @@ test("Git parser handles rename source, overlaps, conflicts, detached/unborn and
   assert.equal(parseGit("# branch.oid abcdef1234\0# branch.head (detached)\0").branch, "@abcdef1");
   assert.equal(parseGit("# branch.oid (initial)\0# branch.head main\0").branch, "main");
   assert.equal(parseGit("1 .M S..U 160000 160000 160000 a b submodule\0").changed, 1);
+});
+
+test("Git base marker: ⇣ behind origin/main, one ↓ on the base branch, and an honest fetch age", () => {
+  const g = (base, patch = {}) => ({ branch: "feat/x", staged: 0, changed: 0, untracked: 0, conflicts: 0, ahead: 0, behind: 0, detached: false, base, ...patch });
+  const base = (behind, stale = "") => ({ name: "origin/main", behind, stale });
+  assert.equal(gitLabel(g(base(2)), defaults), "feat/x ✓ ⇣2");
+  assert.equal(gitLabel(g(base(2, "·3d")), defaults), "feat/x ✓ ⇣2 ·3d");
+  assert.equal(gitLabel(g(base(0)), defaults), "feat/x ✓");
+  assert.equal(gitLabel(g(base(2)), { ...defaults, git: "counts" }), "feat/x ✓", "base detail belongs to detailed mode only");
+  assert.equal(gitLabel(g(base(2)), defaults, true), "feat/x ✓", "a narrow pane keeps the branch and drops counts");
+  // Commits mode drops file counts and keeps only commit counts.
+  const messy = g(base(2), { staged: 1, changed: 2, untracked: 3, ahead: 1 });
+  assert.equal(gitLabel(messy, defaults), "feat/x +1 ~2 ?3 ↑1 ⇣2");
+  assert.equal(gitLabel(messy, { ...defaults, git: "commits" }), "feat/x ↑1 ⇣2");
+  assert.equal(gitLabel({ ...messy, conflicts: 1 }, { ...defaults, git: "commits" }), "feat/x !1 ↑1 ⇣2", "conflicts stay visible in every mode");
+  assert.equal(gitLabel(g(base(2)), { ...defaults, git: "commits" }), "feat/x ✓ ⇣2");
+  assert.equal(gitLabel(g(base(2), { branch: "main" }), { ...defaults, git: "commits" }), "main ✓ ↓2");
+  assert.equal(gitLabel(messy, { ...defaults, git: "commits" }, true), "feat/x *", "narrow panes keep one dirty marker and no counts");
+  assert.ok(OPTIONS.git.includes("commits"));
+  // On the base branch both numbers describe the same commits, so it stays one familiar ↓.
+  assert.equal(gitLabel(g(base(2), { branch: "main" }), defaults), "main ✓ ↓2");
+  assert.equal(gitLabel(g(base(2), { branch: "main", behind: 2 }), defaults), "main ✓ ↓2");
+  // Unpushed work and a moved base are different facts: both stay visible.
+  assert.equal(gitLabel(g(base(2), { ahead: 1, behind: 1 }), defaults), "feat/x ✓ ↑1 ↓1 ⇣2");
+  assert.equal(baseBranchName("origin/main"), "main");
+  assert.equal(baseBranchName("upstream/team/release"), "team/release");
+  assert.equal(baseBranchName("main"), "main");
+  assert.equal(shortAge(3 * 3_600_000), "3h");
+  assert.equal(shortAge(5 * 86_400_000), "5d");
+  assert.equal(shortAge(400 * 86_400_000), "1y");
+  assert.equal(staleMarker(undefined, 0), "", "an unknown fetch time is not claimed to be fresh or old");
+  assert.equal(staleMarker(1000, 1000 + 60_000), "", "a recent read needs no marker");
+  assert.equal(staleMarker(0, 3 * 3_600_000), "·3h");
 });
 
 test("real Git fixtures: filenames, rename records, untracked files and ahead/behind", async () => {
@@ -361,4 +394,43 @@ test("nonterminal modes do not install components, timers, or timing metadata", 
     try { await h.emit("session_start"); await h.emit("agent_start"); await h.emit("agent_settled"); assert.equal(h.subscriptions, 0); assert.equal(h.widgets.size, 0); assert.equal(h.entries.length, 0); }
     finally { await h.close(); }
   }
+});
+
+test("footer shows commits origin/main has that the branch lacks, and says when that count is old", async () => {
+  const h = await harness();
+  const git = (...args) => execFileSync("git", ["-C", h.scratch, ...args], { encoding: "utf8" }).trim();
+  try {
+    git("init", "-b", "main");
+    git("config", "user.email", "test@example.invalid"); git("config", "user.name", "Test"); git("config", "commit.gpgsign", "false");
+    writeFileSync(join(h.scratch, "a"), "one\n"); git("add", "a"); git("commit", "-m", "initial");
+    git("checkout", "-b", "feat/x"); writeFileSync(join(h.scratch, "b"), "two\n"); git("add", "b"); git("commit", "-m", "branch work");
+    git("checkout", "main");
+    writeFileSync(join(h.scratch, "a"), "two\n"); git("commit", "-am", "main moved once");
+    writeFileSync(join(h.scratch, "a"), "three\n"); git("commit", "-am", "main moved twice");
+    // Local refs only: no remote, no fetch, exactly what the footer is allowed to read.
+    git("update-ref", "refs/remotes/origin/main", "main");
+    git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+    git("checkout", "feat/x");
+    await h.emit("session_start");
+    const shown = async (pattern) => {
+      const deadline = Date.now() + 3000; let text = "";
+      while (Date.now() < deadline) {
+        text = h.footer.render(120).map(plain).join(" ");
+        if (pattern.test(text)) return text;
+        await wait(20);
+      }
+      return text;
+    };
+    const fresh = await shown(/⇣2/);
+    assert.match(fresh, /feat\/x/);
+    assert.match(fresh, /⇣2/, fresh);
+    assert.doesNotMatch(fresh, /⇣2 ·[0-9]/, `a just-written ref is not marked stale: ${fresh}`);
+    // The number is only as good as the last read of the remote: an old ref must say so.
+    const old = new Date(Date.now() - 3 * 86_400_000);
+    utimesSync(join(h.scratch, ".git", "refs", "remotes", "origin", "main"), old, old);
+    await wait(2100);
+    await h.emit("tool_execution_end");
+    const aged = await shown(/⇣2 ·3d/);
+    assert.match(aged, /⇣2 ·3d/, `an old ref carries its age: ${aged}`);
+  } finally { await h.close(); }
 });

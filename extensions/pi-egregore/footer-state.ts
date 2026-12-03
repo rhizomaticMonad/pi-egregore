@@ -14,7 +14,7 @@ export const OPTIONS = {
   shape: ["pill", "rail"],
   icons: ["nerd", "plain"],
   directory: ["path", "folder", "off"],
-  git: ["detailed", "counts", "simple", "off"],
+  git: ["detailed", "commits", "counts", "simple", "off"],
   gitLabels: ["symbols", "labels"],
   session: ["on", "off"], model: ["on", "off"], thinking: ["on", "off"],
   context: ["adaptive", "counts", "percent", "off"],
@@ -77,9 +77,32 @@ export function duration(ms: number): string {
   if (s < 86400) return `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
   return `${Math.floor(s / 86400)}d ${Math.floor(s / 3600) % 24}h`;
 }
+/** Commits the base branch has that this branch lacks, from the last locally known ref. */
+export interface GitBase {
+  name: string; behind: number; stale: string;
+}
 export interface GitState {
   branch: string; staged: number; changed: number; untracked: number; conflicts: number;
-  ahead: number; behind: number; detached: boolean;
+  ahead: number; behind: number; detached: boolean; base?: GitBase;
+}
+/** A ref age older than this is marked, so a stale count never reads as current. */
+export const STALE_AFTER = 3_600_000;
+export function baseBranchName(name: string): string {
+  const slash = name.indexOf("/");
+  return slash < 0 ? name : name.slice(slash + 1);
+}
+/** Footer-sized age: 3h, 5d, 2y. */
+export function shortAge(ms: number): string {
+  const hours = Math.floor(Math.max(0, ms) / 3_600_000);
+  if (hours < 24) return `${Math.max(1, hours)}h`;
+  const days = Math.floor(hours / 24);
+  return days < 365 ? `${days}d` : `${Math.floor(days / 365)}y`;
+}
+/** Empty while the ref is fresh or its fetch time is unknown; never invents a fetch. */
+export function staleMarker(fetchedAt: number | undefined, now: number): string {
+  if (fetchedAt === undefined) return "";
+  const age = now - fetchedAt;
+  return age >= STALE_AFTER ? `·${shortAge(age)}` : "";
 }
 /** --porcelain=v2 -z: consume rename source records separately, never parse filenames as status. */
 export function parseGit(text: string): GitState {
@@ -107,15 +130,24 @@ export function gitLabel(g: GitState, prefs: FooterPrefs, compact = false): stri
   const bits = [g.branch];
   if (g.conflicts) bits.push(`!${g.conflicts}`);
   const dirty = g.staged + g.changed + g.untracked + g.conflicts > 0;
+  const commitsOnly = prefs.git === "commits";
   if (prefs.git === "simple" || compact) { if (dirty) bits.push("*"); }
-  else {
+  else if (!commitsOnly) {
     const labels = prefs.gitLabels === "labels";
     if (g.staged) bits.push(`${labels ? "staged:" : "+"}${g.staged}`);
     if (g.changed) bits.push(`${labels ? "changed:" : "~"}${g.changed}`);
     if (g.untracked) bits.push(`${labels ? "new:" : "?"}${g.untracked}`);
   }
   if (!dirty) bits.push("✓");
-  if (prefs.git === "detailed" && !compact) { if (g.ahead) bits.push(`↑${g.ahead}`); if (g.behind) bits.push(`↓${g.behind}`); }
+  if ((prefs.git === "detailed" || commitsOnly) && !compact) {
+    if (g.ahead) bits.push(`↑${g.ahead}`);
+    const base = g.base, onBase = !!base && g.branch === baseBranchName(base.name);
+    // On the base branch itself both counts describe the same commits; show one close arrow.
+    const behind = onBase ? Math.max(g.behind, base!.behind) : g.behind;
+    if (behind) bits.push(`↓${behind}`);
+    // Base commits this branch lacks: its own marker, distinct from the upstream arrows.
+    if (base && !onBase && base.behind > 0) bits.push(`⇣${base.behind}${base.stale ? ` ${base.stale}` : ""}`);
+  }
   return bits.join(" ");
 }
 

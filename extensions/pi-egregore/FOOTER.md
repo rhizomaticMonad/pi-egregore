@@ -138,11 +138,14 @@ A deliberately hidden title or a pane too narrow for the center slot remains hid
 - `?1`: one untracked file.
 - `!1`: one conflicted file; warnings remain prominent when compact.
 - `↑2 ↓1`: commits ahead/behind the locally known upstream.
+- `⇣2`: commits the base branch has that this branch does not. The base is the remote's default branch, normally `origin/main`, read from local refs. `⇣2 ·3d` adds how long ago that ref was last confirmed, so an old count never reads as current. On the base branch itself the two counts are the same commits and appear once, as `↓2`.
 - `✓`: clean working tree, not necessarily pushed.
 
 These are file counts, not line counts; staged/unstaged counts can overlap. Zero counts are hidden. The picker also offers descriptive labels.
 
-Git is read asynchronously, at most one request at a time, normally every ten seconds and after relevant events. Requests have a three-second timeout and two-MiB output cap. No fetch or other network request occurs. Non-repositories show no Git field; failed/oversized checks show `—` rather than stale or false clean state.
+Git has five modes: **Detailed** shows file counts and commit counts, **Commits** shows commit counts only, **Counts** shows file counts only, **Simple** shows the branch and a `*` when the tree is dirty, and **Off** hides the field. Conflicts and `✓` are not file counts and appear in whichever counting mode is on.
+
+Git is read asynchronously, at most one request at a time, normally every ten seconds and after relevant events. Requests have a three-second timeout and two-MiB output cap. Detailed mode also counts commits the base branch has that this branch lacks and reads when that ref was last confirmed; both come from local refs, and the ref name and repository paths are resolved once per checkout rather than every poll. No fetch or other network request occurs, so the count is only as current as the last fetch made by you or another tool. Non-repositories show no Git field; failed/oversized checks show `—` rather than stale or false clean state.
 
 ## Activity strip
 
