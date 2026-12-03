@@ -34,7 +34,7 @@ export function readAskAppearance(value: unknown, legacy?: unknown): AskAppearan
   return out;
 }
 /** Read once per interaction. Missing, malformed or future-version settings retain safe defaults. */
-export function savedEgregoreVisuals(): { appearance: AskAppearance; density: "spaced" | "compact" } {
+export function savedEgregoreVisuals(): { appearance: AskAppearance; density: "spaced" | "compact"; motion: "work" | "off" } {
   for (const name of ["pi-egregore.json", "pi-workspace.json", "pi-footer.json"]) {
     let text: string;
     try { text = readFileSync(join(getAgentDir(), name), "utf8"); }
@@ -43,9 +43,9 @@ export function savedEgregoreVisuals(): { appearance: AskAppearance; density: "s
       const raw = JSON.parse(text);
       if (name !== "pi-footer.json" && raw?.version !== 1) break;
       return { appearance: readAskAppearance(raw?.ask, raw?.questionLabels) ?? askAppearanceDefaults(),
-        density: raw?.density === "compact" ? "compact" : "spaced" };
+        density: raw?.density === "compact" ? "compact" : "spaced", motion: raw?.motion === "off" ? "off" : "work" };
     } catch { break; } // A broken primary file must not silently defer to old preferences.
   }
-  return { appearance: askAppearanceDefaults(), density: "spaced" };
+  return { appearance: askAppearanceDefaults(), density: "spaced", motion: "work" };
 }
 export function savedAskAppearance(): AskAppearance { return savedEgregoreVisuals().appearance; }

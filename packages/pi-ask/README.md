@@ -73,9 +73,9 @@ The footer shows the keys that apply right now; F2 More lists everything else.
 | Ctrl+R | Regenerate unanswered questions |
 | Ctrl+C | Clear the answer or selection; in a note, discard the edit |
 | Esc | Go back one level; at the top, close (asks first if you've entered anything) |
-| F2 | More actions, including pin, clear and discard |
+| F2 | More actions, including collapse, clear and discard |
 
-**Collapse.** The top-right **Collapse** label collapses the panel to a one-line bar so you can read the transcript; click the bar or press Enter to reopen it. The pin lasts for the session.
+**Collapse.** The top-right **Collapse** label shrinks the panel to a small frame holding only its controls, centered in the panel's column so you can read the transcript; the frame's own **Expand** corner, a click anywhere on it, or Enter brings the panel back. The frame carries the question set's progress and never holds an editor, so it cannot answer for you. Collapsing is remembered until you expand, and expanding keeps later questions in the set open. One short transition marks the change; motion-off settings leave it still.
 
 ## Tool parameters
 

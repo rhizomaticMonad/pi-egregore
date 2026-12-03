@@ -38,7 +38,7 @@ function setup(questions: QuestionDef[], rows = 40, fullscreen = false) {
 	const { tui, scrolled } = runtime(rows, fullscreen);
 	const results: unknown[] = [];
 	const form = new TabbedQuestions(questions, questionViewport(tui), theme, getKeybindings(), value => { results.push(value); });
-	const shell = frameQuestion(form, theme, tui);
+	const shell = frameQuestion(form, theme, tui, { motion: "off" });
 	shell.focused = true;
 	return { form, shell, scrolled, results, view: (width = 80) => sanitizeDisplayText(shell.render(width).join("\n")),
 		bare: (width = 80) => shell.render(width).map((row: string) => stripVTControlCharacters(row)) };
@@ -51,13 +51,19 @@ function click(shell: any, text: string, width = 80) {
 	return shell.handleMouse({ type: "click", button: "left", x: rows[y].indexOf(text), y, width, height: rows.length,
 		screenX: rows[y].indexOf(text), screenY: y, shift: false, alt: false, ctrl: false });
 }
-/**
- * The pin is session state shared by live frames, so every test starts and ends
- * pinned. It is only reachable through the panel's own controls.
- */
-function ensurePinned(shell: any, width = 80) {
-	if (shell.render(width).length === 1) click(shell, "Pin");
-	if (!stripVTControlCharacters(shell.render(width)[0]).includes("Collapse")) click(shell, "Pin");
+/** Live frames start expanded; these tests drive the panel through its own corner control. */
+function ensureExpanded(shell: any, width = 80) {
+	if (shell.render(width).length <= 3) click(shell, "Expand");
+}
+/** Width math in these tests needs real zero-width styling; the tag theme counts its tags as cells. */
+const plainTheme = { fg: (_role: string, text: string) => text, bg: (_role: string, text: string) => text, bold: (text: string) => text };
+function setupPlain(questions: QuestionDef[], rows = 40, fullscreen = false) {
+	const { tui, scrolled } = runtime(rows, fullscreen);
+	const form = new TabbedQuestions(questions, questionViewport(tui), plainTheme, getKeybindings(), () => {});
+	const shell = frameQuestion(form, plainTheme, tui, { motion: "off" });
+	shell.focused = true;
+	return { form, shell, scrolled, view: (width = 80) => sanitizeDisplayText(shell.render(width).join("\n")),
+		bare: (width = 80) => shell.render(width).map((row: string) => stripVTControlCharacters(row)) };
 }
 
 test("the keybind bar names + Note for choices and Tab Note for free text", () => {
@@ -150,43 +156,47 @@ test("an empty askText form closes immediately and a draft one asks", async () =
 	assert.equal(await draftPending, null);
 });
 
-test("the compact bar keeps the question one line away from the transcript", () => {
-	const h = setup([freeText, single]);
-	ensurePinned(h.shell);
-	assert.match(h.bare()[0], /Collapse/, "a pinned panel names its corner action");
+test("the collapsed frame keeps its controls, framed and centered", () => {
+	const h = setupPlain([freeText, single]);
+	ensureExpanded(h.shell);
+	assert.match(h.bare()[0], / Collapse /, "an open panel names its corner action");
 	assert.deepEqual(click(h.shell, "Collapse"), { handled: true, focus: true });
 	const collapsed = h.shell.render(80);
-	assert.equal(collapsed.length, 1, "an unpinned panel is a single bottom row");
-	const bar = stripVTControlCharacters(collapsed[0]);
-	for (const part of ["Pin", "Esc dismiss", savedAskAppearance().title, "1 of 2"]) assert.ok(bar.includes(part), part);
-	assert.ok(!collapsed[0].includes(CURSOR_MARKER), "the bar holds no editable field");
-	assert.equal(visibleWidth(collapsed[0]), 80);
+	assert.equal(collapsed.length, 3, "a collapsed panel is a small frame, not a one-line bar");
+	const rows = h.bare();
+	const pad = visibleWidth(rows[0]!.slice(0, rows[0]!.indexOf("┏")));
+	assert.ok(pad > 0, "the frame does not hug the left edge");
+	assert.equal(pad, 80 - pad - visibleWidth(rows[0]!.trim()), "the frame is centered in the terminal width");
+	for (const part of ["Questions", "Esc dismiss", "Enter expand", "1 of 2", "F2 More"]) assert.ok(rows.join(" ").includes(part), part);
+	assert.match(rows[0]!, / Expand /, "the corner names what a click does");
+	assert.ok(!rows.join(" ").includes("Pin"), "the pin vocabulary is gone");
+	assert.ok(!rows.join(" ").includes("PgUp/PgDn scroll"), "no scroll hint without a scrollable host");
+	assert.ok(!collapsed[0]!.includes(CURSOR_MARKER), "the frame holds no editable field");
+	for (const row of rows) assert.equal(visibleWidth(row), 80, "every row keeps the terminal's width");
 
-	assert.deepEqual(click(h.shell, "Questions"), { handled: true, focus: true });
-	assert.ok(h.shell.render(80).length > 1, "clicking the bar reopens the panel");
+	// The padding that centers the frame is inert; the frame itself reopens.
+	const inert = h.shell.handleMouse({ type: "click", button: "left", x: pad - 1, y: 1, width: 80, height: 3, screenX: 0, screenY: 0, shift: false, alt: false, ctrl: false });
+	assert.equal(inert, undefined, "the centered padding is not a target");
+	assert.deepEqual(click(h.shell, "Enter expand"), { handled: true, focus: true });
+	assert.ok(h.shell.render(80).length > 3, "clicking inside the frame reopens the panel");
 	assert.ok(h.shell.render(80).join("").includes(CURSOR_MARKER), "the cursor returns with the panel");
-	assert.match(h.bare()[0], / Pin /, "temporary expansion stays unpinned");
-
-	click(h.shell, "Pin");
-	assert.match(h.bare()[0], /Collapse/, "the corner pin reopens and re-pins");
-	assert.match(h.bare()[0], / Collapse /);
+	assert.match(h.bare()[0], / Collapse /, "reopening stays open; expansion has no temporary state");
 });
 
-test("F2 More offers the pin and a red discard in every top-level state", () => {
+test("F2 More offers collapse and a red discard in every top-level state", () => {
 	const h = setup([freeText, single]);
-	ensurePinned(h.shell);
+	ensureExpanded(h.shell);
 	h.shell.handleInput(keys.f2);
-	assert.match(h.view(), /Unpin to compact bar/);
+	assert.match(h.view(), /Collapse to compact box/);
 	assert.match(h.view(), /<err> {2}Discard and close<\/err>/, "a destructive action is not styled like navigation");
 	h.shell.handleInput(keys.escape);
-	assert.doesNotMatch(h.view(), /Unpin to compact bar/, "Escape closes the menu");
+	assert.doesNotMatch(h.view(), /Collapse to compact box/, "Escape closes the menu");
 
 	click(h.shell, "Collapse");
-	click(h.shell, "Questions");
 	h.shell.handleInput(keys.f2);
-	assert.match(h.view(), /Pin panel open/, "the keyboard pin is available at widths without a corner label");
+	assert.match(h.view(), /Collapse to compact box/, "the keyboard path works without the corner label");
 	h.shell.handleInput(keys.escape);
-	ensurePinned(h.shell);
+	ensureExpanded(h.shell);
 
 	// The menu action is the same deterministic close as Escape.
 	h.shell.handleInput("A draft answer");
@@ -198,85 +208,85 @@ test("F2 More offers the pin and a red discard in every top-level state", () => 
 	assert.deepEqual(h.results, [null]);
 });
 
-test("not pinning collapses to the bar when the next question opens; pinning keeps it expanded", () => {
+test("a collapsed frame has no answer path until it is expanded, and expansion keeps questions open", () => {
 	const questions = [freeText, { ...freeText, question: "And the second?" }, { ...freeText, question: "And the third?" }];
-	const unpinned = setup(questions);
-	ensurePinned(unpinned.shell);
-	click(unpinned.shell, "Collapse");
-	click(unpinned.shell, "Questions");
-	unpinned.shell.handleInput("First answer");
-	unpinned.shell.handleInput(keys.enter);
-	assert.equal(unpinned.shell.render(80).length, 1, "advancing with the pin off collapses to the bar");
-	assert.ok(stripVTControlCharacters(unpinned.shell.render(80)[0]).includes("2 of 3"));
-	unpinned.shell.handleInput(keys.enter);
-	assert.ok(unpinned.shell.render(80).length > 1, "Enter on the bar reopens the panel");
-	ensurePinned(unpinned.shell);
+	const h = setup(questions);
+	ensureExpanded(h.shell);
+	click(h.shell, "Collapse");
+	h.shell.handleInput("First answer");
+	assert.equal(h.shell.render(80).length, 3, "typing cannot edit or answer while collapsed");
+	assert.deepEqual(h.results, []);
+	h.shell.handleInput(keys.enter);
+	assert.ok(h.shell.render(80).length > 3, "Enter expands the frame instead of answering");
 
-	const pinned = setup(questions);
-	ensurePinned(pinned.shell);
-	pinned.shell.handleInput("First answer");
-	pinned.shell.handleInput(keys.enter);
-	assert.ok(pinned.shell.render(80).length > 1, "the pin keeps the next question open");
-	assert.match(pinned.view(), /2 of 3/);
+	// The ignored typing was not a draft, so the panel starts empty and stays open across questions.
+	h.shell.handleInput("First answer");
+	h.shell.handleInput(keys.enter);
+	assert.ok(h.shell.render(80).length > 3, "expanding keeps the next question open");
+	assert.match(h.view(), /2 of 3/);
+	h.shell.handleInput("Second answer");
+	h.shell.handleInput(keys.enter);
+	assert.ok(h.shell.render(80).length > 3);
+	assert.match(h.view(), /3 of 3/);
 });
 
-test("a collapsed bar scrolls the transcript only where the host can scroll", () => {
-	const fullscreen = setup([single], 40, true);
-	ensurePinned(fullscreen.shell);
+test("a collapsed frame scrolls the transcript only where the host can scroll", () => {
+	const fullscreen = setupPlain([single], 40, true);
+	ensureExpanded(fullscreen.shell);
 	click(fullscreen.shell, "Collapse");
-	assert.ok(stripVTControlCharacters(fullscreen.shell.render(120)[0]).includes("PgUp/PgDn scroll"));
+	assert.ok(stripVTControlCharacters(fullscreen.shell.render(120).join(" ")).includes("PgUp/PgDn scroll"));
 	fullscreen.shell.handleInput(keys.pageDown);
 	fullscreen.shell.handleInput(keys.pageUp);
 	assert.deepEqual(fullscreen.scrolled, [38, -38], "PageUp/PageDown move the transcript, not the panel");
 	fullscreen.shell.handleMouse({ type: "wheel", button: "none", x: 4, y: 0, width: 80, height: 1, screenX: 4, screenY: 39, shift: false, alt: false, ctrl: false, wheelDelta: -3 });
 	assert.deepEqual(fullscreen.scrolled, [38, -38, -3]);
-	assert.equal(fullscreen.shell.render(80).length, 1, "scrolling never reopens the panel");
-	ensurePinned(fullscreen.shell);
+	assert.equal(fullscreen.shell.render(80).length, 3, "scrolling never reopens the panel");
+	ensureExpanded(fullscreen.shell);
 
-	const inline = setup([single]);
-	ensurePinned(inline.shell);
+	const inline = setupPlain([single]);
+	ensureExpanded(inline.shell);
 	click(inline.shell, "Collapse");
-	assert.ok(!stripVTControlCharacters(inline.shell.render(80)[0]).includes("scroll"), "no scroll hint without a scrollable host");
+	assert.ok(!stripVTControlCharacters(inline.shell.render(80).join(" ")).includes("scroll"), "no scroll hint without a scrollable host");
 	inline.shell.handleInput(keys.pageDown);
-	assert.equal(inline.shell.render(80).length, 1);
-	ensurePinned(inline.shell);
+	assert.equal(inline.shell.render(80).length, 3);
+	ensureExpanded(inline.shell);
 });
 
-test("the collapsed bar ignores editing keys so it cannot answer for you", () => {
+test("the collapsed frame ignores editing keys so it cannot answer for you", () => {
 	const h = setup([freeText]);
-	ensurePinned(h.shell);
+	ensureExpanded(h.shell);
 	click(h.shell, "Collapse");
 	const before = h.shell.render(80);
 	for (const input of ["typed", keys.tab, keys.clear, "1"]) h.shell.handleInput(input);
-	assert.deepEqual(h.shell.render(80), before, "no key other than open/F2/scroll changes the bar");
+	assert.deepEqual(h.shell.render(80), before, "no key other than expand/F2/scroll changes the frame");
 	assert.deepEqual(h.results, []);
-	ensurePinned(h.shell);
+	ensureExpanded(h.shell);
 });
 
 test("the close confirmation cannot be hidden by collapsing the panel", () => {
 	const h = setup([freeText]);
-	ensurePinned(h.shell);
+	ensureExpanded(h.shell);
 	h.shell.handleInput("A draft answer");
 	h.shell.handleInput(keys.escape);
 	assert.match(h.view(), /Discard 1 answer and close\?/);
 	click(h.shell, "Collapse");
-	assert.ok(h.shell.render(80).length > 1, "the banner stays visible while a decision is pending");
+	assert.ok(h.shell.render(80).length > 3, "the banner stays visible while a decision is pending");
 	assert.match(h.view(), /Discard 1 answer and close\?/);
 	h.shell.handleInput("n");
-	ensurePinned(h.shell);
+	ensureExpanded(h.shell);
 });
 
-test("a pending confirmation owns F2, the menu and the pin", () => {
+test("a pending confirmation owns F2, the menu and collapse", () => {
 	const h = setup([freeText, single]);
-	ensurePinned(h.shell);
+	ensureExpanded(h.shell);
 	h.shell.handleInput("A draft answer");
 	h.shell.handleInput(keys.escape);
 	const banner = h.shell.render(80);
 	assert.match(h.view(), /Discard 1 answer and close\?/);
 
-	// F2 would otherwise open More, where the pin action collapses the panel.
+	// F2 would otherwise open More, where the collapse action hides the panel.
 	h.shell.handleInput(keys.f2);
-	assert.doesNotMatch(h.view(), /Unpin to compact bar|Pin panel open/, "F2 cannot open the menu over the banner");
+	assert.doesNotMatch(h.view(), /Collapse to compact box/, "F2 cannot open the menu over the banner");
 	assert.deepEqual(h.shell.render(80), banner, "nothing about the panel changes");
 	h.shell.handleInput(keys.f2);
 	h.shell.handleInput(keys.escape); // The banner's own Escape closes.
@@ -284,7 +294,7 @@ test("a pending confirmation owns F2, the menu and the pin", () => {
 	// Menus dispatched before the banner cannot drive the form either: only the
 	// banner's two answers do anything, so the state must survive everything else.
 	const stuck = setup([freeText, single]);
-	ensurePinned(stuck.shell);
+	ensureExpanded(stuck.shell);
 	stuck.shell.handleInput("A draft answer");
 	stuck.shell.handleInput(keys.f2);
 	stuck.shell.handleInput(keys.escape); // Close the menu again.
@@ -297,7 +307,7 @@ test("a pending confirmation owns F2, the menu and the pin", () => {
 	assert.deepEqual(stuck.results, [], "and none of them closes the question");
 	assert.match(stuck.view(), /A draft answer/, "the draft survives the sequence");
 	stuck.shell.handleInput("n");
-	ensurePinned(stuck.shell);
+	ensureExpanded(stuck.shell);
 });
 
 for (const [mode, ask] of [["text", askText], ["single-select", askSingleChoice], ["multi-select", askMultiChoice]] as const) {
@@ -338,7 +348,7 @@ for (const [mode, ask] of [["text", askText], ["single-select", askSingleChoice]
 const many: QuestionDef = { question: "Pick a workspace", label: "Workspace", mode: "single-select",
 	options: ["First option", "Second option", "Third option", "Fourth option", "Fifth option", "Sixth option"].map(label => ({ label, value: label.toLowerCase() })) };
 
-test("a real Pi screen writes the compact bar without leaking input markers", () => {
+test("a real Pi screen writes the collapsed frame without leaking input markers", () => {
 	const plain = { fg: (_role: string, text: string) => text, bg: (_role: string, text: string) => text, bold: (text: string) => text };
 	const writes: string[] = [];
 	const terminal: any = { columns: 80, rows: 24, kittyProtocolActive: false,
@@ -346,25 +356,134 @@ test("a real Pi screen writes the compact bar without leaking input markers", ()
 		moveBy() {}, hideCursor() {}, showCursor() {}, clearLine() {}, clearFromCursor() {}, clearScreen() {}, setTitle() {}, setProgress() {} };
 	const tui = new TuiMainScreen(terminal, false);
 	const form = new TabbedQuestions([freeText], tui, plain, getKeybindings(), () => {});
-	const shell = frameQuestion(form, plain, tui);
+	const shell = frameQuestion(form, plain, tui, { motion: "off" });
 	try {
 		tui.addChild(shell); tui.setFocus(shell);
 		tui.start();
-		ensurePinned(shell);
+		ensureExpanded(shell);
 		click(shell, "Collapse");
 		writes.length = 0;
 		tui.renderNow(true);
 		const written = stripVTControlCharacters(writes.join(""));
 		assert.match(written, /Esc dismiss/);
-		assert.match(written, /1 of 1/, "the compact bar keeps the question's progress");
-		assert.ok(!writes.join("").includes(CURSOR_MARKER), "the bar emits no cursor marker");
-		assert.ok(!writes.join("").includes("_pi:"), "the bar emits no cursor protocol");
+		assert.match(written, /1 of 1/, "the collapsed frame keeps the question's progress");
+		assert.ok(!writes.join("").includes(CURSOR_MARKER), "the frame emits no cursor marker");
+		assert.ok(!writes.join("").includes("_pi:"), "the frame emits no cursor protocol");
 		click(shell, "Questions");
 		writes.length = 0;
 		tui.renderNow(true);
 		assert.match(stripVTControlCharacters(writes.join("")), /Why this one\?/, "the panel reopens through the real writer");
-		ensurePinned(shell, 80);
 	} finally { tui.stop(); }
+});
+
+/** A deterministic host clock: no sleeping, and the pending timer is observable. */
+function fakeClock() {
+	let time = 0;
+	const pending = new Set<() => void>();
+	const clock = {
+		now: () => time,
+		set(callback: () => void, _ms: number) { pending.add(callback); return callback; },
+		clear(handle: unknown) { pending.delete(handle as () => void); },
+	};
+	const advance = (ms: number) => { time += ms; const callbacks = [...pending]; pending.clear(); for (const callback of callbacks) callback(); };
+	return { clock, advance, pending };
+}
+function animated(questions: QuestionDef[], options: any = {}) {
+	const { clock, advance, pending } = fakeClock();
+	const tui: any = { terminal: { rows: 40 }, requestRender() {} };
+	const form = new TabbedQuestions(questions, questionViewport(tui), plainTheme, getKeybindings(), () => {});
+	const shell = frameQuestion(form, plainTheme, tui, { clock, ...options });
+	shell.focused = true;
+	return { shell, advance, pending };
+}
+const collapsedOnce = () => {
+	const still = animated([single, freeText], { motion: "off" });
+	click(still.shell, "Collapse");
+	return still.shell.render(100);
+};
+
+test("collapsing moves the frame in one shot and settles without a loop", () => {
+	const { shell, advance, pending } = animated([single, freeText]);
+	click(shell, "Collapse");
+	assert.equal(shell.render(100).length, 3, "the motion never changes what the frame is");
+	assert.equal(stripVTControlCharacters(shell.render(100)[0]!).indexOf("┏"), 0, "it starts at the panel's width");
+	assert.equal(pending.size, 1, "one timer drives the next frame");
+	advance(90);
+	const middle = shell.render(100)[0]!;
+	assert.ok(stripVTControlCharacters(middle).indexOf("┏") > 0, "the frame narrows onto its controls");
+	advance(120);
+	assert.equal(pending.size, 0, "the motion stops when it settles");
+	assert.deepEqual(shell.render(100), collapsedOnce(), "the settled frame is the still frame, to the cell");
+	shell.dispose();
+});
+
+test("expanding widens the frame before the panel returns", () => {
+	const { shell, advance, pending } = animated([single, freeText]);
+	click(shell, "Collapse");
+	advance(200);
+	click(shell, "Expand");
+	assert.equal(shell.render(100).length, 3, "the frame is what is drawn while it widens");
+	const start = stripVTControlCharacters(shell.render(100)[0]!).indexOf("┏");
+	assert.ok(start > 0, "it starts from its own width");
+	advance(90);
+	assert.ok(stripVTControlCharacters(shell.render(100)[0]!).indexOf("┏") < start, "it widens as it moves");
+	advance(120);
+	assert.ok(shell.render(100).length > 3, "the panel returns once the frame is wide");
+	assert.equal(pending.size, 0);
+	shell.dispose();
+});
+
+test("a key aimed at the panel finishes an expand at once instead of being swallowed", () => {
+	const { shell, pending } = animated([single, freeText]);
+	click(shell, "Collapse");
+	shell.handleInput("A draft"); // Collapsed: editing keys are ignored.
+	assert.equal(shell.render(100).length, 3);
+	click(shell, "Expand");
+	assert.equal(shell.render(100).length, 3);
+	shell.handleInput("x");
+	assert.ok(shell.render(100).length > 3, "the panel is back before the key is handled");
+	assert.equal(pending.size, 0, "the interrupted motion leaves no timer behind");
+	shell.dispose();
+});
+
+test("motion-off and dispose never leave a timer or a moving frame", () => {
+	const off = animated([single, freeText], { motion: "off" });
+	click(off.shell, "Collapse");
+	assert.equal(off.pending.size, 0, "no motion means no timer");
+	assert.deepEqual(off.shell.render(100), collapsedOnce(), "the still frame is the settled frame");
+	off.shell.dispose();
+
+	const disposed = animated([single]);
+	click(disposed.shell, "Collapse");
+	assert.equal(disposed.pending.size, 1);
+	disposed.shell.dispose();
+	assert.equal(disposed.pending.size, 0, "disposing clears the pending frame");
+});
+
+test("the collapsed frame keeps whole labels and stays inside the width", () => {
+	const h = setupPlain([freeText, single]);
+	ensureExpanded(h.shell);
+	click(h.shell, "Collapse");
+	const hints = ["Esc dismiss", "Enter expand", "F2 More"];
+	for (const width of [100, 80, 52, 34, 24]) {
+		const rows = h.shell.render(width).map((row: string) => stripVTControlCharacters(row));
+		assert.equal(rows.length, 3, `${width}: a frame, not a line`);
+		for (const row of rows) assert.equal(visibleWidth(row), width, `${width}: the frame keeps the width`);
+		const text = rows.join(" ");
+		for (const hint of hints) {
+			const start = text.indexOf(hint.slice(0, 5));
+			if (start >= 0) assert.ok(text.includes(hint), `${width}: ${hint} is whole`);
+		}
+		assert.ok(!text.includes("Pin"));
+	}
+
+	// Below a readable frame the row keeps the action clickable.
+	const tiny = h.shell.render(16);
+	assert.equal(tiny.length, 1);
+	assert.match(stripVTControlCharacters(tiny[0]!), /^ Expand/);
+	assert.equal(visibleWidth(stripVTControlCharacters(tiny[0]!)), 16);
+	assert.deepEqual(click(h.shell, "Expand", 16), { handled: true, focus: true }, "the tiny row still expands");
+	ensureExpanded(h.shell);
 });
 
 test("a cramped option window shows options and can still reach every one", () => {
