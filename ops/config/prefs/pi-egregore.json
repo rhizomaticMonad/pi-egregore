@@ -8,7 +8,7 @@
   "shape": "rail",
   "icons": "nerd",
   "directory": "path",
-  "git": "detailed",
+  "git": "commits",
   "gitLabels": "symbols",
   "session": "on",
   "model": "on",
