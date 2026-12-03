@@ -7,7 +7,7 @@ export const TASK_ELEMENTS: ReadonlyArray<{ id: TaskElementId; name: string; hel
   { id: "title", name: "Plan name", help: "The current plan's name on a rail; it comes from Tasks.", control: "Title position" },
   { id: "summary", name: "Progress", help: "Recorded done, total and blocker counts.", control: "Count position" },
   { id: "hint", name: "More hint", help: "Overflow count and the /tasks route.", control: "More-work hint position" },
-  { id: "body", name: "Task rows", help: "Open work: working, blocked, then not started.", control: "Visible tasks" },
+  { id: "body", name: "Task rows", help: "Every task in plan order, finished ones struck through.", control: "Body text color" },
   { id: "active", name: "Active task", help: "Tasks identifies the active row; color does not start work.", control: "Bold active task" },
 ];
 export const taskControlElement = (control: TaskControl): TaskElementId => control.element ?? "frame";
@@ -59,7 +59,6 @@ export function taskControls(e: Editors): TaskControl[] {
     choice("Title position", s.positions.title, [...FRAME_POSITIONS], "Place the title on a rail. Shared positions form a group.", (p, v) => { p.presentation.positions.title = v as typeof s.positions.title; }, "title"),
     choice("Count position", s.positions.summary, [...FRAME_POSITIONS], "Place recorded progress on a rail. Long labels shorten to fit.", (p, v) => { p.presentation.positions.summary = v as typeof s.positions.summary; }, "summary"),
     choice("More-work hint position", s.positions.hint, [...FRAME_POSITIONS], "Place the overflow count and /tasks route on a rail.", (p, v) => { p.presentation.positions.hint = v as typeof s.positions.hint; }, "hint"),
-    choice("Visible tasks", String(p.rows), ["1", "2", "3", "4", "5"], "Active work first, then blockers and pending work. Stored order stays unchanged.", (p, v) => { p.rows = Number(v); }, "body"),
     choice(`Motion when ${e.state}`, s.states[e.state]?.motion ?? "inherit", ["inherit", "repeat", "change", "off"], "Override motion for this state. Global off and real safety gates still win.", (p, v) => { if (v === "inherit") delete state(p).motion; else state(p).motion = v as "repeat" | "change" | "off"; }),
     color(`Border when ${e.state}`, s.states[e.state]?.borderColor ?? s.borderColor, (p, v) => { state(p).borderColor = v; }),
     color(`Text when ${e.state}`, s.states[e.state]?.textColor ?? s.textColor, (p, v) => { state(p).textColor = v; }, "body"),

@@ -84,7 +84,8 @@ export default function tasks(pi: ExtensionAPI) {
       width = placeWidth(width);
       const th = ctx.ui.theme, current = snapshot();
       if (!current.rows.length) return [];
-      const budget = Math.max(3, Math.min(7, Math.floor(tui.terminal.rows / 4)));
+      // The checklist may take the pane; only the editor and status keep their rows.
+      const budget = Math.max(3, Math.min(current.rows.length + 2, tui.terminal.rows - 5));
       const content = layoutDock(current, Math.max(1, width - 4), budget).map(r => {
         const text = cleanText(r.text);
         // A finished task reads struck through, like a checklist.

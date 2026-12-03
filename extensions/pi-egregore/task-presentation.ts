@@ -3,10 +3,12 @@ import { stripVTControlCharacters } from "node:util";
 import { mixColors, parseColor, sliceByColumn, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { createFrameController, framePresentationDefaults, readFramePresentation, presentationRows,
   type FramePresentation, type FrameSample, type FrameState, fitLabel } from "../../lib/frame.ts";
-import { cleanText, type DockSnapshot, prioritizeDock } from "pi-agent-contracts/dock";
+import { cleanText, type DockSnapshot } from "pi-agent-contracts/dock";
 import type { EgregoreState } from "./state.ts";
 import { selectionHighlight } from "./footer-selection.ts";
 
+/** Stored shape: `rows` remains readable from older settings but no longer caps the list; the
+ * dock shows every task the terminal has room for. */
 export interface TaskPanelPrefs { version: 1; rows: number; presentation: FramePresentation }
 export type TaskElementId = "frame" | "title" | "summary" | "hint" | "body" | "active";
 export interface TaskPreviewHit { id: TaskElementId; x: number; y: number; width: number }
@@ -25,12 +27,15 @@ export function readTaskPanel(value: unknown): TaskPanelPrefs {
 function taskPanelLayout(theme: Theme, width: number, dock: DockSnapshot, prefs: TaskPanelPrefs,
   frame: FrameSample, budget = 7, withHits = false): { rows: string[]; hits: TaskPreviewHit[]; refs: (string | undefined)[] } {
   const bodyBudget = Math.max(1, budget - 2);
-  const capacity = Math.max(1, Math.min(prefs.rows, bodyBudget));
-  const picked = prioritizeDock(dock.rows, capacity), source = picked.rows;
-  const hidden = picked.hidden + (dock.more ?? 0);
+  // Every task shows while the room lasts. A plan taller than the pane keeps the recorded active
+  // row visible and counts the rest, so the dock never silently shows a shorter plan.
+  const active = dock.rows.findIndex(row => row.tone === "accent");
+  const start = dock.rows.length > bodyBudget && active >= bodyBudget
+    ? Math.min(active - bodyBudget + 1, Math.max(0, dock.rows.length - bodyBudget)) : 0;
+  const chosen = dock.rows.slice(start, start + bodyBudget);
+  const hidden = dock.rows.length + (dock.more ?? 0) - chosen.length;
   const inner = Math.max(1, width - 4);
   const content: Array<{ text: string; role: "text" | "active" | "muted" | "warning" | "error"; ref?: string }> = [];
-  const chosen = source.slice(0, capacity);
   for (const [index, row] of chosen.entries()) {
     const role = row.tone === "accent" ? "active" : row.tone === "warning" || row.tone === "error" || row.tone === "muted" ? row.tone : "text";
     const lines = wrapTextWithAnsi(cleanText(row.text), inner);

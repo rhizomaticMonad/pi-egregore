@@ -49,29 +49,23 @@ export function taskRow(t: Task, plan: Plan, running: boolean): DockRow {
 /** Walking viewport around the work in progress: the task just finished, the active one,
  * what follows it, then any earlier unstarted tasks, up to `cap` after the lead. A short
  * dock therefore always shows the active task. Earlier finished work stays a count. */
-export function dockRows(plan: Plan, running: boolean, cap = 6): { rows: DockRow[]; more: number } {
-  const tasks = plan.tasks, firstOpen = tasks.findIndex(t => !CLOSED.has(t.status));
-  if (firstOpen < 0) return { rows: [], more: 0 };
-  const active = tasks.findIndex(t => t.status === "active");
-  const pivot = active >= 0 ? active : firstOpen;
-  const lead = pivot > 0 && tasks[pivot - 1].status === "done" ? [tasks[pivot - 1]] : [];
-  const after = tasks.slice(pivot).filter(t => t.status !== "cancelled");
-  const before = tasks.slice(0, pivot).filter(t => !CLOSED.has(t.status));
-  const queue = [...after, ...before];
-  const shown = queue.slice(0, Math.max(1, cap));
-  const remaining = queue.slice(shown.length).filter(t => !CLOSED.has(t.status)).length;
-  const phases = [...new Set(tasks.map(t => t.phase).filter(Boolean))];
-  if (phases.length < 2) return { rows: [...lead, ...shown].map(t => taskRow(t, plan, running)), more: remaining };
-  // Multi-phase plans get a header with that phase's progress where the phase begins.
+/** Every task in plan order, one checklist row each, with a header where each phase begins.
+ * Tasks publishes the whole list; the dock host decides what the terminal has room for, so a
+ * plan is never silently shortened before the host can count it.
+ */
+export function dockRows(plan: Plan, running: boolean): { rows: DockRow[]; more: number } {
+  const tasks = plan.tasks.filter(t => t.status !== "cancelled");
+  const phases = [...new Set(plan.tasks.map(t => t.phase).filter(Boolean))];
+  if (phases.length < 2) return { rows: tasks.map(t => taskRow(t, plan, running)), more: 0 };
   const rows: DockRow[] = [];
   let current: string | undefined;
-  for (const t of [...lead, ...shown]) {
+  for (const t of tasks) {
     if (t.phase !== current) {
       current = t.phase;
-      const inPhase = tasks.filter(x => x.phase === t.phase);
+      const inPhase = plan.tasks.filter(x => x.phase === t.phase);
       rows.push({ text: `${cleanText(t.phase || "Other")} · ${inPhase.filter(x => CLOSED.has(x.status)).length}/${inPhase.length}`, tone: "muted", kind: "header" });
     }
     rows.push(taskRow(t, plan, running));
   }
-  return { rows, more: remaining };
+  return { rows, more: 0 };
 }

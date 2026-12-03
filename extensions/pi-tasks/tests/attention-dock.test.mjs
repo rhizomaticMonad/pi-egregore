@@ -16,18 +16,19 @@ function plan(titles, phases = []){
 const update=(p,id,changes)=>mutate(p,p.revision,{op:'update',id,changes},'agent');
 const q={id:'q1',revision:1,question:'Authorize credential creation or keep it deferred?',urgency:'blocking',state:'awaiting',planId:'p1',taskIds:['t2'],boundary:'Credential work waits; source review can continue'};
 
-test('the dock is a checklist in plan order: last finished task, the active one, then what follows',()=>{
+test('the dock publishes the whole checklist in plan order; the host, not Tasks, bounds it',()=>{
  let p=plan(['Inspect files','Review the prompt','Pick a layout','Check status display','Write docs','Ship it','Celebrate','Tidy up']);
  p=update(p,'t1',{status:'done',note:'Listed'}); p=update(p,'t2',{status:'active'});
  p=update(p,'t3',{status:'blocked',reason:'Needs a running Pi'});
  const before=structuredClone(p);
- const {rows,more}=dockRows(p,true,5);
- assert.deepEqual(rows.map(r=>r.text),['✓ Inspect files','◉ Review the prompt','! Pick a layout · Needs a running Pi','○ Check status display','○ Write docs','○ Ship it']);
- assert.deepEqual(rows.map(r=>r.tone),['muted','accent','warning','text','text','text']);
- assert.equal(more,2,'unshown open tasks become a count'); assert.deepEqual(p,before,'rendering never edits the plan');
+ const {rows,more}=dockRows(p,true);
+ assert.deepEqual(rows.map(r=>r.text),['✓ Inspect files','◉ Review the prompt','! Pick a layout · Needs a running Pi','○ Check status display','○ Write docs','○ Ship it','○ Celebrate','○ Tidy up']);
+ assert.deepEqual(rows.map(r=>r.tone),['muted','accent','warning','text','text','text','text','text']);
+ assert.equal(more,0,'a plan that fits is never pre-truncated');
+ assert.deepEqual(p,before,'rendering never edits the plan');
  assert.match(dockRows(p,false).rows[1].text,/◉ Review the prompt · paused/);
  p=update(p,'t2',{status:'done',note:'Reviewed'});
- assert.equal(dockRows(p,true).rows[0].text,'✓ Review the prompt','the finished lead walks down the list');
+ assert.equal(dockRows(p,true).rows[1].text,'✓ Review the prompt','finished work keeps its place in plan order');
  const deps=update(plan(['Build','Test']),'t2',{dependsOn:['t1']});
  assert.deepEqual(dockRows(deps,true).rows.map(r=>r.text),['○ Build','○ Test · after Build']);
 });

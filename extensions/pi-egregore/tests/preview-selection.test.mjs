@@ -161,7 +161,7 @@ test("unavailable targets explain hidden settings, inactive states, clipping and
     for (let i = 0; i < 5; i++) h.panel.handleInput("\x1b[A"); // Up to the frame element.
     h.panel.handleInput("\x1b[C");
     h.click("Demo state"); h.pick("done");
-    h.click("Task rows"); h.click("Visible tasks"); h.pick("5"); h.click("More hint");
+    h.click("Task rows"); h.click("More hint");
     assert.match(h.rows().join("\n"), /Selected: More hint/);
     assert.doesNotMatch(previewRows(h).map(plain).join("\n"), /\+ \d+ more/);
     assert.match(previewRows(h).map(plain).join("\n"), /\/tasks/, "the /tasks route stays on the rail");

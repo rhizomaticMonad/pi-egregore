@@ -89,8 +89,7 @@ These controls style Egregore's overview, not the stored plan or standalone fall
 | Bold active task | Static emphasis of the sourced active row |
 | Plan name | Objective: the current plan's name is the only dock title; position and color only |
 | Count position | Supported rails; exact counts stay sourced |
-| Overflow hint position | Route/count for work that does not fit |
-| Visible tasks | 1–5 rows; stored plan order does not change |
+| Overflow hint position | Route/count for a plan taller than the pane; ordinary plans show whole |
 | Motion when [state] | State override or default; global off still wins |
 | Border when [state] | State-specific perimeter color |
 | Text when [state] | State-specific body color |

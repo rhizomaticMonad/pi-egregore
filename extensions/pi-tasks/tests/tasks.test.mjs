@@ -222,10 +222,11 @@ test("both dock hosts show the same plan title, work rows and summary", async ()
       const render = width => [...h.widgets.values()].flatMap(widget => widget.render(width)).map(plain).join("\n");
       const shown = render(100);
       assert.match(shown, /Dock parity/);
-      assert.match(shown, /◉ Step 4 界面/, "the active task leads even in a short dock");
-      assert.match(shown, /○ Step 5 界面/, "followed by what comes next");
+      assert.match(shown, /◉ Step 4 界面/, "the recorded active task keeps its place in plan order");
+      assert.match(shown, /○ Step 5 界面/, "what comes next stays visible too");
+      for (const step of [1, 2, 3, 6, 7, 8]) assert.match(shown, new RegExp(`Step ${step} 界面`), `every task shows: Step ${step}`);
       assert.match(shown, /0 of 8 done/);
-      assert.match(shown, /\+ \d+ more/, "tasks past the viewport become a count");
+      assert.doesNotMatch(shown, /\+ \d+ more/, "a plan that fits shows whole");
       for (const rows of [12, 24, 40]) for (const width of [20, 40, 80]) {
         h.tui.terminal.rows = rows;
         assert.ok([...h.widgets.values()].flatMap(widget => widget.render(width)).every(line => visibleWidth(line) <= width));
@@ -483,7 +484,7 @@ test("task panel clips Unicode, shows closed work only on request, uses committe
     panel.handleInput("\x1b"); assert.equal(result, undefined);
   }
 });
-test("open work rows keep working, blocked and not-started in one order; overflow is explicit", () => {
+test("open work rows keep working, blocked and not-started in one order; the host names what does not fit", () => {
   let p = add(emptyPlan());
   assert.equal(progressText(p), "0 of 3 done");
   p = update(p, "t1", { status: "done", note: "Read" });
@@ -495,7 +496,7 @@ test("open work rows keep working, blocked and not-started in one order; overflo
   assert.equal(progressText(p), "1 of 3 done");
   const big = add(emptyPlan(), Array.from({ length: 20 }, (_, i) => `Step ${i + 1}`));
   const all = dockRows(big, false);
-  assert.equal(all.rows.length, 6); assert.equal(all.more, 14, "the viewport counts what it leaves out");
+  assert.equal(all.rows.length, 20, "Tasks publishes the whole checklist"); assert.equal(all.more, 0, "the host owns the count");
   const compact = fitDock({ ...snapshot, rows: all.rows, more: all.more }, 6);
   assert.equal(compact.length, 6);
   assert.equal(compact.at(-1).text, "+ 15 more · /tasks");

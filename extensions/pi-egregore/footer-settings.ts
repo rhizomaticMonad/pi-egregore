@@ -162,7 +162,7 @@ export async function chooseFooter(ctx: ExtensionCommandContext, initial: Footer
         visual: patch => roomEditor.visual((candidate, next) => patch(candidate.tasks!, next)),
       state: demoState, preview: next => { demoState = next; demoRevision++; tui.requestRender(); },
       replay: () => { demoRevision++; tui.requestRender(); } });
-      const common = new Set(["Demo state", "Motion", "Border color", "Title position", "Title color", "Count position", "Count color", "More-work hint position", "Visible tasks", "Body text color", "Bold active task", "Active task color"]);
+      const common = new Set(["Demo state", "Motion", "Border color", "Title position", "Title color", "Count position", "Count color", "More-work hint position", "Body text color", "Bold active task", "Active task color"]);
       return [...controls.filter(control => taskControlElement(control) === taskSelected && (taskAdvanced || common.has(control.label))),
         { label: "Advanced settings", value: taskAdvanced ? "Hide…" : "Show…", help: "More motion, color, emphasis and per-state choices. Your saved settings are unchanged until Save.", element: taskSelected, activate: () => { taskAdvanced = !taskAdvanced; taskIndex = 0; } }];
     };

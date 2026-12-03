@@ -27,13 +27,13 @@ test('overview is derived without mutating authored task order or inferring acti
   assert.equal(isSnapshot({ ...dock, overview: { ...o, done: 100 } }), false);
   assert.equal(isSnapshot({ ...dock, overview: { ...o, activeTitle: '' } }), false);
 });
-test('task panel preserves exact counts and bounded geometry, prioritizes open work, and stays still on pause', () => {
+test('task panel preserves exact counts and bounded geometry, shows the whole checklist, and stays still on pause', () => {
   const egregore = state(), panel = new TaskPanel(); egregore.clock.begin(2000);
   const dock = taskDemo('working'), before = structuredClone(dock);
   const render = time => panel.render(theme, 90, dock, egregore, time, true, 7);
   const a = render(3000), b = render(3500);
   assert.deepEqual(a, b, "steady emphasis does not animate continuously");
-  assert.match(a.map(plain).join('\n'), /1 needs you · 3 of 6 done · 1 blocked/); assert.match(a.map(plain).join('\n'), /\+ 2 more · Alt\+A answer/);
+  assert.match(a.map(plain).join('\n'), /1 needs you · 3 of 6 done · 1 blocked/); assert.match(a.map(plain).join('\n'), /\+ 1 more · Alt\+A answer/);
   egregore.promptDepth = 1; const paused = render(4000); assert.deepEqual(paused, render(4500)); assert.equal(panel.tick(egregore, 4600, true), false);
   egregore.promptDepth = 0; egregore.lastInputAt = 4700; render(4700); assert.equal(panel.tick(egregore, 4800, true), false);
   egregore.lastInputAt = 0; egregore.prefs.motion = 'off'; render(6000); assert.equal(panel.tick(egregore, 6500, true), false);
@@ -56,7 +56,7 @@ test('Tasks title and counts share one frame; the count is muted and the plan na
     const rows = taskPanelRows(theme, 90, taskDemo('working'), taskPanelDefaults(), frame('idle'), 7);
     assert.ok(rows[0].includes(theme.style(' Photos for Mom ', { fg: theme.colors.accent, bold: true })));
     assert.ok(rows[0].includes(theme.style(' 1 needs you · 3 of 6 done · 1 blocked ', { fg: theme.colors.muted, bold: true })));
-    assert.ok(rows.at(-1).includes(theme.style(' + 2 more · Alt+A answer ', { fg: theme.colors.muted, bold: true })));
+    assert.ok(rows.at(-1).includes(theme.style(' + 1 more · Alt+A answer ', { fg: theme.colors.muted, bold: true })));
     const idleRows = taskPanelRows(theme, 90, taskDemo('idle'), taskPanelDefaults(), frame('idle'), 7);
     assert.ok(idleRows.slice(1, -1).some(row => !row.includes('\x1b[1m')), 'ordinary body text remains unbolded');
   }
@@ -113,7 +113,7 @@ test('Tasks settings preview supports keyboard, colors, undo, save and untouched
   h.click('[Undo]'); assert.equal(h.latest.tasks.presentation.motion, 'changes');
   h.click('Advanced settings'); h.click('Border effect'); h.pick('pulse'); assert.equal(h.latest.tasks.presentation.effect, 'pulse');
   h.pick('Border color'); h.pick('custom'); h.text('#aabbcc'); assert.equal(h.latest.tasks.presentation.borderColor, '#aabbcc');
-  h.click('Task rows'); h.click('Visible tasks'); h.pick('5'); assert.equal(h.latest.tasks.rows, 5);
+  h.click('Task rows'); assert.match(h.rows().join('\n'), /› Body text color/, 'the list sizes itself, so there is no visible-task count');
   h.click('Plan name'); assert.doesNotMatch(h.rows().join('\n'), /Panel title/, 'the plan name is the one title authority');
   for (const width of [24, 40, 90, 140]) { h.tui.terminal.columns = width; assert.ok(h.panel.render(width).every(row => visibleWidth(row) <= width)); }
   h.panel.handleInput('\x13'); const saved = await h.pending;
@@ -144,7 +144,7 @@ test('Tasks room synchronizes list and rendered preview selection without editin
   h.click('Plan name');
   h.click('1 needs you · 3 of 6 done · 1 blocked');
   assert.match(h.rows().join('\n'), /Egregore · Tasks · Progress/);
-  h.click('+ 2 more · Alt+A answer');
+  h.click('+ 1 more · Alt+A answer');
   assert.match(h.rows().join('\n'), /Egregore · Tasks · More hint/);
   h.click('◉ Print 4×6 copies');
   assert.match(h.rows().join('\n'), /Egregore · Tasks · Active task/);

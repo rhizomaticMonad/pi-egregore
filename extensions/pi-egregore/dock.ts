@@ -48,8 +48,12 @@ export function createDock(tui: TUI, ctx: () => ExtensionContext, state: Egregor
       for (let index = 0; index < providers.length; index++) {
         const dock = providers[index];
         if (dock.id === "pi-tasks") {
+          // The checklist may take the pane; only the editor and status rows keep theirs, so a
+          // working plan is what you see rather than a transcript you are not reading. The third
+          // spare row lets a wide first task wrap in full instead of shortening it.
+          const budget = Math.max(3, Math.min(dock.rows.length + 3, terminalRows - 5));
           const offset = rows.length;
-          const frame = state.taskPanel!.render(theme, width, dock, state, nowMs, focused(), Math.max(3, remaining));
+          const frame = state.taskPanel!.render(theme, width, dock, state, nowMs, focused(), budget);
           state.taskPanel!.refs.forEach((ref, y) => { if (ref) targets.set(offset + y, ref); });
           rows.push(...frame);
           // The shared task frame is unframed below its native width threshold.
