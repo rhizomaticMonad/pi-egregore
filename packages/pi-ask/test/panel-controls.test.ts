@@ -165,8 +165,10 @@ test("the collapsed frame keeps its controls, framed and centered", () => {
 	assert.equal(collapsed.length, 3, "a collapsed panel is a small frame, not a one-line bar");
 	const rows = h.bare();
 	const pad = visibleWidth(rows[0]!.slice(0, rows[0]!.indexOf("┏")));
+	const frameWidth = visibleWidth(rows[0]!.trim());
 	assert.ok(pad > 0, "the frame does not hug the left edge");
-	assert.equal(pad, 80 - pad - visibleWidth(rows[0]!.trim()), "the frame is centered in the terminal width");
+	assert.equal(pad, Math.floor((79 - frameWidth) / 2), "the frame is centered in the place, not in the rail");
+	assert.equal(rows[0]!.at(-1), " ", "the rail column stays blank for the host's scrollbar");
 	for (const part of ["Questions", "Esc dismiss", "Enter expand", "1 of 2", "F2 More"]) assert.ok(rows.join(" ").includes(part), part);
 	assert.match(rows[0]!, / Expand /, "the corner names what a click does");
 	assert.ok(!rows.join(" ").includes("Pin"), "the pin vocabulary is gone");
