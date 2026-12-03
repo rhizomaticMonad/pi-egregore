@@ -72,9 +72,9 @@ test("dock rows are the checklist in plan order with one status vocabulary", () 
   assert.equal(progressText(p), "1 of 4 done · 1 blocked · 1 cancelled");
   assert.equal(progressText(emptyPlan()), "No tasks yet");
   const rows = dockRows(p, true).rows;
-  assert.deepEqual(rows.map(r => r.text), ["✓ Read", "◉ Build", "! Check · Waiting for approval"]);
-  assert.deepEqual(rows.map(r => r.tone), ["muted", "accent", "warning"]);
-  assert.equal(dockRows(p, false).rows[1].text, "◉ Build · paused", "a stopped agent pauses, it does not finish");
+  assert.deepEqual(rows.map(r => r.text), ["◉ Build", "! Check · Waiting for approval"], "finished and dropped work stays out of the dock");
+  assert.deepEqual(rows.map(r => r.tone), ["accent", "warning"]);
+  assert.equal(dockRows(p, false).rows[0].text, "◉ Build · paused", "a stopped agent pauses, it does not finish");
   const overview = taskOverview(p);
   assert.equal(overview.activeId, "t2"); assert.equal(overview.activeTitle, "Build");
   assert.equal(overview.total, 4); assert.equal(overview.done, 1);
@@ -490,9 +490,9 @@ test("open work rows keep working, blocked and not-started in one order; the hos
   p = update(p, "t1", { status: "done", note: "Read" });
   p = update(p, "t2", { status: "active" });
   const rows = dockRows(p, false).rows;
-  assert.deepEqual(rows.map((r) => r.text), ["✓ Read requirements", "◉ Implement · paused", "○ Verify"]);
+  assert.deepEqual(rows.map((r) => r.text), ["◉ Implement · paused", "○ Verify"], "only open work is listed");
   const snapshot = { version: 1, sessionId: "s", id: "test", title: "Plan", rows, hint: "/tasks" };
-  assert.equal(fitDock(snapshot, 3).length, 3);
+  assert.equal(fitDock(snapshot, 3).length, 2, 'only open rows exist to fit');
   assert.equal(progressText(p), "1 of 3 done");
   const big = add(emptyPlan(), Array.from({ length: 20 }, (_, i) => `Step ${i + 1}`));
   const all = dockRows(big, false);

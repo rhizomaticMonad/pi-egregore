@@ -165,7 +165,6 @@ export function taskDemo(state: FrameState): DockSnapshot {
     rows: done ? [] : [
       ...(state === "error" ? [{ text: "× Could not load task history", tone: "error" as const }] : []),
       { text: "? Which photo goes on the cover?", tone: "warning" as const, kind: "question" as const, ref: "q1" },
-      { text: "✓ Pick the best twenty photos", tone: "muted" as const, kind: "task" as const },
       active ? { text: `◉ Print 4×6 copies${paused ? " · paused" : ""}`, tone: "accent" as const, kind: "task" as const }
         : { text: "○ Print 4×6 copies", tone: "text" as const, kind: "task" as const },
       { text: "○ Mail the album", tone: "text" as const, kind: "task" as const },

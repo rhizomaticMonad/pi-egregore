@@ -22,13 +22,13 @@ test('the dock publishes the whole checklist in plan order; the host, not Tasks,
  p=update(p,'t3',{status:'blocked',reason:'Needs a running Pi'});
  const before=structuredClone(p);
  const {rows,more}=dockRows(p,true);
- assert.deepEqual(rows.map(r=>r.text),['✓ Inspect files','◉ Review the prompt','! Pick a layout · Needs a running Pi','○ Check status display','○ Write docs','○ Ship it','○ Celebrate','○ Tidy up']);
- assert.deepEqual(rows.map(r=>r.tone),['muted','accent','warning','text','text','text','text','text']);
+ assert.deepEqual(rows.map(r=>r.text),['◉ Review the prompt','! Pick a layout · Needs a running Pi','○ Check status display','○ Write docs','○ Ship it','○ Celebrate','○ Tidy up'],'finished work is history, not a dock row');
+ assert.deepEqual(rows.map(r=>r.tone),['accent','warning','text','text','text','text','text']);
  assert.equal(more,0,'a plan that fits is never pre-truncated');
  assert.deepEqual(p,before,'rendering never edits the plan');
- assert.match(dockRows(p,false).rows[1].text,/◉ Review the prompt · paused/);
+ assert.match(dockRows(p,false).rows[0].text,/◉ Review the prompt · paused/);
  p=update(p,'t2',{status:'done',note:'Reviewed'});
- assert.equal(dockRows(p,true).rows[1].text,'✓ Review the prompt','finished work keeps its place in plan order');
+ assert.equal(dockRows(p,true).rows[0].text,'! Pick a layout · Needs a running Pi','finishing the active task leaves the next open one first');
  const deps=update(plan(['Build','Test']),'t2',{dependsOn:['t1']});
  assert.deepEqual(dockRows(deps,true).rows.map(r=>r.text),['○ Build','○ Test · after Build']);
 });
@@ -36,7 +36,7 @@ test('the dock publishes the whole checklist in plan order; the host, not Tasks,
 test('multi-phase plans get headers with each phase\'s progress',()=>{
  let p=plan(['Read code','Sketch','Build','Verify'],['Research','Research','Build','Build']);
  p=update(p,'t1',{status:'done',note:'Read'});
- assert.deepEqual(dockRows(p,true).rows.map(r=>r.text),['Research · 1/2','✓ Read code','○ Sketch','Build · 0/2','○ Build','○ Verify']);
+ assert.deepEqual(dockRows(p,true).rows.map(r=>r.text),['Research · 1/2','○ Sketch','Build · 0/2','○ Build','○ Verify'],'a finished task leaves only its phase header');
 });
 
 test('questions waiting on you lead the dock; answers already sent are not shown',()=>{
@@ -67,17 +67,17 @@ test('both dock hosts fit every width',()=>{
  }
 });
 
-test('a short dock keeps the question and the active task; headers and finished work go first',async ()=>{
+test('a short dock keeps the question and the active task; headers yield first',async ()=>{
  const {fitDock,prioritizeDock}=await jiti.import('pi-agent-contracts/dock');
  let p=plan(['Locate albums','Shortlist photos','Pick cover','Print','Mail'],['Gather','Gather','Gather','Ship','Ship']);
  p=update(p,'t1',{status:'done',note:'Found'}); p=update(p,'t2',{status:'active'});
  const {rows,more}=attentionDockRows(p,true,[{...q,urgency:'deferred'}],'p1');
- assert.deepEqual(rows.map(r=>r.kind),['question','header','task','task','task','header','task','task']);
+ assert.deepEqual(rows.map(r=>r.kind),['question','header','task','task','header','task','task']);
  const picked=prioritizeDock(rows,3);
  assert.deepEqual(picked.rows.map(r=>r.text),['? Authorize credential creation or keep it deferred?','◉ Shortlist photos','○ Pick cover']);
- assert.equal(picked.hidden,3,'finished and unshown tasks count; headers do not');
+ assert.equal(picked.hidden,2,'unshown open tasks count; headers and finished work do not');
  const fitted=fitDock({version:1,sessionId:'s',id:'pi-tasks',title:'Photos',rows,more},4);
- assert.equal(fitted.at(-1).text,'+ 3 more'); assert.ok(fitted.some(r=>r.text.startsWith('◉ Shortlist photos')));
+ assert.equal(fitted.at(-1).text,'+ 2 more'); assert.ok(fitted.some(r=>r.text.startsWith('◉ Shortlist photos')));
  const egregore=taskPanelRows(theme,80,{version:1,sessionId:'s',id:'pi-tasks',title:'Photos',rows,more},taskPanelDefaults(),{state:'working',active:false,progress:0,phase:0},5).map(plain).join('\n');
  assert.match(egregore,/◉ Shortlist photos/,'the Egregore dock keeps the active task at its default height');
 });

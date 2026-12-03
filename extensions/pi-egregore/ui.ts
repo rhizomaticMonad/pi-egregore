@@ -54,7 +54,7 @@ export class ComposerEditor extends CustomEditor {
     private thinking: () => string,
     private now: () => number = Date.now,
   ) {
-    super(tui, theme, kb, { paddingX: 2, embedWorkingStatus: false });
+    super(tui, theme, kb, { paddingX: 1, embedWorkingStatus: false });
   }
 
   override setText(text: string): void {
@@ -108,7 +108,8 @@ export class ComposerEditor extends CustomEditor {
     const inner = width - 2;
     this.verticalPad = composerPadding(width, this.tui.terminal.rows, this.homeState.layout?.density);
     // Preserve native wrapping, navigation, completion, cursor and IME marker.
-    super.setPaddingX(Math.min(2, Math.max(0, Math.floor((inner - 4) / 2))));
+    // The frame edge is the rail, so one inner cell matches framed message text.
+    super.setPaddingX(Math.min(1, Math.max(0, Math.floor((inner - 4) / 2))));
     const lines = super.render(inner);
     this.baseBottom = lines.indexOf(BOTTOM);
     if (this.baseBottom < 0) throw new Error("pi-egregore: editor border contract changed");

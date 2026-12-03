@@ -69,7 +69,7 @@ test('the settings demo is shaped exactly like a real snapshot', () => {
   assert.ok(demo.rows.some(row => row.text === '◉ Print 4×6 copies' && row.tone === 'accent'));
   assert.ok(demo.rows.some(row => row.text === '? Which photo goes on the cover?' && row.tone === 'warning' && row.ref === 'q1'));
   assert.ok(demo.rows.some(row => row.text === '○ Mail the album' && row.tone === 'text'));
-  assert.ok(demo.rows.some(row => row.text === '✓ Pick the best twenty photos' && row.kind === 'task'), 'the checklist keeps the last finished task for context');
+  assert.ok(!demo.rows.some(row => row.text.startsWith('✓ ')), 'the example mirrors the dock: finished work is not shown');
   for (const appearance of ['dark', 'light']) {
     initTheme(appearance, false);
     for (const width of [90, 140]) {
@@ -229,8 +229,12 @@ test('representative task panel captures show real hierarchy at narrow/wide widt
   initTheme('dark', false);
 });
 
-test('finished tasks in the dock are struck through after the check; open work is not', () => {
-  const lines = taskPanelRows(theme, 90, taskDemo('working'), { ...taskPanelDefaults(), rows: 5 }, frame('working'), 9);
+test('a host-published finished row still reads struck through; open work is not', () => {
+  const dock = { version: 1, sessionId: 's', id: 'pi-tasks', title: 'Plan', rows: [
+    { text: '✓ Finished item', tone: 'muted', kind: 'task' },
+    { text: '◉ Working item', tone: 'accent', kind: 'task' },
+  ] };
+  const lines = taskPanelRows(theme, 90, dock, taskPanelDefaults(), frame('working'), 9);
   const SGR_STRIKE = /\x1b\[9m/;
   const done = lines.find(l => /✓ /.test(plain(l)));
   assert.ok(done, 'the demo has a finished task');

@@ -158,10 +158,12 @@ test("fullscreen mouse maps box padding back to native text coordinates", () => 
   const { editor } = setup();
   editor.setText("abcdef");
   editor.render(80);
+  // The draft starts at column 2 (rail + one inner cell): column 6 is the fifth
+  // character's boundary, column 3 the second's.
   editor.handleMouse(mouse(80, 6, 2));
-  assert.deepEqual(editor.getCursor(), { line: 0, col: 3 });
+  assert.deepEqual(editor.getCursor(), { line: 0, col: 4 });
   editor.handleMouse(mouse(80, 3, 2));
-  assert.deepEqual(editor.getCursor(), { line: 0, col: 0 });
+  assert.deepEqual(editor.getCursor(), { line: 0, col: 1 });
 });
 
 test("completion menu stays outside box and remains keyboard/mouse selectable", async () => {

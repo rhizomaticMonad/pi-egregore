@@ -156,10 +156,8 @@ for (const kind of ["native", "vim", "fallback"]) test(`fixed ${kind} Composer c
       assert.equal(select(top, 0, top, width), undefined);
       const body = f.tui.previousScreen.findIndex(line => plain(line).includes("alpha | beta"));
       assert.equal(select(body, 0, body, 1), undefined);
-      // The dressed Composer aligns with framed message text (column 2); the undressed
-      // fallback editor keeps its own native padding.
-      const textColumn = kind === "fallback" ? 3 : 2;
-      assert.equal(select(body, textColumn, body, textColumn + 5), "alpha");
+      // Every Composer path aligns its draft with framed message text: column 2.
+      assert.equal(select(body, 2, body, 7), "alpha");
       assert.equal(editor.getText(), draft);
       const cursor = editor.getCursor();
       select(top, 0, bottom, width);

@@ -49,13 +49,13 @@ export function taskRow(t: Task, plan: Plan, running: boolean): DockRow {
 /** Walking viewport around the work in progress: the task just finished, the active one,
  * what follows it, then any earlier unstarted tasks, up to `cap` after the lead. A short
  * dock therefore always shows the active task. Earlier finished work stays a count. */
-/** Every task in plan order, one checklist row each, with a header where each phase begins.
- * Tasks publishes the whole list; the dock host decides what the terminal has room for, so a
- * plan is never silently shortened before the host can count it.
+/** Open work in plan order, one checklist row each, with a header where each phase begins.
+ * Finished and dropped tasks are history: the summary already counts them, and the dock points at
+ * what still moves. Tasks publishes the whole open list; the dock host decides what fits.
  */
 export function dockRows(plan: Plan, running: boolean): { rows: DockRow[]; more: number } {
-  const tasks = plan.tasks.filter(t => t.status !== "cancelled");
-  const phases = [...new Set(plan.tasks.map(t => t.phase).filter(Boolean))];
+  const tasks = plan.tasks.filter(t => !CLOSED.has(t.status));
+  const phases = [...new Set(tasks.map(t => t.phase).filter(Boolean))];
   if (phases.length < 2) return { rows: tasks.map(t => taskRow(t, plan, running)), more: 0 };
   const rows: DockRow[] = [];
   let current: string | undefined;
