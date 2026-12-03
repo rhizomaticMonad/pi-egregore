@@ -1,5 +1,5 @@
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { addWrappedWithPrefix, sanitizeDisplayText } from "./tui-primitives.ts";
+import { addWrappedWithPrefix, addCallBlock, sanitizeDisplayText } from "./tui-primitives.ts";
 import { suggestionLabel } from "./domain.ts";
 import { questionAccent, questionTheme } from "./question-surface.ts";
 import { toolRows } from "./frame.ts";
@@ -48,12 +48,14 @@ export function questionHistory(args: any, result: any | undefined, sourceTheme:
         }
         if (!result || expanded) {
           if (q?.details) { rows.push(""); add(q.details, "muted"); }
+          if (q?.call) { rows.push(""); addCallBlock(rows, inner, theme, q.call); }
           const options = q?.options ?? args?.options ?? [];
           if (options.length) { rows.push(""); add("Original choices", "muted", "", true); }
           for (const [optionIndex, option] of options.entries()) {
             add(String(option.label).replace(/\s*\(Recommended\)$/i, ""), "text", `${optionIndex + 1}. `);
             if (option.description) add(option.description, "muted", "   ");
-            if (option.suggestion?.basis?.trim()) {
+            if (option.tradeoff) add(`Tradeoff: ${option.tradeoff}`, "muted", "   ");
+            else if (option.suggestion?.basis?.trim()) {
               add(suggestionLabel(option.suggestion.kind), "muted", "   ");
               add(`Why: ${option.suggestion.basis.trim()}`, "muted", "   ");
               if (option.suggestion.caveat?.trim()) add(`Caveat: ${option.suggestion.caveat.trim()}`, "muted", "   ");

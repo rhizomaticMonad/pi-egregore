@@ -17,7 +17,8 @@ for (const mode of ["text", "single-select", "multi-select"]) {
     const ctx: any = { hasUI: true, mode: "tui", cwd: process.cwd(), ui: { custom(factory: any) {
       return new Promise(resolve => { const c = factory(tui, theme, getKeybindings(), resolve); c.focused = true; open(c); });
     } } };
-    const params = { question: "What fits?", ...(mode !== "text" ? { options: [{ label: "One" }], multiSelect: mode === "multi-select" } : {}) };
+    const params = { question: "What fits?", ...(mode !== "text" ? { options: [{ label: "One" }], multiSelect: mode === "multi-select" } : {}),
+      ...(mode === "single-select" ? { call: { option: "One", why: "It removes a round trip.", buys: "A shorter loop next week.", reversible: true, confidence: "high", revisit: "the round trip returns" } } : {}) };
     const pending = tools.get("ask_user_question").execute("regenerate", params, undefined, undefined, ctx);
     const c = await opened;
     for (const width of [32, 80, 120]) {

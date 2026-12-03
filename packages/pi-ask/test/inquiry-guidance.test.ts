@@ -11,17 +11,20 @@ import {
   type QuestionDef,
 } from "../extensions/ask-user-question/domain.ts";
 
-test("consult asks at real decision points, briefly, and recommends an option", () => {
+test("consult asks at real decision points, carries a call, and keeps alternatives subordinate", () => {
   const tools = new Map<string, any>();
   registerQuestions({ on() {}, registerTool(tool: any) { tools.set(tool.name, tool); } } as any);
   const consult = tools.get("consult");
   assert.equal(consult.exposure, undefined, "consult is offered to the model");
   const guidance = [consult.description, consult.promptSnippet, ...consult.promptGuidelines].join(" ");
-  for (const pattern of [/goal, scope or a key choice is unclear/, /forks between reasonable approaches/, /taste, naming or priority/,
-    /hard to undo/, /share the plan and ask whether to adjust it/, /Recommend an option/, /up to four related questions/, /not consent/])
+  for (const pattern of [/a fork between genuinely different paths/, /Every decision question carries one call/, /why it wins now/, /what it buys later/,
+    /call none and give the cheap test/, /one-line tradeoff/, /merge options that lead to the same next action/, /up to four related questions/,
+    /A skip is not consent/, /hard to undo/])
     assert.match(guidance, pattern);
   for (const discouraging of [/no question is a good outcome/i, /unsolicited questionnaire/, /warrant the interruption/])
     assert.doesNotMatch(guidance, discouraging, "guidance no longer talks the model out of asking");
+  for (const retired of [/evidence/, /low-friction/, /possible fit/, /suggestion/i])
+    assert.doesNotMatch(guidance, retired, "the four justification kinds are no longer offered");
   assert.ok(guidance.length < 1400, `guidance stays short (${guidance.length} characters)`);
   assert.equal(consult.parameters.properties.questions.maxItems, 4);
 });

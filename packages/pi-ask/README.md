@@ -9,7 +9,7 @@ call out the unknown!
 - regenerate remaining questions based on answers and notes (if q1 changes direction, that context carries forward)
 - ask for clarity between questions (never answer a question you don't understand!)
 - stop anytime and submit only what you've answered (you're free!)
-- see why an option is suggested, instead of trusting an unexplained badge
+- arrive with a call, not a menu: one option, why it wins now, what it buys later
 - shared understanding, fewer assumptions; ask when the answer changes the path
 
 - already interested? check out [installation](#installation)! hope you enjoy :)
@@ -46,13 +46,13 @@ Ask lets the agent bring you into a decision: a focused question when it can't c
 - **Regenerate** (in F2 More, or Ctrl+R) asks the agent to rewrite the questions you haven't answered, using the answers and notes you have given.
 - **Submit what you have.** In Review you can send the answered questions and leave the rest.
 
-Suggestions show why an option is suggested (`Assistant's take · possible fit`, with the reason), not just a badge. They are the agent's judgment.
+Every decision question opens with **My call**: the option the agent would pick, why it wins now, what it buys later, and the bet (reversible, confidence, what would flip it). The cursor starts on that option, so Enter takes the call and one arrow disagrees. Alternatives carry a one-line **tradeoff** instead of their own endorsement. **My call: none** is allowed when nothing genuinely wins, but it must bring the cheap test that would settle the choice. Old transcripts keep their earlier suggestion lines; new questions never offer the four-kind badge.
 
 In Pi's fullscreen TUI, Ask declares semantic copy metadata through the shared contracts package, so supported question shells copy prompts, choices, notes and written answers without frame rails or action hints. Unknown or stale rows retain native copy. Regular terminal selection remains terminal-owned.
 
 ### Best usage: ask when inquiry is worth the interruption
 
-Good questions decide something only you can decide: the goal or scope when it is unclear, a choice between reasonable approaches, taste and naming, or anything hard to undo. The agent should look up what it can find itself, recommend an option, and say what it would do without an answer. A plan for substantial work is a good moment to ask whether to adjust it.
+Good questions change what happens next. The agent should look up what it can find itself, decide reversible spec detail and show the assumption, and ask when the answer changes the next action, when only you hold the value, or before something hard to undo. At a real fork it arrives with a call and says what it would do without an answer. A plan for substantial work is a good moment to ask whether to adjust it.
 
 ## Keyboard controls
 
@@ -85,12 +85,20 @@ The footer shows the keys that apply right now; F2 More lists everything else.
 {
   "questions": [
     {
-      "question": "Which database should we use?",
+      "question": "Prototype on SQLite and swap later, or start Postgres-shaped?",
       "label": "Database",
       "options": [
-        { "label": "PostgreSQL" },
-        { "label": "SQLite", "suggestion": { "kind": "low-friction", "basis": "A local prototype needs no server.", "caveat": "Revisit for concurrent writes." } }
-      ]
+        { "label": "SQLite" },
+        { "label": "Postgres", "tradeoff": "Parity now, plus a server to run now." }
+      ],
+      "call": {
+        "option": "SQLite",
+        "why": "This month's bottleneck is iteration, not concurrency.",
+        "buys": "A demo that runs anywhere; Postgres stays a one-line swap.",
+        "reversible": true,
+        "confidence": "high",
+        "revisit": "above ~10 concurrent writers"
+      }
     },
     { "question": "What should the release notes emphasize?", "label": "Notes" }
   ]
@@ -98,7 +106,8 @@ The footer shows the keys that apply right now; F2 More lists everything else.
 ```
 
 - `questions`: one to four. Each has `question`, an optional short `label`, optional `details`, and `options` for a decision (omit `options` for a written answer). `multiSelect: true` allows several options.
-- An option has a `label` and optional `value`, `description` and `suggestion` (`kind`: `evidence`, `fit`, `low-friction` or `explore`; a non-blank `basis`; optional `caveat`).
+- A decision question carries one `call`: `option` (an exact option label, or `null` with `test`), `why`, `buys`, `reversible`, `confidence` (`low`, `medium` or `high`) and `revisit`. The tool rejects a single-select question without one.
+- An option has a `label` and optional `value`, `description` and `tradeoff`. `tradeoff` says what choosing it costs; it is never a second endorsement.
 - Results report each answer, note, skip or question back. A status of `regenerate` or `clarification_requested` asks the agent to rework or explain before asking again.
 
 The earlier `ask_user_question` and `ask_questions` names stay registered (hidden from the model) so older sessions still render.
@@ -109,7 +118,7 @@ One tool with an `op`:
 
 | `op` | Parameters |
 | --- | --- |
-| `post` | `question` with `question`, `urgency` (`blocking` or `deferred`), `why`, `boundary` (what waits, what continues), and optional `details`, `options`, `multiSelect`, `planId`, `taskIds` |
+| `post` | `question` with `question`, `urgency` (`blocking` or `deferred`), `why`, `boundary` (what waits, what continues), and optional `details`, `options`, `call`, `multiSelect`, `planId`, `taskIds` |
 | `list` | Optional `offset` and `limit` (up to 20) |
 | `withdraw` | `id`, its current `revision` from `list`, and a `reason` |
 | `replace` | `id`, `revision`, `reason` and the new `question` |

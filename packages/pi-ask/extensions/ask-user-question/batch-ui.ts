@@ -2,7 +2,7 @@ import { Key, type KeybindingsManager, matchesKey, truncateToWidth, visibleWidth
 import type { AskAnswer, OtherAnswer, OptionAnswer, QuestionDef, TabAnswer, TabState } from "./domain.ts";
 import { getOtherLabel } from "./domain.ts";
 import type { MoreAction } from "./question-surface.ts";
-import { addActionHints, countSummary, renderDismissBanner, handleFileCompletion, addWrapped, addWrappedWithPrefix, constrainFrameHeight, createNoteEditor, createQuestionEditor, fitLineWindow, isAskAgentKey, isSubmitEnter, normalizeFocusCycleKey, renderOptionalNote, sanitizeDisplayText, sanitizeEditorDisplay, WrappedChoiceList, type HintToken, type WrappedChoiceItem } from "./tui-primitives.ts";
+import { addActionHints, addCallBlock, countSummary, renderDismissBanner, handleFileCompletion, addWrapped, addWrappedWithPrefix, constrainFrameHeight, createNoteEditor, createQuestionEditor, fitLineWindow, isAskAgentKey, isSubmitEnter, normalizeFocusCycleKey, renderOptionalNote, sanitizeDisplayText, sanitizeEditorDisplay, WrappedChoiceList, type HintToken, type WrappedChoiceItem } from "./tui-primitives.ts";
 import { CopyLines, appendCopyLines, isCopyLines } from "./copy.ts";
 
 export type BatchUIResult = TabAnswer[] | { action: "regenerate"; answers: TabAnswer[] } | { action: "clarification"; clarification: string; answers: TabAnswer[]; activeQuestionIndex: number } | null;
@@ -1112,6 +1112,7 @@ export class TabbedQuestions {
 		if (tab.mode === "single-select") {
 			if (item?.isOther && !tab.selected.has(item.id)) return "Enter Edit";
 			if (this.options.quick) return lone ? "Enter Send" : "Enter Choose";
+			if (this.getOrCreateChoiceList(this.questions[this.activeTab]).selectedCall && !tab.selected.has(item.id)) return "Enter take my call";
 			return tab.selected.has(item.id) ? "Enter Continue" : "Enter Select";
 		}
 		return item?.isOther ? "Enter Edit" : "Enter/Space Toggle";
@@ -1203,6 +1204,10 @@ export class TabbedQuestions {
 		const promptLines: string[] = [];
 		addWrapped(promptLines, th.fg("text", th.askAppearance?.questionText === "normal" ? sanitizeDisplayText(q.question) : th.bold(sanitizeDisplayText(q.question))), width);
 		if (q.details) addWrapped(promptLines, th.fg("muted", ` ${sanitizeDisplayText(q.details)}`), width);
+		if (q.call) {
+			promptLines.push("");
+			addCallBlock(promptLines, width, th, q.call);
+		}
 
 		const statusLines = new CopyLines();
 		if (tab.skipped) { addWrapped(statusLines, th.fg("warning", "Skipped · answer and note not sent. Ctrl+S restores."), width); statusLines.mark(statusLines.length - 1, statusLines.length, "decoration"); }
@@ -1315,6 +1320,7 @@ export class TabbedQuestions {
 			Math.min(question.options.length + 1, 8, Math.max(1, Math.floor((this.tui.terminal?.rows ?? 24) / 4))),
 			this.keybindings,
 			this.theme,
+			question.call,
 		);
 		this.choiceList = choiceList;
 		this.tabChoiceLists.set(this.activeTab, choiceList);

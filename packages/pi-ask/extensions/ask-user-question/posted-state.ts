@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { normalizeOptions, type QuestionDef, type TabAnswer } from './domain.ts';
+import { normalizeCall, normalizeOptions, type QuestionCall, type QuestionDef, type TabAnswer } from './domain.ts';
 import { STAGE_LABELS, unresolved, type QuestionProjection, type QuestionStage } from 'pi-agent-contracts/posted';
 import type { QuestionDraft } from './batch-ui.ts';
 
 export const POSTED_ENTRY = 'pi-ask:posted-v1', ANSWER_MESSAGE = 'pi-ask:answer-v1', QUESTION_EVENT = 'pi-ask:event-v1';
-export interface PostedInput { question: string; details?: string; options?: any[]; multiSelect?: boolean; urgency: 'blocking' | 'deferred'; why: string; boundary: string; planId?: string; taskIds?: string[] }
+export interface PostedInput { question: string; details?: string; options?: any[]; call?: QuestionCall; multiSelect?: boolean; urgency: 'blocking' | 'deferred'; why: string; boundary: string; planId?: string; taskIds?: string[] }
 export interface PostedResponse { status: 'answered' | 'skipped' | 'clarification_requested'; answers: TabAnswer[]; clarification?: string }
 export interface PostedQuestion {
   id: string; revision: number; definition: QuestionDef; urgency: 'blocking' | 'deferred'; why: string; boundary: string;
@@ -18,7 +18,7 @@ const text = (value: unknown, field: string, limit: number, optional = false): s
   if (typeof value !== 'string' || (!optional && !value.trim()) || value.length > limit) throw new Error(`Invalid ${field} (maximum ${limit} characters)`);
   return value;
 };
-export function normalizePosted(input: PostedInput) {
+export function normalizePosted(input: PostedInput, strict = true) {
   text(input.question, 'question', 2000); text(input.details, 'details', 4000, true);
   text(input.why, 'why', 1200); text(input.boundary, 'boundary', 1200);
   if (!['blocking', 'deferred'].includes(input.urgency)) throw new Error('Specify blocking or deferred');
@@ -27,13 +27,20 @@ export function normalizePosted(input: PostedInput) {
   if (input.options && options.length !== input.options.length) throw new Error('Choices must have nonblank labels');
   for (const o of options) {
     text(o.label, 'option label', 1000); text(o.value, 'option value', 1000); text(o.description, 'description', 2000, true);
+    text(o.tradeoff, 'option tradeoff', 2000, true);
     if (o.suggestion) { text(o.suggestion.basis, 'suggestion basis', 2000); text(o.suggestion.caveat, 'suggestion caveat', 2000, true); }
   }
   if (!input.options && input.multiSelect) throw new Error('Multiple selection needs choices');
+  const mode = input.options ? input.multiSelect ? 'multi-select' : 'single-select' : 'text';
+  const call = normalizeCall(input.call, options, mode, strict && mode === 'single-select');
+  if (call) {
+    text(call.why, 'call why', 2000); text(call.buys, 'call buys', 2000, true); text(call.revisit, 'call revisit', 1200, true); text(call.test, 'call test', 1200, true);
+    for (const label of (Array.isArray(call.option) ? call.option : call.option === null ? [] : [call.option])) text(label, 'call option', 1000);
+  }
   if (input.planId !== undefined && !/^p[1-9]\d*$/.test(input.planId)) throw new Error('Invalid linked plan ID');
   const taskIds = input.taskIds ?? [];
   if (!Array.isArray(taskIds) || taskIds.length > 20 || taskIds.some(id => !/^t[1-9]\d*$/.test(id)) || new Set(taskIds).size !== taskIds.length || taskIds.length && !input.planId) throw new Error('Task links need a plan and distinct task IDs');
-  const definition: QuestionDef = { question: input.question, details: input.details, mode: input.options ? input.multiSelect ? 'multi-select' : 'single-select' : 'text', options };
+  const definition: QuestionDef = { question: input.question, details: input.details, mode, options, call };
   return { definition, urgency: input.urgency, why: input.why, boundary: input.boundary, planId: input.planId, taskIds: [...taskIds] };
 }
 const boundBook = (book: PostedBook) => {
@@ -49,7 +56,7 @@ export function restorePostedBook(value: unknown): PostedBook {
     seen.add(q.id);
     if (!Array.isArray(q.taskIds)) throw new Error('Missing task links');
     const normalized = normalizePosted({ ...q, question: q.definition?.question, details: q.definition?.details,
-      options: q.definition?.mode === 'text' ? undefined : q.definition?.options, multiSelect: q.definition?.mode === 'multi-select' });
+      options: q.definition?.mode === 'text' ? undefined : q.definition?.options, call: q.definition?.call, multiSelect: q.definition?.mode === 'multi-select' }, false);
     if (JSON.stringify(normalized.definition.options) !== JSON.stringify(q.definition.options) || normalized.definition.mode !== q.definition.mode) throw new Error('Invalid question definition');
     if (q.response) {
       validateResponse(q.response, q);

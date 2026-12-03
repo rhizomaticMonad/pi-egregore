@@ -1,10 +1,10 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Key, type KeybindingsManager, matchesKey, truncateToWidth } from "@earendil-works/pi-tui";
-import type { AskAnswer, AskOption, AnswerWithNote, ClarificationRequest, RegenerateRequest, SkipRequest } from "./domain.ts";
+import type { AskAnswer, AskOption, AnswerWithNote, ClarificationRequest, QuestionCall, RegenerateRequest, SkipRequest } from "./domain.ts";
 import { frameQuestion, questionViewport, questionTheme } from "./question-surface.ts";
 import { savedAskAppearance } from "./appearance.ts";
 import { answerSelectionKey, getOtherLabel, sortAnswers } from "./domain.ts";
-import { handleFileCompletion, addActionHints, countSummary, renderDismissBanner, addWrapped, constrainFrameHeight, createNoteEditor, createQuestionEditor, isAskAgentKey, isSubmitEnter, normalizeFocusCycleKey, renderOptionalNote, sanitizeDisplayText, sanitizeEditorDisplay, WrappedChoiceList, type HintToken, type WrappedChoiceItem } from "./tui-primitives.ts";
+import { handleFileCompletion, addActionHints, addCallBlock, countSummary, renderDismissBanner, addWrapped, constrainFrameHeight, createNoteEditor, createQuestionEditor, isAskAgentKey, isSubmitEnter, normalizeFocusCycleKey, renderOptionalNote, sanitizeDisplayText, sanitizeEditorDisplay, WrappedChoiceList, type HintToken, type WrappedChoiceItem } from "./tui-primitives.ts";
 import { CopyLines, appendCopyLines } from "./copy.ts";
 
 function semanticForm(width: number) {
@@ -257,6 +257,7 @@ export function askSingleChoice(
 	context: string | undefined,
 	options: AskOption[],
 	signal?: AbortSignal,
+	call?: QuestionCall,
 ): Promise<AnswerWithNote<AskAnswer> | ClarificationRequest | RegenerateRequest | SkipRequest | null> {
 	const otherLabel = getOtherLabel(options);
 	return customWithAbort<AnswerWithNote<AskAnswer> | ClarificationRequest | RegenerateRequest | SkipRequest | null>(ctx, signal, (tui: any, theme: any, keybindings: KeybindingsManager, done) => {
@@ -286,6 +287,7 @@ export function askSingleChoice(
 			Math.min(options.length + 1, 10, Math.max(1, Math.floor((tui.terminal?.rows ?? 24) / 4))),
 			keybindings,
 			theme,
+			call,
 		);
 
 		function invalidate(): void { cachedLines = undefined; }
@@ -392,6 +394,7 @@ export function askSingleChoice(
 				rule(theme.fg("accent", "─".repeat(width)));
 				addWrapped(lines, theme.fg("text", theme.askAppearance?.questionText === "normal" ? sanitizeDisplayText(question) : theme.bold(sanitizeDisplayText(question))), width, " ");
 				if (context) { blank(); addWrapped(lines, theme.fg("muted", sanitizeDisplayText(context)), width, " "); }
+				if (call) { blank(); addCallBlock(lines, width, theme, call); }
 				blank();
 				const tail = new CopyLines();
 				if (feedback) tail.push(theme.fg("warning", ` ${feedback}`));
@@ -409,7 +412,7 @@ export function askSingleChoice(
 							? ["Enter/+ Edit note", "Tab/Esc Back", "F2 More"]
 							: editMode
 								? ["Enter Save answer", "Ctrl+C Clear", "Alt+↑/↓ Options", "Tab Note", "Esc Back", "Ctrl+S Skip", "F2 More"]
-								: ["Enter Answer",
+								: [choiceList.selectedCall ? "Enter take my call" : "Enter Answer",
 									"Ctrl+S Skip", { label: "Esc Close", tone: "error" }, "F2 More"];
 					addActionHints(tail, width, theme, tokens);
 				}
@@ -519,6 +522,7 @@ export function askMultiChoice(
 	context: string | undefined,
 	options: AskOption[],
 	signal?: AbortSignal,
+	call?: QuestionCall,
 ): Promise<AnswerWithNote<AskAnswer[]> | ClarificationRequest | RegenerateRequest | SkipRequest | null> {
 	const otherLabel = getOtherLabel(options);
 	return customWithAbort<AnswerWithNote<AskAnswer[]> | ClarificationRequest | RegenerateRequest | SkipRequest | null>(ctx, signal, (tui: any, theme: any, keybindings: KeybindingsManager, done) => {
@@ -548,6 +552,7 @@ export function askMultiChoice(
 			Math.min(options.length + 1, 12, Math.max(1, Math.floor((tui.terminal?.rows ?? 24) / 4))),
 			keybindings,
 			theme,
+			call,
 		);
 		let otherText = "";
 
@@ -677,6 +682,7 @@ export function askMultiChoice(
 				rule(theme.fg("accent", "─".repeat(width)));
 				addWrapped(lines, theme.fg("text", theme.askAppearance?.questionText === "normal" ? sanitizeDisplayText(question) : theme.bold(sanitizeDisplayText(question))), width, " ");
 				if (context) { blank(); addWrapped(lines, theme.fg("muted", sanitizeDisplayText(context)), width, " "); }
+				if (call) { blank(); addCallBlock(lines, width, theme, call); }
 				blank();
 				add(selected.size > 0 ? theme.fg("success", ` ✓ ${selected.size} selected`) : theme.fg("dim", " ○ Select options below"));
 				blank();

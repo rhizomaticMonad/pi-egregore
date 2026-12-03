@@ -9,6 +9,7 @@ import { questionEventCard, answerCard } from '../extensions/ask-user-question/p
 import { sanitizeDisplayText } from '../extensions/ask-user-question/tui-primitives.ts';
 
 const input: PostedInput = { question: 'Keep this local?', urgency: 'blocking', why: 'Release scope belongs to you.', boundary: 'Publishing waits. Local checks can continue.' };
+const call = (option: string) => ({ option, why: 'It matches the stated need.', buys: 'A shorter later path.', reversible: true, confidence: 'high' as const, revisit: 'the need changes' });
 const response = { status: 'answered' as const, answers: [{ questionIndex: 0, answer: 'Keep it local', note: 'No public upload.' }] };
 const change = (b: any, op: any) => changeQuestion(b, 'q1', b.questions[0].revision, op);
 const plainTheme: any = { appearance: 'dark', fg: (_: string, t: string) => t, bg: (_: string, t: string) => t, bold: (t: string) => t };
@@ -108,13 +109,13 @@ function harness(mode = 'tui') {
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 test('inbox to sheet: a note goes in first, then choosing the option sends at once with one-based choices',async()=>{
   const h=harness();await h.emit('session_start');
-  await h.call({op:'post',question:{...input,options:[{label:'Local'},{label:'Hosted'}]}});
+  await h.call({op:'post',question:{...input,options:[{label:'Local'},{label:'Hosted'}],call:call('Hosted')}});
   const opening=h.commands.get('questions').handler('',h.ctx);await tick();
   const inbox=h.forms.at(-1).component;
   assert.match(sanitizeDisplayText(inbox.render(90).join('\n')),/Question inbox/);
   inbox.handleInput('\r');await tick();
   const form=h.forms.at(-1).component;assert.notEqual(form,inbox);
-  form.handleInput('\x1b[B');form.handleInput('+');form.handleInput('Only after review');form.handleInput('\r');
+  form.handleInput('+');form.handleInput('Only after review');form.handleInput('\r');
   assert.match(sanitizeDisplayText(form.render(90).join('\n')),/↵ Send/,'a lone question sends on choice, without Review');
   form.handleInput('\r');await opening;
   assert.deepEqual(h.notices,[]);assert.equal(h.messages.length,1);
@@ -125,7 +126,7 @@ test('inbox to sheet: a note goes in first, then choosing the option sends at on
 });
 
 test('posted choice validation uses the normal Ask one-based choice identity',()=>{
-  const b=postQuestion(emptyPostedBook(),{...input,options:[{label:'First'},{label:'Second'}]});
+  const b=postQuestion(emptyPostedBook(),{...input,options:[{label:'First'},{label:'Second'}],call:call('First')});
   for(const index of [1,2]) {
     const option=b.questions[0].definition.options[index-1];
     const submitted=change(b,{op:'submit',response:{status:'answered',answers:[{questionIndex:0,answer:{type:'option',label:option.label,value:option.value,index}}]}});
@@ -261,8 +262,8 @@ test('answered cards show the Answer label in accent and the chosen answer as te
 const book = (h: any) => h.entries.filter((e: any) => e.customType === POSTED_ENTRY).at(-1).data;
 test('Alt+A opens every waiting question as one sheet, blocking first; one submit sends one message; the rest stay open', async () => {
   const h = harness(); await h.emit('session_start');
-  await h.call({ op: 'post', question: { ...input, question: 'Deferred choice?', urgency: 'deferred', options: [{ label: 'A' }, { label: 'B' }] } });
-  await h.call({ op: 'post', question: { ...input, question: 'Blocking choice?', options: [{ label: 'X' }, { label: 'Y' }] } });
+  await h.call({ op: 'post', question: { ...input, question: 'Deferred choice?', urgency: 'deferred', options: [{ label: 'A' }, { label: 'B' }], call: call('B') } });
+  await h.call({ op: 'post', question: { ...input, question: 'Blocking choice?', options: [{ label: 'X' }, { label: 'Y' }], call: call('X') } });
   await h.call({ op: 'post', question: { ...input, question: 'Deferred text?', urgency: 'deferred' } });
   const opening = h.shortcuts.get('alt+a').handler(h.ctx); await tick();
   assert.equal(h.forms.length, 1);

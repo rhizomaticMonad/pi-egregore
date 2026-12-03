@@ -8,12 +8,30 @@ export interface OptionSuggestion {
 	caveat?: string;
 }
 
+export type CallConfidence = "low" | "medium" | "high";
+
+/** One committed recommendation per question: the point of view the person can accept or overrule. */
+export interface QuestionCall {
+	/** Option label(s) the call names, normalized to exact option labels. Null when no option genuinely wins. */
+	option: string | string[] | null;
+	why: string;
+	buys?: string;
+	reversible: boolean;
+	confidence: CallConfidence;
+	revisit?: string;
+	/** Required for a null call: the cheapest test that would settle the choice. */
+	test?: string;
+}
+
 export interface AskOption {
 	label: string;
 	value: string;
 	description?: string;
+	/** What choosing this option costs, shown only on options the call does not name. */
+	tradeoff?: string;
 	/** Legacy input retained for compatibility; never shown as an endorsement. */
 	recommended?: boolean;
+	/** Legacy input retained for old transcripts; never offered to the model. */
 	suggestion?: OptionSuggestion;
 }
 
@@ -55,6 +73,7 @@ export interface QuestionDef {
 	details?: string;
 	mode: AskUserQuestionMode;
 	options: AskOption[];
+	call?: QuestionCall;
 }
 
 export interface TabAnswer {
@@ -133,17 +152,24 @@ export const OptionSchema = Type.Object({
 		}),
 	),
 	description: Type.Optional(Type.String({ description: "Optional extra detail shown below the option." })),
-	recommended: Type.Optional(
-		Type.Boolean({ description: "Deprecated legacy field. Accepted for compatibility, but does not show an endorsement. Use suggestion with a basis." }),
-	),
-	suggestion: Type.Optional(Type.Object({
-		kind: Type.Union([
-			Type.Literal("evidence"), Type.Literal("fit"), Type.Literal("low-friction"), Type.Literal("explore"),
-		], { description: "What the suggestion claims: evidence, fit to stated priorities, lower friction, or an idea worth exploring." }),
-		basis: Type.String({ description: "Required, nonblank reason for this suggestion; state the criterion and what it rests on.", pattern: "\\S" }),
-		caveat: Type.Optional(Type.String({ description: "Optional condition or uncertainty that could change the suggestion." })),
-	}, { description: "Optional qualified suggestion. The badge is shown only with a nonblank basis; this is the assistant's judgment, not independently verified by the plugin." })),
+	tradeoff: Type.Optional(Type.String({
+		description: "What choosing this option costs, in one line. Show it only on options the call does not name; do not endorse every option.",
+	})),
 });
+
+export const CallSchema = Type.Object({
+	option: Type.Union([
+		Type.String({ description: "Exact label of the option you would pick." }),
+		Type.Array(Type.String(), { description: "Exact labels you would pick together, for a multiple-choice question.", minItems: 1 }),
+		Type.Null({ description: "No option genuinely wins. Requires a test that would settle it." }),
+	], { description: "The option this call names. It must match an option label exactly, or be null when nothing honestly wins." }),
+	why: Type.String({ description: "Why this wins now: the mechanism, not a preference. One or two clauses.", pattern: "\\S" }),
+	buys: Type.Optional(Type.String({ description: "What it buys later: the future it compounds into, or the class of work it removes. Required unless option is null.", pattern: "\\S" })),
+	reversible: Type.Boolean({ description: "True if the choice can be undone cheaply." }),
+	confidence: Type.Union([Type.Literal("low"), Type.Literal("medium"), Type.Literal("high")], { description: "Your confidence in the call, stated honestly." }),
+	revisit: Type.Optional(Type.String({ description: "The trigger that would flip this call. Required unless option is null.", pattern: "\\S" })),
+	test: Type.Optional(Type.String({ description: "Required when option is null: the cheapest test or piece of evidence that would break the tie.", pattern: "\\S" })),
+}, { description: "One committed recommendation per decision question. Alternatives carry a tradeoff, not their own endorsement." });
 
 export const AskUserQuestionParams = Type.Object({
 	question: Type.String({
@@ -161,6 +187,7 @@ export const AskUserQuestionParams = Type.Object({
 			minItems: 1,
 		}),
 	),
+	call: Type.Optional(CallSchema),
 	multiSelect: Type.Optional(
 		Type.Boolean({
 			description: "Set to true to allow multiple answers to be selected for a question.",
@@ -189,6 +216,7 @@ export const AskQuestionsParams = Type.Object({
 					minItems: 1,
 				}),
 			),
+			call: Type.Optional(CallSchema),
 			multiSelect: Type.Optional(
 				Type.Boolean({
 					description: "Set to true to allow multiple answers to be selected for this question.",
@@ -210,7 +238,7 @@ export const ConsultParams = Type.Object({
 	}),
 });
 
-export function normalizeOptions(options: Array<{ label: string; value?: string; description?: string; recommended?: boolean; suggestion?: OptionSuggestion }> | undefined): AskOption[] {
+export function normalizeOptions(options: Array<{ label: string; value?: string; description?: string; tradeoff?: string; recommended?: boolean; suggestion?: OptionSuggestion }> | undefined): AskOption[] {
 	return (options || [])
 		.map((option) => {
 			const rawLabel = option.label.trim();
@@ -222,6 +250,7 @@ export function normalizeOptions(options: Array<{ label: string; value?: string;
 				label,
 				value: option.value?.trim() || label,
 				description: option.description?.trim() || undefined,
+				tradeoff: option.tradeoff?.trim() || undefined,
 				recommended: option.recommended || legacyRecommended || undefined,
 				...(option.suggestion ? { suggestion: {
 					kind: option.suggestion.kind,
@@ -231,6 +260,69 @@ export function normalizeOptions(options: Array<{ label: string; value?: string;
 			};
 		})
 		.filter((option) => option.label.length > 0);
+}
+
+/**
+ * Normalize and validate one question's call. A single-select decision question
+ * must carry one; legacy posted records without a call are still readable.
+ */
+export function normalizeCall(
+	call: QuestionCall | undefined,
+	options: AskOption[],
+	mode: AskUserQuestionMode,
+	required: boolean,
+): QuestionCall | undefined {
+	if (!call) {
+		if (required && mode === "single-select") {
+			throw new Error("A decision question needs a call: name the option you would pick, why it wins now, what it buys later, and the bet (reversible, confidence, what would flip it). If nothing wins, call none and give the cheap test.");
+		}
+		return undefined;
+	}
+	if (mode === "text") throw new Error("A written-answer question cannot carry a call; state your assumption in details instead.");
+	const why = call.why?.trim();
+	if (!why) throw new Error("A call needs a why: the mechanism that makes it win now.");
+	if (![...CONFIDENCE].includes(call.confidence)) throw new Error("A call's confidence must be low, medium or high.");
+	if (typeof call.reversible !== "boolean") throw new Error("A call must say whether reversible is true or false.");
+	const canonical = (label: string): string => {
+		const wanted = label.trim();
+		const exact = options.find((option) => option.label === wanted);
+		if (exact) return exact.label;
+		const folded = options.filter((option) => option.label.toLowerCase() === wanted.toLowerCase());
+		if (folded.length === 1) return folded[0].label;
+		throw new Error(`The call names "${wanted}", which is not an option. Use an exact label, or null when nothing wins.`);
+	};
+	if (call.option === null) {
+		const test = call.test?.trim();
+		if (!test) throw new Error("A call of none needs the cheap test that would settle it.");
+		return { option: null, why, reversible: call.reversible, confidence: call.confidence, test };
+	}
+	const buys = call.buys?.trim();
+	const revisit = call.revisit?.trim();
+	if (!buys) throw new Error("A call needs buys: what it makes possible later.");
+	if (!revisit) throw new Error("A call needs revisit: the trigger that would flip it.");
+	if (Array.isArray(call.option)) {
+		if (mode === "single-select") throw new Error("A single-select call names one option, not a list.");
+		if (!call.option.length) throw new Error("A multiple-choice call needs at least one option.");
+		return { option: call.option.map(canonical), why, buys, reversible: call.reversible, confidence: call.confidence, revisit };
+	}
+	return { option: canonical(call.option), why, buys, reversible: call.reversible, confidence: call.confidence, revisit };
+}
+
+const CONFIDENCE: readonly CallConfidence[] = ["low", "medium", "high"];
+
+/** Indexes of the options a call names; empty for a null call. */
+export function callOptionIndexes(call: QuestionCall | undefined, options: AskOption[]): number[] {
+	if (!call || call.option === null) return [];
+	const labels = Array.isArray(call.option) ? call.option : [call.option];
+	return labels.map((label) => options.findIndex((option) => option.label === label)).filter((index) => index >= 0);
+}
+
+/** One line for the model-facing result and the transcript record. */
+export function formatCall(call: QuestionCall): string {
+	const bet = `${call.reversible ? "reversible" : "one-way"} · ${call.confidence} confidence`;
+	if (call.option === null) return `none because ${call.why}; test: ${call.test}; ${bet}`;
+	const picked = Array.isArray(call.option) ? call.option.join(" + ") : call.option;
+	return `${picked} — why: ${call.why}; buys: ${call.buys}; ${bet}; revisit: ${call.revisit}`;
 }
 
 export function getOtherLabel(options: AskOption[]): string {
@@ -402,7 +494,7 @@ export function buildRegenerateResult(questions: QuestionDef[], answers: TabAnsw
 		if (question.details) lines.push(`Details: ${question.details}`);
 		lines.push(`Answer mode: ${semantics}`);
 		if (question.options?.length) {
-			lines.push("Choices:", ...question.options.map((option) => `- ${option.label}${option.description ? ` — ${option.description}` : ""}${option.suggestion ? `; ${suggestionLabel(option.suggestion.kind)} because ${option.suggestion.basis}${option.suggestion.caveat ? `; caveat: ${option.suggestion.caveat}` : ""}` : ""}`));
+			lines.push(...describeQuestionChoices(question));
 		}
 		const note = unansweredNoteByIndex.get(questionIndex);
 		if (note) lines.push(`Note: ${note}`);
@@ -435,7 +527,7 @@ export function buildClarificationResult(
 	];
 	if (context) lines.push(`Details: ${context}`);
 	lines.push(`Answer mode: ${semantics}`);
-	if (options.length) lines.push("Choices:", ...options.map((option) => `- ${option.label}${option.value !== option.label ? ` [value: ${option.value}]` : ""}${option.description ? ` — ${option.description}` : ""}${option.suggestion ? `; ${suggestionLabel(option.suggestion.kind)} because ${option.suggestion.basis}${option.suggestion.caveat ? `; caveat: ${option.suggestion.caveat}` : ""}` : ""}`));
+	if (options.length) lines.push(...describeQuestionChoices({ question, details: context, mode, options }));
 	return {
 		content: [{ type: "text" as const, text: lines.join("\n") }],
 		details: { ...buildStructuredResult("clarification_requested", question, mode, [], context, lines[1]), clarification, options },
@@ -474,6 +566,28 @@ export function buildBatchClarificationResult(questions: QuestionDef[], answers:
 			message: lines.slice(0, 3).join(" "),
 		},
 	};
+}
+
+/** One option as the model sees it when reworking or explaining a question. */
+export function describeOption(option: AskOption): string {
+	const value = option.value !== option.label ? ` [value: ${option.value}]` : "";
+	const description = option.description ? ` — ${option.description}` : "";
+	const tradeoff = option.tradeoff
+		? `; tradeoff: ${option.tradeoff}`
+		: option.suggestion
+			? `; why: ${option.suggestion.basis}${option.suggestion.caveat ? `; caveat: ${option.suggestion.caveat}` : ""}`
+			: "";
+	return `- ${option.label}${value}${description}${tradeoff}`;
+}
+
+/** The call and choices, for a question the model must rework or explain. */
+export function describeQuestionChoices(question: QuestionDef): string[] {
+	if (!question.options.length) return [];
+	return [
+		...(question.call ? [`Call: ${formatCall(question.call)}`] : []),
+		"Choices:",
+		...question.options.map(describeOption),
+	];
 }
 
 export function answerSelectionKey(answer: AskAnswer): string | undefined {

@@ -5,22 +5,22 @@ import { askMultiChoice, askSingleChoice, askText, customWithAbort } from "./ask
 import { TabbedQuestions, type BatchUIResult } from "./ask-user-question/batch-ui.ts";
 import { savedAskAppearance, type Curiosity } from "./ask-user-question/appearance.ts";
 import {
-	AskQuestionsParams, AskUserQuestionParams, ConsultParams, type AskUserQuestionMode, type QuestionDef, type TextAnswer,
+	AskQuestionsParams, AskUserQuestionParams, ConsultParams, type AskUserQuestionMode, type QuestionCall, type QuestionDef, type TextAnswer,
 	batchCancelledResult, batchUnavailableResult, buildBatchClarificationResult, buildBatchResult, buildClarificationResult, buildRegenerateResult,
-	buildResult, cancelledResult, skippedResult, normalizeOptions, unavailableResult,
+	buildResult, cancelledResult, normalizeCall, normalizeOptions, skippedResult, unavailableResult,
 } from "./ask-user-question/domain.ts";
 
 export const CONSULT = "consult";
 
-const DESCRIPTION = "Ask the user one to four questions and wait for their answers. Use it when an answer would change what you do.";
-const SNIPPET = "Ask the user when their answer would change what you do";
+const DESCRIPTION = "Ask the user one to four questions and wait for their answers. Use it when an answer would change what you do. Every decision question carries one call.";
+const SNIPPET = "Ask when the answer would change what you do; arrive with a call";
 const GUIDELINES = [
-	"Ask before substantial work when the goal, scope or a key choice is unclear; at forks between reasonable approaches; on matters of taste, naming or priority; and before anything hard to undo.",
-	"When you plan substantial work, share the plan and ask whether to adjust it.",
-	"Look up findable facts yourself first. Recommend an option with a suggestion and a short basis, and say what you would do without an answer.",
-	"Put up to four related questions in one call. Give options for decisions; omit them for open-ended answers. Each question stands alone.",
-	"Apply the answer and any note. A skipped or unanswered question is not consent. If the user asks back (clarification_requested), answer them, then ask again only if it still matters.",
-	"If the result is regenerate, rework the unanswered questions using the answers and notes given, or explain why none remain.",
+	"Ask when the answer would change what you do: a fork between genuinely different paths, a value only the user holds, taste or naming, or something hard to undo.",
+	"Don't ask what you can resolve yourself. Look it up, try the reversible version, or decide and say so; a spec detail you can undo is not a question.",
+	"Every decision question carries one call: the option you would pick, why it wins now, what it buys later, and the bet (reversible, confidence, what would flip it). If nothing genuinely wins, call none and give the cheap test that would settle it.",
+	"Alternatives get a one-line tradeoff, never their own endorsement. Keep two to four genuinely different choices; merge options that lead to the same next action.",
+	"When you plan substantial work, share the plan and ask whether to adjust it. Put up to four related questions in one call; omit options for what only the user can answer in words.",
+	"Apply the answer and any note. A skip is not consent. If the user asks back, answer them, then ask again only if it still matters. If the result is regenerate, rework the unanswered questions or explain why none remain.",
 ];
 /** One line per curiosity level, appended to consult's guidelines for each run. */
 export const CURIOSITY_GUIDANCE: Record<Curiosity, string> = {
@@ -37,7 +37,7 @@ function withUILock<T>(fn: () => Promise<T>): Promise<T> {
 	return prev.then(fn).finally(() => release!());
 }
 
-type RawQuestion = { question: string; label?: string; details?: string; options?: Parameters<typeof normalizeOptions>[0]; multiSelect?: boolean };
+type RawQuestion = { question: string; label?: string; details?: string; options?: Parameters<typeof normalizeOptions>[0]; call?: QuestionCall; multiSelect?: boolean };
 
 function questionDefs(raw: RawQuestion[]): QuestionDef[] {
 	return raw.map((q, index) => {
@@ -46,20 +46,21 @@ function questionDefs(raw: RawQuestion[]): QuestionDef[] {
 		if (optionsProvided && options.length === 0) throw new Error(`Question ${index + 1} needs at least one non-empty option when options are given.`);
 		if (!optionsProvided && q.multiSelect) throw new Error(`Question ${index + 1} cannot use multiSelect without options.`);
 		const mode: AskUserQuestionMode = !optionsProvided ? "text" : q.multiSelect ? "multi-select" : "single-select";
-		return { question: q.question, label: q.label?.trim() || undefined, details: q.details?.trim() || undefined, mode, options };
+		const call = normalizeCall(q.call, options, mode, optionsProvided && !q.multiSelect);
+		return { question: q.question, label: q.label?.trim() || undefined, details: q.details?.trim() || undefined, mode, options, call };
 	});
 }
 
 /** One question: the focused standalone form. Its result keeps the single-question shape. */
 async function askOne(q: QuestionDef, signal: AbortSignal | undefined, ctx: ExtensionContext) {
-	const { question, details: context, mode, options } = q;
+	const { question, details: context, mode, options, call } = q;
 	if (signal?.aborted) return cancelledResult(question, mode, context);
 	if (!ctx.hasUI || ctx.mode !== "tui") return unavailableResult(question, mode, `${CONSULT} requires interactive TUI mode`, context);
 	return withUILock(async () => {
 		if (signal?.aborted) return cancelledResult(question, mode, context);
 		const result = mode === "text" ? await askText(ctx, question, context, signal)
-			: mode === "single-select" ? await askSingleChoice(ctx, question, context, options, signal)
-			: await askMultiChoice(ctx, question, context, options, signal);
+			: mode === "single-select" ? await askSingleChoice(ctx, question, context, options, signal, call)
+			: await askMultiChoice(ctx, question, context, options, signal, call);
 		if (!result) return cancelledResult(question, mode, context);
 		if ("action" in result) return result.action === "skip" ? skippedResult(question, mode, context)
 			: result.action === "regenerate"

@@ -194,7 +194,8 @@ test("real posted Ask overlay honors column offsets, row-local drift, resize and
 test("real Ask answer card copies questions and answers but not its title or rails", () => {
   const f = fixture();
   const make = (question, label) => {
-    const q = postQuestion(emptyPostedBook(), { question, why: "Reason", boundary: "Boundary", urgency: "deferred", options: [{ label, value: label }] }).questions[0];
+    const q = postQuestion(emptyPostedBook(), { question, why: "Reason", boundary: "Boundary", urgency: "deferred", options: [{ label, value: label }],
+      call: { option: label, why: "It wins now.", buys: "A shorter later path.", reversible: true, confidence: "high", revisit: "the need changes" } }).questions[0];
     q.state = "submitted";
     q.response = { status: "answered", answers: [{ questionIndex: 0, answer: { type: "option", label, value: label, index: 1 } }] };
     return q;
@@ -217,6 +218,7 @@ test("real Ask question event card copies only its framed body", () => {
   const q = postQuestion(emptyPostedBook(), {
     question: "Event | 界面?", why: "Reason", boundary: "Boundary", urgency: "deferred",
     options: [{ label: "Choice | one", value: "one" }],
+    call: { option: "Choice | one", why: "It wins now.", buys: "A shorter later path.", reversible: true, confidence: "high", revisit: "the need changes" },
   }).questions[0];
   q.state = "delivered";
   q.response = { status: "answered", answers: [{ questionIndex: 0, answer: { type: "option", label: "Choice | one", value: "one", index: 1 } }] };

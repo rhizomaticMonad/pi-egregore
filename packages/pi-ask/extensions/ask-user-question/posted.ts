@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
-import { OptionSchema } from './domain.ts';
+import { CallSchema, OptionSchema } from './domain.ts';
 import { POSTED, unresolved, isTaskCatalogue, type QuestionOpen, type TaskCatalogue } from 'pi-agent-contracts/posted';
 import { ANSWER_MESSAGE, QUESTION_EVENT, POSTED_ENTRY, emptyPostedBook, restorePostedBook, postQuestion, changeQuestion,
   projectQuestion, postedContext, type PostedBook, type PostedQuestion, type PostedInput, type PostedResponse } from './posted-state.ts';
@@ -10,7 +10,7 @@ import { toolRows } from './frame.ts';
 import { questionAccent } from './question-surface.ts';
 
 const InputSchema = Type.Object({ question: Type.String({ minLength: 1, maxLength: 2000 }), details: Type.Optional(Type.String({ maxLength: 4000 })),
-  options: Type.Optional(Type.Array(OptionSchema, { minItems: 1, maxItems: 20 })), multiSelect: Type.Optional(Type.Boolean()),
+  options: Type.Optional(Type.Array(OptionSchema, { minItems: 1, maxItems: 20 })), call: Type.Optional(CallSchema), multiSelect: Type.Optional(Type.Boolean()),
   urgency: Type.Union([Type.Literal('blocking'), Type.Literal('deferred')]), why: Type.String({ minLength: 1, maxLength: 1200 }),
   boundary: Type.String({ minLength: 1, maxLength: 1200, description: 'What waits and what authorized independent work may continue.' }),
   planId: Type.Optional(Type.String()), taskIds: Type.Optional(Type.Array(Type.String(), { maxItems: 20 })) });

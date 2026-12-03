@@ -16,7 +16,7 @@ import {
 	visibleWidth,
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
-import { suggestionLabel, type AskAnswer, type AskOption } from "./domain.ts";
+import { callOptionIndexes, suggestionLabel, type AskAnswer, type AskOption, type QuestionCall, type QuestionDef } from "./domain.ts";
 import { CopyLines, appendCopyLines, isCopyLines } from "./copy.ts";
 
 // Pi 1.2 defers reverse video to the renderer. Keep the wire markers local so
@@ -378,6 +378,36 @@ export function addWrappedOption(
 	}
 }
 
+/**
+ * One committed recommendation, rendered above the choices. Plain text, not
+ * accent: this is the assistant speaking, not the person's selection.
+ */
+export function addCallBlock(lines: string[], width: number, theme: any, call: QuestionCall): void {
+	const picked = call.option === null
+		? "none"
+		: Array.isArray(call.option) ? call.option.join(" + ") : call.option;
+	addWrappedWithPrefix(lines, " ", `${theme.fg("muted", "My call")}  ${theme.fg("text", sanitizeDisplayText(picked))}`, width, " ".repeat(10));
+	const bet = `${call.reversible ? "Reversible" : "One-way"} · ${call.confidence} confidence`
+		+ (call.revisit ? ` · revisit ${sanitizeDisplayText(call.revisit)}` : "");
+	const rows: Array<[string, string]> = call.option === null
+		? [["Why no call", sanitizeDisplayText(call.why)], ["Cheap test", sanitizeDisplayText(call.test ?? "")]]
+		: [["Why it wins", sanitizeDisplayText(call.why)], ["What it buys", sanitizeDisplayText(call.buys ?? "")]];
+	rows.push(["The bet", bet]);
+	const labelWidth = Math.max(...rows.map(([label]) => visibleWidth(label)));
+	const indent = " ".repeat(Math.min(3, Math.max(0, width - 1)));
+	for (const [label, value] of rows) {
+		if (!value) continue;
+		const pad = " ".repeat(labelWidth - visibleWidth(label));
+		const prefix = `${indent}${theme.fg("muted", label)}${pad}  `;
+		addWrappedWithPrefix(lines, prefix, theme.fg("text", value), width, " ".repeat(visibleWidth(prefix)));
+	}
+}
+
+/** The choices a question shows, with their call when one was recorded. */
+export function questionCallIndexes(question: QuestionDef): number[] {
+	return callOptionIndexes(question.call, question.options);
+}
+
 export type ChoiceListAction = "changed" | "confirm" | "cancel" | "unhandled";
 
 export interface WrappedChoiceItem {
@@ -430,6 +460,7 @@ export class WrappedChoiceList {
 	private readonly maxVisible: number;
 	private readonly keybindings: KeybindingsManager;
 	private readonly theme: any;
+	private readonly callIndexes: number[];
 	private selectedIndex = 0;
 	/** First visible choice row while the pinned custom-answer editor is open. */
 	private optionScroll = 0;
@@ -440,9 +471,11 @@ export class WrappedChoiceList {
 		maxVisible: number,
 		keybindings: KeybindingsManager,
 		theme: any,
+		call?: QuestionCall,
 	) {
 		this.keybindings = keybindings;
 		this.theme = theme;
+		this.callIndexes = callOptionIndexes(call, options);
 		this.items = options.map((option, index) => ({
 			id: `option:${index}`,
 			index: index + 1,
@@ -459,6 +492,7 @@ export class WrappedChoiceList {
 		});
 
 		this.maxVisible = Math.max(1, Math.min(maxVisible, this.items.length));
+		if (this.callIndexes.length) this.selectedIndex = this.callIndexes[0];
 	}
 
 	get length(): number {
@@ -467,6 +501,11 @@ export class WrappedChoiceList {
 
 	get selectedItem(): WrappedChoiceItem {
 		return this.items[this.selectedIndex];
+	}
+
+	/** True while the cursor rests on the option the call names. */
+	get selectedCall(): boolean {
+		return this.callIndexes.includes(this.selectedIndex);
 	}
 
 	setSelectedIndex(index: number): void {
@@ -527,6 +566,8 @@ export class WrappedChoiceList {
 		const visiblySelected = (selectedAnswers?.has(item.id) ?? false) || (customActive && !showRadio);
 		const prefix = this.prefixFor(item, hasCursor, visiblySelected, showCheckboxes, showRadio);
 		let label = this.theme.fg(visiblySelected ? "success" : hasCursor ? "accent" : "text", item.label);
+		const isCall = this.callIndexes.includes(itemIndex);
+		if (isCall) label += this.theme.fg("muted", "  · my call");
 		const suggestion = item.option?.suggestion;
 		if (suggestion?.basis?.trim()) label += this.theme.fg("muted", `  ${suggestionLabel(suggestion.kind)}`);
 
@@ -556,6 +597,9 @@ export class WrappedChoiceList {
 			item.description ? this.theme.fg("muted", item.description) : undefined,
 			width, wrappedPrefix, wrappedPrefix,
 		);
+		if (item.option?.tradeoff && !isCall) {
+			addWrappedWithPrefix(lines, wrappedPrefix, this.theme.fg("muted", `Tradeoff: ${sanitizeDisplayText(item.option.tradeoff)}`), width, wrappedPrefix);
+		}
 		if (suggestion?.basis?.trim()) {
 			addWrappedWithPrefix(lines, wrappedPrefix, this.theme.fg("muted", `Why: ${sanitizeDisplayText(suggestion.basis)}`), width, wrappedPrefix);
 			if (suggestion.caveat) addWrappedWithPrefix(lines, wrappedPrefix, this.theme.fg("muted", `Caveat: ${sanitizeDisplayText(suggestion.caveat)}`), width, wrappedPrefix);

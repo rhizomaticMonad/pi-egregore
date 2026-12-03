@@ -6,6 +6,7 @@ import { TabbedQuestions, type BatchUIResult, type QuestionDraft } from './batch
 import { questionHeight, questionTheme, questionViewport, frameQuestion } from './question-surface.ts';
 import { savedAskAppearance } from './appearance.ts';
 import { sanitizeDisplayText } from './tui-primitives.ts';
+import { formatCall } from './domain.ts';
 import { questionStatus } from 'pi-agent-contracts/posted';
 import type { PostedQuestion } from './posted-state.ts';
 import { CopyLines, appendCopyLines, forgetCopyProjection, projectCopyRows, rememberCopyProjection } from './copy.ts';
@@ -169,8 +170,8 @@ export function questionEventCard(details: any, theme: any, expanded = false) {
       ...(q?.state === 'awaiting' ? [q.urgency === 'blocking' ? q.taskIds.length ? 'Blocks linked work' : 'Blocks stated boundary' : 'Can wait', q.boundary] : []),
       ...(q?.response?.answers ?? []).flatMap(a => [...(Array.isArray(a.answer) ? a.answer : a.answer == null ? [] : [a.answer]).map(v => typeof v === 'string' ? v : v.label), ...(a.note ? ['Your note', a.note] : [])]),
       ...(q?.response?.clarification ? ['Your clarification', q.response.clarification] : []),
-      ...(q?.consequence ? [q.consequence] : []), ...(expanded && q ? [`Why: ${q.why}`, q.boundary, `Reference ${q.id} · revision ${q.revision}`, ...(q.taskIds.length ? [`Linked work: ${q.planId} / ${q.taskIds.join(', ')}`] : []),
-        ...(q.definition.options.length ? ['Original choices', ...q.definition.options.flatMap(o => [o.label, o.description ?? '', ...(o.suggestion ? [`Assistant suggestion: ${o.suggestion.basis}`, o.suggestion.caveat ?? ''] : [])])] : [])] : [])];
+      ...(q?.consequence ? [q.consequence] : []), ...(expanded && q ? [`Why: ${q.why}`, q.boundary, ...(q.definition.call ? [`My call: ${formatCall(q.definition.call)}`] : []), `Reference ${q.id} · revision ${q.revision}`, ...(q.taskIds.length ? [`Linked work: ${q.planId} / ${q.taskIds.join(', ')}`] : []),
+        ...(q.definition.options.length ? ['Original choices', ...q.definition.options.flatMap(o => [o.label, o.description ?? '', ...(o.tradeoff ? [`Tradeoff: ${o.tradeoff}`] : o.suggestion ? [`Why: ${o.suggestion.basis}`, o.suggestion.caveat ?? ''] : [])])] : [])] : [])];
     if (width <= 0) { forgetCopyProjection(card); return []; }
     const framed = width >= 10;
     // An answered question's "Answer" label is accent purple; the status after it stays text.
