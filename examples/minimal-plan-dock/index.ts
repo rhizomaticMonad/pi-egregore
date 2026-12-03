@@ -46,11 +46,11 @@ function card(title: string, open: number, expanded: boolean, width: number): st
   if (width < 16) return [];
   const inner = width - 4;
   const head = truncateToWidth(` ${title} · ${open} open `, width - 2, "…");
-  const row = (text: string) => "│ " + truncateToWidth(text, inner, "…").padEnd(inner) + " │";
-  const rows = ["╭" + head + "─".repeat(Math.max(0, width - 2 - visibleWidth(head))) + "╮"];
+  const row = (text: string) => "┃ " + truncateToWidth(text, inner, "…").padEnd(inner) + " ┃";
+  const rows = ["┏" + head + "━".repeat(Math.max(0, width - 2 - visibleWidth(head))) + "┓"];
   rows.push(row(`${open} open item${open === 1 ? "" : "s"} · example_plan`));
   if (expanded) rows.push(row("State lives in one session entry: example-plan:v1."));
-  rows.push("╰" + "─".repeat(width - 2) + "╯");
+  rows.push("┗" + "━".repeat(width - 2) + "┛");
   return rows;
 }
 

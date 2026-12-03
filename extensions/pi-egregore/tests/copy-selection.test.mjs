@@ -44,7 +44,7 @@ test("real native chat selection omits owned rails/padding, retains pipes, Unico
     f.chat.addChild(message); messages.sync(f.chat, () => theme);
     f.paint();
     const rows = f.tui.currentLayout.root.scrollContentLines;
-    assert.match(rows.map(plain).join("\n"), /│/);
+    assert.match(rows.map(plain).join("\n"), /┃/);
     assert.equal(f.select(0, 0, rows.length - 1, 60), " alpha | beta │ 界面 🧭\n   indented\n ╭──literal──╮");
     assert.equal(f.select(0, 0, rows.length - 1, 60, true), " alpha | beta │ 界面 🧭\n   indented\n ╭──literal──╮");
     await f.tui.copyActiveSelectionToClipboard();
@@ -95,12 +95,12 @@ test("real tool frame records cached and expanded render provenance", () => {
       if (!expanded) {
         // A collapsed row copies its text without the rail.
         assert.ok(selected.split("\n").some(line => line.startsWith("✓ Edit")), selected);
-        assert.ok(!selected.split("\n").some(line => line.startsWith("│")));
+        assert.ok(!selected.split("\n").some(line => line.startsWith("┃")));
         continue;
       }
       assert.ok(selected.includes("literal | │"));
       assert.ok(!selected.includes("╭") && !selected.includes("╰"));
-      assert.ok(!selected.split("\n").some(line => line.startsWith("│")));
+      assert.ok(!selected.split("\n").some(line => line.startsWith("┃")));
       assert.ok(selected.split("\n").includes("literal | │"), "literal trailing pipe remains");
     }
   } finally { blocks.dispose(); f.stop(); }

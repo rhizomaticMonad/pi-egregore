@@ -20,7 +20,7 @@ for (const appearance of ["light", "dark"]) test(`${appearance}: compact copy fr
     const entry = tui.flashes.entries[0], timer = entry.timer;
     for (const width of [11, 24, 90, 140]) {
       const rows = tui.flashes.render(width);
-      assert.deepEqual(rows.map(plain), ["╭─────────╮", "│ Copied! │", "╰─────────╯"]);
+      assert.deepEqual(rows.map(plain), ["┏━━━━━━━━━┓", "┃ Copied! ┃", "┗━━━━━━━━━┛"]);
       assert.ok(rows.every(row => visibleWidth(row) === 11));
       const gray = appearance === "light" ? 112 : 144;
       assert.ok(rows[0].includes(`\x1b[38;2;${gray};${gray};${gray}m`), "border is achromatic, not the blue accent");
@@ -33,7 +33,7 @@ for (const appearance of ["light", "dark"]) test(`${appearance}: compact copy fr
     tui.terminal.rows = 24;
     // Native compositor keeps all three compact rows at the same right edge.
     const composed = tui.compositeFlashes(Array(24).fill(" ".repeat(90)), 90, 24);
-    assert.deepEqual(composed.slice(0, 3).map(plain), ["╭─────────╮", "│ Copied! │", "╰─────────╯"].map(row => " ".repeat(79) + row));
+    assert.deepEqual(composed.slice(0, 3).map(plain), ["┏━━━━━━━━━┓", "┃ Copied! ┃", "┗━━━━━━━━━┛"].map(row => " ".repeat(79) + row));
     const retained = tui.flashes.render;
     cleanup(); cleanup();
     assert.equal(tui.flashes.render, original);

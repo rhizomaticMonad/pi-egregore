@@ -25,15 +25,15 @@ function formWithQuestions(questions: QuestionDef[]) {
 test("frame shows 1 of N at the bottom left instead of a question-summary bar", () => {
   const h = form(3);
   let lines = h.view().split("\n");
-  assert.match(lines[0], /^╭ Questions ─+ Collapse ╮$/);
-  assert.match(lines.at(-1)!, /^╰ 1 of 3 ─+╯$/);
+  assert.match(lines[0], /^┏ Questions ━+ Collapse ┓$/);
+  assert.match(lines.at(-1)!, /^┗ 1 of 3 ━+┛$/);
   assert.doesNotMatch(h.view(), /○ Topic|✓ Topic/);
   h.shell.handleInput(keys.skip);
   lines = h.view().split("\n");
-  assert.match(lines.at(-1)!, /^╰ 2 of 3 ─+╯$/);
+  assert.match(lines.at(-1)!, /^┗ 2 of 3 ━+┛$/);
   h.shell.handleInput(keys.skip);
   h.shell.handleInput(keys.skip);
-  assert.match(h.view().split("\n").at(-1)!, /^╰ Review /);
+  assert.match(h.view().split("\n").at(-1)!, /^┗ Review /);
   assert.match(h.view(), /Review 0 answers · 3 skipped/);
 });
 
@@ -84,9 +84,9 @@ test("choice focus is text-only without shifting rows; note alignment and bottom
     { question: "Why?", mode: "text", options: [] },
   ]);
   const lines = h.view().split("\n");
-  assert.match(lines[0], /^╭ Questions /);
-  assert.doesNotMatch(lines[1], /─{5}/, "no duplicate rule immediately under the title");
-  assert.ok(!lines.some(line => /╭─+╮|╰─+╯/.test(line)), "choices have no focus box");
+  assert.match(lines[0], /^┏ Questions /);
+  assert.doesNotMatch(lines[1], /━{5}/, "no duplicate rule immediately under the title");
+  assert.ok(!lines.some(line => /┏━+┓|┗━+┛/.test(line)), "choices have no focus box");
   assert.match(lines.find(line => line.includes("First option"))!, /→ ○ 1\. First option/);
   h.shell.handleInput("\x1b[B");
   const moved = h.view().split("\n");
@@ -96,12 +96,12 @@ test("choice focus is text-only without shifting rows; note alignment and bottom
   const option = lines.find(line => line.includes("Second option"))!;
   const note = lines.find(line => line.includes("+ Note"))!;
   assert.equal(note.indexOf("+ Note"), option.indexOf("Second option"), "note aligns with option labels");
-  assert.match(h.view(), /─{20}[\s\S]*↵ Select/, "the bottom action divider remains");
+  assert.match(h.view(), /━{20}[\s\S]*↵ Select/, "the bottom action divider remains");
   h.shell.handleInput(keys.tab);
   h.shell.handleInput(keys.enter);
   const editing = h.view().split("\n");
   const noteRow = editing.findIndex(line => line.includes("+ Note"));
-  assert.equal(editing[noteRow + 1].indexOf("╭"), editing[noteRow].indexOf("+ Note"), "note editor shares note indentation");
+  assert.equal(editing[noteRow + 1].indexOf("┏"), editing[noteRow].indexOf("+ Note"), "note editor shares note indentation");
 });
 
 test("Review advertises only the available numbered edit shortcuts", () => {
@@ -172,7 +172,7 @@ test("note keeps one visible + control and Tab closes editing directly to the an
   const noteLines = h.view().split("\n");
   const noteRow = noteLines.findIndex(line => line.includes("+ Note"));
   assert.ok(noteRow >= 0);
-  assert.match(noteLines[noteRow + 1], /╭─+╮/, "the active note has the same outlined editor as the answer");
+  assert.match(noteLines[noteRow + 1], /┏━+┓/, "the active note has the same outlined editor as the answer");
   assert.doesNotMatch(h.view(), /Note \(optional\)|Note · Edit/);
   h.shell.handleInput("Remember this");
   h.shell.handleInput(keys.tab);

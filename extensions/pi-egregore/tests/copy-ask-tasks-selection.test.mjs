@@ -208,7 +208,7 @@ test("real Ask answer card copies questions and answers but not its title or rai
     const selected = f.select(box.rect.y, 0, box.rect.y + box.lines.length - 1, f.terminal.columns);
     assert.match(selected, /First \| 界面\?\nAnswer  Choice \| one\n\nSecond\?\nAnswer  Two/);
     assert.ok(!selected.includes("Your answers"), "the title is chrome");
-    assert.ok(!selected.split("\n").some(line => /^[╭╰│]/.test(line)), "rails are decoration");
+    assert.ok(!selected.split("\n").some(line => /^[┏┗┃]/.test(line)), "rails are decoration");
   } finally { f.stop(); }
 });
 
@@ -229,7 +229,7 @@ test("real Ask question event card copies only its framed body", () => {
     const selected = f.select(box.rect.y, 0, box.rect.y + box.lines.length - 1, f.terminal.columns);
     assert.ok(selected.includes(q.definition.question), selected);
     assert.ok(selected.includes("Choice | one"), selected);
-    assert.ok(!selected.split("\n").some(line => /^[╭╰]/.test(line)), "event rails are decoration");
+    assert.ok(!selected.split("\n").some(line => /^[┏┗]/.test(line)), "event rails are decoration");
     assert.ok(!selected.includes("Question event"), "event label is decoration");
   } finally { f.stop(); }
 });

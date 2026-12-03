@@ -39,7 +39,7 @@ test("four independent optional corners, ANSI labels, CJK and input cursor", () 
     assert.equal(rows.join("").split(CURSOR_MARKER).length - 1, width >= 24 ? 1 : 0);
     if (width >= 60) for (const label of ["one", "two", "three", "four"]) assert.match(plain(rows.join("")), new RegExp(label));
   }
-  assert.match(plain(frameRows({ width: 10, rows: ["body"] })[1]), /^│body\s+│$/);
+  assert.match(plain(frameRows({ width: 10, rows: ["body"] })[1]), /^┃body\s+┃$/);
   assert.equal(plain(frameRail({ width: 9, left: " much-too-long ", right: " x " })).length, 9);
 });
 
@@ -99,7 +99,7 @@ test("perimeter paint preserves styled border-shaped labels, ANSI context and un
   const moving = paintFramePerimeter(unknown, { theme, width, accent: "#ffffff", active: true, now: 500 });
   assert.ok(moving[0].includes(label), "unknown rails do not guess ownership inside labels");
   const ambiguous = frameRail({ width: 20 });
-  assert.equal(frameRail({ width: 20, left: "─" }), ambiguous);
+  assert.equal(frameRail({ width: 20, left: "━" }), ambiguous, "a label that repeats the rule glyph stays ambiguous");
   const painted = paintFramePerimeter([ambiguous, frameRail({ width: 20, side: "bottom" })],
     { theme, width: 20, accent: "#ffffff", active: true, now: 500 });
   assert.deepEqual(painted.map(plain), [ambiguous, frameRail({ width: 20, side: "bottom" })].map(plain));
@@ -126,9 +126,9 @@ test("heavy weight swaps every perimeter glyph and keeps geometry; perimeter mot
   const light = frameRows({ theme, width: 30, rows: ["body"], corners: { topLeft: " Title " } });
   const heavy = frameRows({ theme, width: 30, rows: ["body"], corners: { topLeft: " Title " }, weight: "heavy" });
   assert.deepEqual(heavy.map(row => visibleWidth(row)), light.map(row => visibleWidth(row)));
-  assert.match(plain(heavy[0]), /^╭ Title ─+╮$/); assert.match(plain(heavy[1]), /^│body +│$/); assert.match(plain(heavy[2]), /^╰─+╯$/);
-  assert.equal(frameGlyphs().vertical, "│");
-  assert.deepEqual(frameGlyphs("heavy"), frameGlyphs("light"), "every frame is thin and rounded; weight marks attention, not line thickness");
+  assert.match(plain(heavy[0]), /^┏ Title ━+┓$/); assert.match(plain(heavy[1]), /^┃body +┃$/); assert.match(plain(heavy[2]), /^┗━+┛$/);
+  assert.equal(frameGlyphs().vertical, "┃");
+  assert.deepEqual(frameGlyphs("heavy"), frameGlyphs("light"), "every frame is drawn heavy; weight marks attention, not line thickness");
   const painted = paintFramePerimeter(heavy, { theme, width: 30, color: "#334455", accent: "#aabbcc", active: true, now: 500 });
   assert.notEqual(painted[0], heavy[0], "heavy rails are perimeter cells too");
   assert.equal(plain(painted[1]), plain(heavy[1]), "side rows keep their text");
@@ -192,12 +192,12 @@ test("toolRows lays out marker, name, target and right-aligned detail at every w
     for (const row of rows) assert.ok(visibleWidth(row) <= Math.max(width, 0) || width === 0, `width ${width}`);
   }
   const [row, note] = toolRows({ theme, width: 60, marker: "✓", name: "Read", target: "a.ts", detail: "3 lines", notes: ["warning"] });
-  assert.match(plain(row), /^│ ✓ Read +a.ts +3 lines$/); assert.equal(visibleWidth(row), 60);
-  assert.match(plain(note), /^│   warning/);
+  assert.match(plain(row), /^┃ ✓ Read +a.ts +3 lines$/); assert.equal(visibleWidth(row), 60);
+  assert.match(plain(note), /^┃   warning/);
   const tight = plain(toolRows({ theme, width: 30, marker: "✓", name: "Bash", target: "a very long command that cannot fit beside its detail", detail: "21 lines" })[0]);
   assert.match(tight, /…\s+21 lines$/, "the target yields before the detail");
   const child = plain(toolRows({ theme, width: 40, indent: 2, marker: "×", name: "Read", nameWidth: 6, target: "file5", detail: "failed" })[0]);
-  assert.match(child, /^│ {3}× Read +file5 +failed$/);
+  assert.match(child, /^┃ {3}× Read +file5 +failed$/);
 });
 
 test("placements give each kind of surface one weight, one mounting style and a bounded height", async () => {
@@ -215,12 +215,12 @@ test("the right edge never inherits text attributes a full-width row leaves open
   // Pi pads thinking text in italics to the full width without closing the run.
   const row = "\x1b[3m" + "x".repeat(16);
   const [, content] = frameRows({ theme, width: 20, rows: [row], color: "#6478b4" });
-  const edgeAt = content.lastIndexOf("│");
+  const edgeAt = content.lastIndexOf("┃");
   const before = content.slice(0, edgeAt);
   const lastItalicOn = before.lastIndexOf("\x1b[3m"), italicOff = before.search(/\x1b\[[0-9;]*\b23\b[0-9;]*m(?!.*\x1b\[3m)/s);
   assert.ok(italicOff > lastItalicOn, JSON.stringify(content));
   assert.equal(visibleWidth(content), 20);
-  assert.equal(plain(content), "│" + "x".repeat(16) + "  │");
+  assert.equal(plain(content), "┃" + "x".repeat(16) + "  ┃");
 });
 
 test("with labels, the light passes through rail label text and leaves it as it was", () => {

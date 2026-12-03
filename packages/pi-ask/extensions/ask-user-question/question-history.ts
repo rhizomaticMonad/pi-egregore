@@ -67,8 +67,8 @@ export function questionHistory(args: any, result: any | undefined, sourceTheme:
         if (index) output.push("");
         if (!framed) { output.push(...rows); continue; }
         const title = questions.length > 1 ? truncateToWidth(` ${index + 1} `, width - 2, "") : "";
-        const rail = (top: boolean) => theme.fg("borderAccent", (top ? "╭" : "╰") + (top ? title : "") + "─".repeat(Math.max(0, width - 2 - (top ? visibleWidth(title) : 0))) + (top ? "╮" : "╯"));
-        output.push(rail(true), ...rows.map(row => theme.fg("borderAccent", "│") + " " + row + " ".repeat(Math.max(0, inner - visibleWidth(row))) + " " + theme.fg("borderAccent", "│")), rail(false));
+        const rail = (top: boolean) => theme.fg("borderAccent", (top ? "┏" : "┗") + (top ? title : "") + "━".repeat(Math.max(0, width - 2 - (top ? visibleWidth(title) : 0))) + (top ? "┓" : "┛"));
+        output.push(rail(true), ...rows.map(row => theme.fg("borderAccent", "┃") + " " + row + " ".repeat(Math.max(0, inner - visibleWidth(row))) + " " + theme.fg("borderAccent", "┃")), rail(false));
       }
       return output;
     },

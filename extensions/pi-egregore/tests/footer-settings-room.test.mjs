@@ -168,7 +168,7 @@ test("change your turn wording and color; the frame has no state color; demonstr
 test("move model to footer; edit text; keep thinking level without a thinking prefix", async () => {
   const h = egregore();
   h.click("Model name"); h.click("Position"); h.pick("Footer row 2 · right");
-  const rows = h.rows(), modelAt = rows.findIndex(row => row.includes("Model Name")), bottom = rows.findIndex(row => row.startsWith("╰") && row.includes("high"));
+  const rows = h.rows(), modelAt = rows.findIndex(row => row.includes("Model Name")), bottom = rows.findIndex(row => row.startsWith("┗") && row.includes("high"));
   assert.ok(modelAt > bottom);
   h.click("Label before value"); h.text("Using ");
   assert.match(h.rows().join("\n"), /Using Model Name/);

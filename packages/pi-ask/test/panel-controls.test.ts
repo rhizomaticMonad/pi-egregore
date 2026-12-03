@@ -402,7 +402,7 @@ test("a cramped option window shows options and can still reach every one", () =
 
 /** Editor content rows are the only rows carrying a box edge in a form render. */
 function editorRows(rows: string[]): number {
-	return rows.filter(row => row.includes("│") && !row.includes("╭") && !row.includes("╰")).length;
+	return rows.filter(row => row.includes("┃") && !row.includes("┏") && !row.includes("┗")).length;
 }
 
 test("Something else keeps the earlier options and a capped editor on screen", () => {

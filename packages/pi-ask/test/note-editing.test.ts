@@ -130,8 +130,8 @@ test("active note editor has a purple perimeter without coloring its input", () 
 	editor.setText("Neutral text");
 	const rows: string[] = [];
 	renderOptionalNote(rows, 45, palette, editor, true, 10);
-	assert.match(rows[1], /\x1b\[38;2;150;110;230m╭/);
-	assert.match(rows[2], /\x1b\[38;2;150;110;230m│/);
+	assert.match(rows[1], /\x1b\[38;2;150;110;230m┏/);
+	assert.match(rows[2], /\x1b\[38;2;150;110;230m┃/);
 	assert.ok(!rows[2].includes(`${purple}Neutral text`), "input text stays neutral");
 	assertCursor(rows, 45);
 });

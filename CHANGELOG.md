@@ -6,6 +6,8 @@ This file records source-workspace increments. It is not a published-release ann
 
 ### Current pending source work
 
+- Every frame is drawn with the heavy rule, `┏━┓┃`, in the weight the rest of the terminal's borders use, instead of hairline rounded lines. `weight` still marks what wants attention now through color and bold labels, so history and live surfaces keep their distinction without one of them looking thin.
+
 - `/btw` and `/aside` pass the active Pi session ID to the model provider, fixing OpenCode Go's `MissingSessionID` rejection.
 
 - Composer appearance has an opt-in Git branch label, separate from Git status. It defaults to bottom center beside Vim mode and shortens first on narrow panes.

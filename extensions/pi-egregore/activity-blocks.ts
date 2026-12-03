@@ -463,7 +463,7 @@ export class ActivityBlocks {
         (appearance ? matchedToolStatus(appearance, error || attention) : labels === "matched" && !error && !attention)
           ? quietFrameLabel(theme, ` ${disclosure}${headerStatus} `, rail)
           : theme.style(` ${disclosure}${headerStatus} `, { fg: color, bold: true }), true, rail)];
-      for (const line of body) rows.push(composerSurface(theme, theme.style("│", { fg: rail }) + composerSurface(theme, " " + fitLabel(line, inner) + " ", width - 2) + theme.style("│", { fg: rail }), width));
+      for (const line of body) rows.push(composerSurface(theme, theme.style("┃", { fg: rail }) + composerSurface(theme, " " + fitLabel(line, inner) + " ", width - 2) + theme.style("┃", { fg: rail }), width));
       rows.push(composerRail(theme, width, "", "", false, rail));
       framedWidth = width;
       cache = { args: meta.args, result: meta.result, expanded, width, theme, version, state, labels: styleKey, rows, expandable, rawRow };

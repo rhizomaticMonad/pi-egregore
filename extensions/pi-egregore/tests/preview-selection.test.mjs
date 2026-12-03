@@ -132,10 +132,10 @@ test("preview target clicks retain geometry after highlighting and property edit
     h.click("[Tasks]"); h.click("3 of 6 done · 1 blocked");
     assert.match(h.rows().join("\n"), /Selected: Progress · Top right/);
     h.click("Count position"); h.pick("bottomCenter");
-    const lines = h.rows(), y = lines.findIndex(row => row.startsWith("╰") && row.includes("3 of 6 done"));
+    const lines = h.rows(), y = lines.findIndex(row => row.startsWith("┗") && row.includes("3 of 6 done"));
     h.clickAt(visibleWidth(lines[y].split("3 of 6 done · 1 blocked")[0]), y);
     assert.match(h.rows().join("\n"), /Selected: Progress · Bottom center/);
-    assert.ok(background.test(previewRows(h).find(row => plain(row).startsWith("╰") && plain(row).includes("3 of 6 done"))));
+    assert.ok(background.test(previewRows(h).find(row => plain(row).startsWith("┗") && plain(row).includes("3 of 6 done"))));
     h.click("[Ask]"); h.click("Question frame");
     assert.match(h.rows().join("\n"), /Pi theme accent/); assert.doesNotMatch(h.rows().join("\n"), /orange/i);
     h.click("Question progress"); h.click("Progress position"); h.pick("bottomRight");

@@ -40,7 +40,7 @@ export function registerRecaps(pi: ExtensionAPI, enabled: () => boolean, deps: {
     return { invalidate() { body.invalidate(); }, render(width) {
       if (width < 12) return body.render(width);
       const rows = body.render(width - 4);
-      return [composerRail(theme, width, theme.fg("muted", label)), ...rows.map(row => composerSurface(theme, theme.fg("muted", "│ ") + composerSurface(theme, row, width - 4) + theme.fg("muted", " │"), width)), composerRail(theme, width, "", "", false)];
+      return [composerRail(theme, width, theme.fg("muted", label)), ...rows.map(row => composerSurface(theme, theme.fg("muted", "┃ ") + composerSurface(theme, row, width - 4) + theme.fg("muted", " ┃"), width)), composerRail(theme, width, "", "", false)];
     } };
   });
   pi.on("session_start", (_event, context) => { reset(); ctx = context; });

@@ -55,7 +55,7 @@ await ctx.ui.custom((tui, theme, _kb, done) => ({
 }), placement.custom);
 ```
 
-Every frame is drawn with thin rounded lines, whatever its weight. `weight: "heavy"` marks what wants attention now; show that with color and bold labels, not thicker lines. Unicode has no bold rounded corners, so bold edges always met thinner corners, and many terminals draw both weights alike. For one collapsed tool call or action, use `toolRows` so it joins the shared rail in the transcript.
+Every frame is drawn with the heavy rule, `┏━┓┃`, whatever its weight: a drawn line rather than a hairline, the same weight the rest of the terminal's borders use. Rounded corners exist only in the thin weight, so a rounded frame made heavy edges meet thin corners; one weight all the way round keeps the perimeter honest. `weight: "heavy"` still marks what wants attention now (an input, a question, live work); show that with color and bold labels. For one collapsed tool call or action, use `toolRows` so it joins the shared rail in the transcript.
 
 Frame describes placement. Your extension still owns mounting, focus, input, state and redraws.
 
@@ -71,7 +71,7 @@ const status = await askChoice(ctx, "Task status", ["pending", "done"]);
 if (await askConfirm(ctx, "Archive this plan?", "Unfinished tasks pause.")) { … }
 ```
 
-Each prompt takes the composer's place (the `input` placement) with a rounded frame, the title in the corner and its keys in the footer, like adding a note to a question in `consult`. Pass `{ color }` to match your surface, for example gold for `/paths`. Outside the terminal UI they fall back to Pi's own prompts. A test fails if Egregore code calls the built-in dialogs directly.
+Each prompt takes the composer's place (the `input` placement) in the frame, the title in the corner and its keys in the footer, like adding a note to a question in `consult`. Pass `{ color }` to match your surface, for example gold for `/paths`. Outside the terminal UI they fall back to Pi's own prompts. A test fails if Egregore code calls the built-in dialogs directly.
 
 ## Design tips for a coherent terminal UI
 

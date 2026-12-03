@@ -9,7 +9,7 @@ const { LABELS } = await jiti.import(join(source, "footer-option-info.ts"));
 const { OTHER_OPTIONS, PREFERENCE_GROUPS, preferenceGroup } = await jiti.import(join(source, "settings-preference-rooms.ts"));
 const quiet = { ...FOOTER_DEFAULTS, motion: "off", selectionShimmer: "off" };
 function hover(h, label) {
-  const rows = h.rows(), y = rows.findIndex(row => row.startsWith("│") && row.includes(label));
+  const rows = h.rows(), y = rows.findIndex(row => row.startsWith("┃") && row.includes(label));
   assert.ok(y >= 0, `${label} not visible:\n${rows.join("\n")}`);
   const x = visibleWidth(rows[y].slice(0, rows[y].indexOf(label)));
   return h.panel.handleMouse({ type: "move", button: "none", x, y, screenX: x, screenY: y, width: h.tui.terminal.columns, height: h.tui.terminal.rows, ctrl: false, alt: false, shift: false });
@@ -102,7 +102,7 @@ test("all advanced settings remain reachable in coherent, view-only groups", asy
       assert.equal(JSON.stringify(h.latest), before); assert.doesNotMatch(h.rows().join("\n"), /Unsaved changes/);
       const count = OTHER_OPTIONS.filter(option => preferenceGroup(option) === id).length;
       for (let n = 0; n <= count; n++) {
-        for (const option of OTHER_OPTIONS) if (preferenceGroup(option) === id && h.rows().some(row => row.startsWith("│") && row.includes(settingName(LABELS[option])))) seen.add(option);
+        for (const option of OTHER_OPTIONS) if (preferenceGroup(option) === id && h.rows().some(row => row.startsWith("┃") && row.includes(settingName(LABELS[option])))) seen.add(option);
         h.panel.handleInput("\x1b[B");
       }
     } finally { await h.discard(); }
@@ -114,7 +114,7 @@ test("General demonstrates the real name preference and spacing, without submitt
   const h = egregore(quiet), facts = snapshot(h);
   try {
     h.click("[General]"); h.click("Your display name"); h.text("Alex 界面");
-    assert.match(h.rows().join("\n"), /╭ Alex 界面/);
+    assert.match(h.rows().join("\n"), /┏ Alex 界面/);
     const before = JSON.stringify(h.latest), spaced = h.panel.render(120).slice(h.rows().findIndex(row => row.includes("Example messages")));
     h.click("Egregore density"); hover(h, "Compact");
     assert.equal(h.latest.density, "compact"); assert.doesNotMatch(h.rows().join("\n"), /Unsent native draft/);

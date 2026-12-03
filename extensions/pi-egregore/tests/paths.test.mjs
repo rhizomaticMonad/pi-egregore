@@ -54,7 +54,7 @@ test("the panel is gold, lists messages without a repeated 'you', marks days, hi
   const panel = new PathsPanel({ terminal: { rows: 40 }, requestRender() {} }, theme, map, () => {});
   const raw = panel.render(80), view = raw.map(plain).join("\n");
   assert.doesNotMatch(view, /\byou\b/, "every row is yours; no column says so");
-  const dayLines = view.split("\n").filter(line => /^│ \S/.test(line) && !/\d\d:\d\d/.test(line) && !/─{5}/.test(line));
+  const dayLines = view.split("\n").filter(line => /^┃ \S/.test(line) && !/\d\d:\d\d/.test(line) && !/─{5}/.test(line));
   assert.equal(dayLines.length, 3, "a line for each of the two days, plus the preview's first line");
   assert.match(view, /…\/Notes\.md what now\?/);
   assert.doesNotMatch(view, /\*\*/, "the reply preview is rendered, not raw markdown");
@@ -85,7 +85,7 @@ test("the footer lists the keys that work on the selected row, most important fi
   assert.doesNotMatch(foot(), /→/, "the first message has no other versions, so → is not offered");
   panel.handleInput("\x1b[B"); panel.handleInput("\x1b[C");
   assert.match(foot(), /↑↓ choose · ↵ switch to it · e go back to it · ← back/);
-  assert.match(plain(new PathsPanel({ terminal: { rows: 40 }, requestRender() {} }, theme, pathMap(tree, "a2"), () => {}).render(50).at(-1)), /^╰ ↵ go back to this message · ↑↓ move ─/, "narrow: the most important keys stay, nothing is cut mid-word");
+  assert.match(plain(new PathsPanel({ terminal: { rows: 40 }, requestRender() {} }, theme, pathMap(tree, "a2"), () => {}).render(50).at(-1)), /^┗ ↵ go back to this message · ↑↓ move ━/, "narrow: the most important keys stay, nothing is cut mid-word");
 });
 
 test("Enter goes back to your message (ready to resend), c continues after its reply, b returns to where you were", () => {

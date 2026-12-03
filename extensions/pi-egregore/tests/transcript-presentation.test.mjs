@@ -87,7 +87,7 @@ test('ordinary tool rail changes with appearance while status and native fallbac
     node.updateResult(original); blocks.sync(parent);
     const row = () => node.render(90).find(line => plain(line).includes('Read'));
     const first = row();
-    assert.match(plain(first), /│ ✓ Read +sample.txt/);
+    assert.match(plain(first), /┃ ✓ Read +sample.txt/);
     assert.match(plain(first), /✓/); // Compact success intentionally omits the redundant status word.
     style = { ...style, tools: { identity: 'matched', status: 'matched' } };
     const second = row();
@@ -97,7 +97,7 @@ test('ordinary tool rail changes with appearance while status and native fallbac
     assert.match(plain(row()), /×.*failed/);
     assert.match(node.render(90).map(plain).join('\n'), /Permission denied/);
     node.toolDefinition = { renderShell: 'self', renderCall: () => ({ render: () => ['CUSTOM'] }) };
-    assert.doesNotMatch(node.render(90).map(plain).join('\n'), /╭.*Read/, 'self-rendering overrides stay native');
+    assert.doesNotMatch(node.render(90).map(plain).join('\n'), /┏.*Read/, 'self-rendering overrides stay native');
   } finally { blocks.dispose(); }
 });
 

@@ -45,10 +45,10 @@ test("question editor closes both sides and keeps typing inside left padding", (
     editor.setText("actually 界面");
     const lines = editor.render(width);
     const plain = lines.map(sanitizeDisplayText);
-    assert.match(plain[0], /^╭.*╮$/);
-    assert.match(plain.at(-1)!, /^╰.*╯$/);
-    for (const line of plain.slice(1, -1)) assert.match(line, /^│ .* │$/);
-    assert.ok(plain[1].startsWith("│ a"));
+    assert.match(plain[0], /^┏.*┓$/);
+    assert.match(plain.at(-1)!, /^┗.*┛$/);
+    for (const line of plain.slice(1, -1)) assert.match(line, /^┃ .* ┃$/);
+    assert.ok(plain[1].startsWith("┃ a"));
     assert.ok(lines.every(line => visibleWidth(line) === width));
     assert.equal(lines.join("").split(CURSOR_MARKER).length - 1, 1);
   }
@@ -71,7 +71,7 @@ test("text-only choice focus stays within widths without adding a background or 
     assert.ok(lines.every(line => visibleWidth(line) <= width), `overflow at ${width}`);
     assert.ok(!lines.some(line => line.includes("\x1b[44m")), `focus background at ${width}x${availableLines}`);
     if (availableLines === 30) {
-      assert.ok(!lines.some(line => /╭─+╮|╰─+╯/.test(sanitizeDisplayText(line))), `focus border at ${width}`);
+      assert.ok(!lines.some(line => /┏━+┓|┗━+┛/.test(sanitizeDisplayText(line))), `focus border at ${width}`);
       const before = lines.length;
       choices.setSelectedIndex(1);
       const moved = choices.render(width, { availableLines });
@@ -100,13 +100,13 @@ test("Something else editor embeds the shared closed frame in both choice-list l
     const plain = lines.map(sanitizeDisplayText);
     assert.match(plain.join(" "), /Some/);
     assert.match(plain.join(" "), /else/);
-    assert.ok(plain.some(line => /╭.*╮/.test(line)), "top edge is embedded under Other");
-    assert.ok(plain.some(line => /╰.*╯/.test(line)), "bottom edge is embedded under Other");
+    assert.ok(plain.some(line => /┏.*┓/.test(line)), "top edge is embedded under Other");
+    assert.ok(plain.some(line => /┗.*┛/.test(line)), "bottom edge is embedded under Other");
     for (const line of lines) {
       const text = sanitizeDisplayText(line).trimStart();
-      if (/^[╭╰]/.test(text)) assert.ok(line.includes(theme.fg("accent", text)), "rails retain the question accent");
-      if (/^│.*│$/.test(text)) {
-        assert.equal(line.split(theme.fg("accent", "│")).length - 1, 2, "both side borders retain the accent");
+      if (/^[┏┗]/.test(text)) assert.ok(line.includes(theme.fg("accent", text)), "rails retain the question accent");
+      if (/^┃.*┃$/.test(text)) {
+        assert.equal(line.split(theme.fg("accent", "┃")).length - 1, 2, "both side borders retain the accent");
         assert.ok(!line.includes(theme.fg("accent", "custom")), "answer text is not recolored");
       }
     }
@@ -142,9 +142,9 @@ test("question shell keeps native focus/cursor and fits all viewport sizes", () 
     assert.ok(lines.length <= questionHeight(tui));
     for (const line of lines) assert.ok(visibleWidth(line) <= width);
     if (rows >= 24 && width >= 20) {
-      assert.match(sanitizeDisplayText(lines[0]), /^╭ Questions/);
+      assert.match(sanitizeDisplayText(lines[0]), /^┏ Questions/);
       if (width >= 38) assert.doesNotMatch(sanitizeDisplayText(lines.at(-1)!), /1 of 1/, "a single question shows no count");
-      assert.match(sanitizeDisplayText(lines.at(-1)!), /^╰/);
+      assert.match(sanitizeDisplayText(lines.at(-1)!), /^┗/);
       assert.equal(lines.join("").split(CURSOR_MARKER).length - 1, 1);
     }
     shell.focused = false;
@@ -204,15 +204,15 @@ test("standalone question and context wrap with the same inset on every line", a
       : askMultiChoice(ctx, question, context, options);
     const lines = component.render(58).map(sanitizeDisplayText);
     const first = lines.findIndex((line: string) => line.includes("Where in your code"));
-    const blank = lines.findIndex((line: string, index: number) => index > first && /^│\s+│$/.test(line));
+    const blank = lines.findIndex((line: string, index: number) => index > first && /^┃\s+┃$/.test(line));
     const promptLines = lines.slice(first, blank);
     assert.ok(promptLines.length > 1, `${mode}: prompt wraps`);
-    for (const line of promptLines) assert.match(line, /^│  \S/, `${mode}: prompt line has a consistent inset`);
+    for (const line of promptLines) assert.match(line, /^┃  \S/, `${mode}: prompt line has a consistent inset`);
     const contextFirst = lines.findIndex((line: string) => line.includes("A longer piece of context"));
-    const contextBlank = lines.findIndex((line: string, index: number) => index > contextFirst && /^│\s+│$/.test(line));
+    const contextBlank = lines.findIndex((line: string, index: number) => index > contextFirst && /^┃\s+┃$/.test(line));
     const contextLines = lines.slice(contextFirst, contextBlank);
     assert.ok(contextLines.length > 1, `${mode}: context wraps`);
-    for (const line of contextLines) assert.match(line, /^│  \S/, `${mode}: context line has a consistent inset`);
+    for (const line of contextLines) assert.match(line, /^┃  \S/, `${mode}: context line has a consistent inset`);
     component.handleInput("\x1b");
     await pending;
   }
@@ -231,9 +231,9 @@ test("standalone question requests native input replacement and cancels once", a
   assert.equal(options.overlayOptions, undefined);
   const rendered = component.render(86).map(sanitizeDisplayText);
   assert.match(rendered[0], /Questions/);
-  assert.match(rendered.at(-1)!, /^╰─/);
-  assert.match(rendered[0], /^╭/, "the question frame is heavy");
-  assert.ok(rendered.some((line: string) => /╭.*╮/.test(line)), "free-form answer editor embeds its own light frame");
+  assert.match(rendered.at(-1)!, /^┗━/);
+  assert.match(rendered[0], /^┏/, "the question frame is heavy");
+  assert.ok(rendered.some((line: string) => /┏.*┓/.test(line)), "free-form answer editor embeds its own light frame");
   signal.abort();
   assert.equal(await pending, null);
   component.handleInput("\x1b");

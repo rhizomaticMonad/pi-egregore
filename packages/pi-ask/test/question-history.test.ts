@@ -24,7 +24,7 @@ test("completed choices read as question then accented choice, with verbatim not
   roles.length = 0;
   const view = plain(questionResult(result, {}, theme, { args }));
   assert.match(view, /Which version\?/);
-  assert.doesNotMatch(view, /Selected answer|Your answer|│ Question\s/);
+  assert.doesNotMatch(view, /Selected answer|Your answer|┃ Question\s/);
   assert.match(view, /✓ Editable copy/);
   assert.ok(view.indexOf("Which version?") < view.indexOf("✓ Editable copy"));
   assert.match(view, /Your note/);

@@ -11,7 +11,7 @@ An *egregore* is a thought-form that grows from shared attention and intention. 
 | Egregore | Composer frame, chat and tool frames, footer, and `/egregore` appearance settings with live preview | [Egregore](extensions/pi-egregore/README.md) |
 | Tasks | Named plans of tasks with status, notes and history; the `tasks` tool and `/tasks` | [Tasks](extensions/pi-tasks/README.md) |
 | Ask | Questions that pause for your answer, and posted questions that can wait | [Ask](packages/pi-ask/README.md) |
-| Frame | The shared frame every surface draws with: rounded frames, line weights, tool rows and standard placements | [Frame](packages/pi-frame/README.md) |
+| Frame | The shared frame every surface draws with: heavy rules, line weights, tool rows and standard placements | [Frame](packages/pi-frame/README.md) |
 | Contracts | Small versioned data protocols between the parts | [Contracts](packages/pi-agent-contracts/README.md) |
 
 Pi stays the host. It owns sessions, the model and tool loop, and the native editor. The root package loads Egregore, Tasks and Ask once and bundles Frame and Contracts as libraries.
@@ -40,7 +40,7 @@ Every surface in the suite is one of four kinds, and Frame names them so a new c
 - **Dock** shows live status just above the composer: the Tasks checklist.
 - **Transcript** is history: your messages, the agent's replies, and tool calls as rows on one rail.
 
-All frames are thin and rounded. What wants attention now (the composer, a question, the live dock) stands out by color and bold labels. To build your own surface, start with [Building a new surface](packages/pi-frame/README.md#building-a-new-surface).
+Every frame is drawn with one heavy rule, `┏━┓┃`, the weight the rest of the terminal's borders use. What wants attention now (the composer, a question, the live dock) stands out by color and bold labels. To build your own surface, start with [Building a new surface](packages/pi-frame/README.md#building-a-new-surface).
 
 ## What persists
 

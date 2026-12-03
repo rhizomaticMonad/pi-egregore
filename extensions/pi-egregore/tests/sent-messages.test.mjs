@@ -28,8 +28,8 @@ test("the user owns the accent (composer, their frames, Tasks); the assistant sp
       frames.sync(root, () => current);
       const top = assistant.render(80)[0];
       const text = current.colors.text;
-      assert.ok(top.includes(current.style("╭", { fg: text })), "assistant frame is plain text color");
-      assert.ok(!top.includes(current.style("╭", { fg: accent })), "assistant frame doesn't use the user's accent");
+      assert.ok(top.includes(current.style("┏", { fg: text })), "assistant frame is plain text color");
+      assert.ok(!top.includes(current.style("┏", { fg: accent })), "assistant frame doesn't use the user's accent");
       assert.ok(top.includes(current.style(" Assistant ", { fg: text, bold: true })), "assistant label is plain text color");
     } finally { frames.dispose(); }
   }
@@ -47,7 +47,7 @@ test("sent-message frames wrap only native user messages, preserving content, wr
     assert.equal(assistant.render, other);
     for (const width of [12, 20, 38, 60, 90, 160]) {
       const rows = user.render(width), text = rows.map(plain).join("\n");
-      assert.match(text, /^╭ jordan /);
+      assert.match(text, /^┏ jordan /);
       for (const row of rows) assert.ok(visibleWidth(row) <= width);
       assert.equal(rows.join("").split("\x1b]133;A\x07").length - 1, 1);
       assert.equal(rows.join("").split("\x1b]133;B\x07").length - 1, 1);
@@ -158,7 +158,7 @@ test("chat frames show only sourced times: user send times and reply finish time
     assert.ok(plain(first.render(90).at(-1)).includes(label(firstTime)), "normal mode restores its original formatting");
     prefs.transcript = { version: 1, chat: { assistantLabel: "quiet", showSent: true, sentPosition: "bottomLeft" }, tools: { identity: "quiet", status: "semantic" } };
     frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs, users, replies }));
-    assert.ok(plain(first.render(70).at(-1)).startsWith(`╰ ${label(firstTime)}`), "user creation time moves left without losing its red identity");
+    assert.ok(plain(first.render(70).at(-1)).startsWith(`┗ ${label(firstTime)}`), "user creation time moves left without losing its red identity");
     assert.ok(first.render(70).at(-1).includes(theme.style(` ${label(firstTime)} `, { fg: userFrameColor(theme), bold: true })));
     assert.ok(plain(assistant.render(70).at(-1)).includes(label(assistantTime)));
     assert.ok(assistant.render(70).at(-1).includes(theme.style(` ${label(assistantTime)} `, { fg: assistantFrameColor(theme), bold: true })),
@@ -188,7 +188,7 @@ test("new messages are adopted; detached instances restore; later decorators are
   second.render = later;
   frames.dispose();
   assert.equal(second.render, later);
-  assert.doesNotMatch(second.render(60).map(plain).join("\n"), /╭ jordan/);
+  assert.doesNotMatch(second.render(60).map(plain).join("\n"), /┏ jordan/);
 });
 
 test("assistant frames follow current model, streaming, errors, hidden thinking mouse and cleanup", () => {
@@ -236,7 +236,7 @@ test("only the active streaming assistant frame animates, without modifying its 
     assert.deepEqual(first.map(plain), second.map(plain));
     assistant.updateContent(message, false);
     const settled = assistant.render(70);
-    assert.ok(settled[0].includes(theme.style("╭", { fg: theme.colors.text })), "a finished reply keeps the plain text frame");
+    assert.ok(settled[0].includes(theme.style("┏", { fg: theme.colors.text })), "a finished reply keeps the plain text frame");
     now = 2100;
     assert.deepEqual(assistant.render(70), settled);
   } finally { frames.dispose(); }
@@ -259,9 +259,9 @@ for (const Renderer of [TuiMainScreen, TuiAltScreen]) test(`${Renderer.name}: mo
     tui.start(); frames.sync(tui, () => theme); tui.renderNow(true);
     assert.match(writes.join(""), /jordan/);
     assert.match(tui.render(90).map(plain).join("\n"), /A real native user message/);
-    assert.match(plain(tui.render(90)[0]), /^╭ jordan /);
+    assert.match(plain(tui.render(90)[0]), /^┏ jordan /);
     frames.dispose();
-    assert.doesNotMatch(tui.render(90).map(plain).join("\n"), /╭ jordan/);
+    assert.doesNotMatch(tui.render(90).map(plain).join("\n"), /┏ jordan/);
   } finally { frames.dispose(); tui.stop(); }
 });
 

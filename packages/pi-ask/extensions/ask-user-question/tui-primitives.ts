@@ -91,9 +91,9 @@ export function renderOptionalNote(
 		const safe = sanitizeEditorDisplay(editorLine);
 		// Sanitization removes the editor's trusted SGR too. Restyle only its
 		// perimeter after sanitizing, leaving input, cursor and interior neutral.
-		const framed = editorWidth >= 7 && /^[╭╰].*[╮╯]$/.test(safe) ? theme.fg("accent", safe)
-			: editorWidth >= 7 && /^│.*│$/.test(safe) ? safe.replace(/^│/, (edge: string) => theme.fg("accent", edge))
-				.replace(/│$/, (edge: string) => theme.fg("accent", edge)) : safe;
+		const framed = editorWidth >= 7 && /^[╭╰┏┗].*[╮╯┓┛]$/.test(safe) ? theme.fg("accent", safe)
+			: editorWidth >= 7 && /^[│┃].*[│┃]$/.test(safe) ? safe.replace(/^[│┃]/, (edge: string) => theme.fg("accent", edge))
+				.replace(/[│┃]$/, (edge: string) => theme.fg("accent", edge)) : safe;
 		return truncateToWidth(`${editorPrefix}${framed}`, width);
 	}, visibleWidth(editorPrefix));
 }
@@ -586,8 +586,8 @@ export class WrappedChoiceList {
 			const safe = sanitizeEditorDisplay(editorLine);
 			// Sanitization removes the editor palette. Restore only trusted frame
 			// glyphs, keeping answer text and native cursor markers untouched.
-			const framed = editorWidth >= 7 && /^[╭╰].*[╮╯]$/.test(safe) ? this.theme.fg("accent", safe)
-				: editorWidth >= 7 && /^│.*│$/.test(safe) ? safe.replace(/^│|│$/g, (edge: string) => this.theme.fg("accent", edge))
+			const framed = editorWidth >= 7 && /^[╭╰┏┗].*[╮╯┓┛]$/.test(safe) ? this.theme.fg("accent", safe)
+				: editorWidth >= 7 && /^[│┃].*[│┃]$/.test(safe) ? safe.replace(/^[│┃]|[│┃]$/g, (edge: string) => this.theme.fg("accent", edge))
 				: safe;
 			return truncateToWidth(`${editorIndent}${framed}`, width);
 		}, visibleWidth(editorIndent));
