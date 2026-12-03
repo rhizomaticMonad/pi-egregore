@@ -1,0 +1,182 @@
+{
+  "version": 1,
+  "sessionActivity": "off",
+  "activityColor": "semantic",
+  "style": "powerline",
+  "color": "semantic",
+  "layout": "paired",
+  "shape": "rail",
+  "icons": "nerd",
+  "directory": "path",
+  "git": "detailed",
+  "gitLabels": "symbols",
+  "session": "on",
+  "model": "on",
+  "thinking": "on",
+  "context": "adaptive",
+  "bar": "blocks",
+  "effect": "luminous",
+  "motion": "work",
+  "selectionShimmer": "on",
+  "density": "compact",
+  "displayName": "jordan",
+  "topOrder": "session,directory,git",
+  "bottomOrder": "context,model,thinking",
+  "timing": "strip",
+  "sent": "on",
+  "received": "on",
+  "run": "on",
+  "active": "auto",
+  "elapsed": "off",
+  "timestamps": "24h",
+  "railTitle": "on",
+  "railDetails": "on",
+  "railHint": "on",
+  "composerActivity": "minimal",
+  "composerContext": "off",
+  "messageTime": "on",
+  "toolLabels": "semantic",
+  "questionLabels": "matched",
+  "appearance": {
+    "version": 1,
+    "elements": {
+      "status": {
+        "visible": true,
+        "position": "topLeft",
+        "order": 0,
+        "text": "{value}",
+        "color": "auto",
+        "bold": false,
+        "priority": "high"
+      },
+      "session": {
+        "visible": true,
+        "position": "topCenter",
+        "order": 1,
+        "text": "{value}",
+        "color": "frame",
+        "bold": true,
+        "priority": "normal"
+      },
+      "sentTime": {
+        "visible": true,
+        "position": "topRight",
+        "order": 2,
+        "text": "Sent {value}",
+        "color": "accent",
+        "bold": false,
+        "priority": "normal"
+      },
+      "directory": {
+        "visible": true,
+        "position": "bottomLeft",
+        "order": 3,
+        "text": "{value}",
+        "color": "quiet",
+        "bold": false,
+        "priority": "normal"
+      },
+      "vim": {
+        "visible": true,
+        "position": "bottomCenter",
+        "order": 4,
+        "text": "{value}",
+        "color": "frame",
+        "bold": true,
+        "priority": "high"
+      },
+      "model": {
+        "visible": true,
+        "position": "bottomRight",
+        "order": 5,
+        "text": "{value}",
+        "color": "quiet",
+        "bold": false,
+        "priority": "low"
+      },
+      "thinking": {
+        "visible": true,
+        "position": "bottomRight",
+        "order": 6,
+        "text": "{value}",
+        "color": "quiet",
+        "bold": false,
+        "priority": "high"
+      },
+      "context": {
+        "visible": false,
+        "position": "footer2Left",
+        "order": 7,
+        "text": "{value}",
+        "color": "auto",
+        "bold": false,
+        "priority": "normal"
+      },
+      "git": {
+        "visible": false,
+        "position": "footer1Center",
+        "order": 8,
+        "text": "{value}",
+        "color": "auto",
+        "bold": false,
+        "priority": "normal"
+      },
+      "hint": {
+        "visible": true,
+        "position": "topRight",
+        "order": 9,
+        "text": "Next: {value}",
+        "color": "quiet",
+        "bold": false,
+        "priority": "low"
+      },
+      "branch": {
+        "visible": true,
+        "position": "bottomCenter",
+        "order": 10,
+        "text": "{value}",
+        "color": "#ffffff",
+        "bold": false,
+        "priority": "low"
+      }
+    },
+    "frameColor": "accent",
+    "separator": " · ",
+    "states": {}
+  },
+  "tasks": {
+    "version": 1,
+    "rows": 3,
+    "presentation": {
+      "version": 1,
+      "borderColor": "accent",
+      "labelColor": "accent",
+      "metadataColor": "accent",
+      "textColor": "text",
+      "activeColor": "text",
+      "highlightColor": "highlight",
+      "labelBold": true,
+      "activeBold": true,
+      "motion": "work",
+      "effect": "shimmer",
+      "periodMs": 4000,
+      "intensity": 0.65,
+      "direction": "clockwise",
+      "progressSweep": true,
+      "textEffect": "none",
+      "positions": {
+        "title": "topLeft",
+        "summary": "topRight",
+        "hint": "bottomRight"
+      },
+      "states": {
+        "blocked": {
+          "borderColor": "warning"
+        },
+        "error": {
+          "borderColor": "error"
+        }
+      }
+    }
+  }
+}

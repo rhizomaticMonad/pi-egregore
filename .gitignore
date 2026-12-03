@@ -20,6 +20,8 @@ auth.json
 mcp-auth.json
 mcp.json
 settings.json
+# The shared Pi profile is configuration, not personal state.
+!/ops/config/settings.json
 sessions/
 backups/
 web-search-cache/

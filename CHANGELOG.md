@@ -6,6 +6,8 @@ This file records source-workspace increments. It is not a published-release ann
 
 ### Current pending source work
 
+- `/btw` and `/aside` pass the active Pi session ID to the model provider, fixing OpenCode Go's `MissingSessionID` rejection.
+
 - Composer appearance has an opt-in Git branch label, separate from Git status. It defaults to bottom center beside Vim mode and shortens first on narrow panes.
 
 - Git status gains a **Commits** mode: branch, conflicts, `✓` and the commit counts (`↑ ↓ ⇣`), without staged/unstaged/untracked file counts. **Detailed** still shows both; **Counts** still shows files only. Conflict warnings and the clean `✓` are not file counts and stay in both counting modes. The base, its count and its ref age come from local refs and add one read-only `git rev-list` per poll after two path/ref lookups cached per checkout; no fetch or network request is added. When the ref was last confirmed over an hour ago the count carries its age (`⇣2 ·3d`) instead of reading as current. On the base branch itself the two counts are the same commits and stay one `↓N`.

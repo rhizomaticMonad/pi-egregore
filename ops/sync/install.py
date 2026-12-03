@@ -39,6 +39,22 @@ def saved_path(unit_text):
     return os.environ.get("PATH", "/usr/bin:/bin")
 
 
+def linux_path(*documents):
+    """Keep a unit's working PATH, add the caller's, and always lead with local bins.
+
+    A unit's PATH is the one the scheduler actually uses, so it must not depend on which
+    shell happened to run the installer. Entries are merged rather than replaced, so
+    repairing from a login shell restores anything a minimal shell dropped.
+    """
+    entries = [entry for text in documents for entry in saved_path(text).split(":")]
+    entries += os.environ.get("PATH", "").split(":")
+    ordered = []
+    for entry in ["%h/.local/bin", "%h/.nix-profile/bin", *entries]:
+        if entry and entry not in ordered:
+            ordered.append(entry)
+    return ":".join(ordered)
+
+
 def install_files():
     STATE.mkdir(parents=True, exist_ok=True)
     STATE.chmod(0o700)
@@ -104,8 +120,9 @@ def schedule_linux():
     units = HOME / ".config/systemd/user"
     units.mkdir(parents=True, exist_ok=True)
     old_service = units / "pi-workspace-sync.service"
-    path = saved_path(old_service.read_text(encoding="utf-8")) if old_service.exists() else saved_path("")
-    (units / "pi-egregore-sync.service").write_text(f"""[Unit]
+    service = units / "pi-egregore-sync.service"
+    path = linux_path(*(p.read_text(encoding="utf-8") for p in (old_service, service) if p.exists()))
+    service.write_text(f"""[Unit]
 Description=Synchronize Pi Egregore from GitHub main
 
 [Service]
