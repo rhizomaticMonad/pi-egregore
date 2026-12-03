@@ -1,6 +1,7 @@
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import { clean } from "./footer-state.ts";
+import { placeWidth, railRows } from "../../lib/frame.ts";
 
 const WIDGET = "pi-egregore:welcome";
 /** Resuming after this long gets a one-line reminder of where you left off. */
@@ -28,7 +29,7 @@ export function registerWelcome(pi: ExtensionAPI) {
     if (ctx.mode !== "tui") return;
     const line = welcomeLine(ctx.sessionManager.getBranch(), Date.now());
     if (!line) return clear(ctx);
-    ctx.ui.setWidget(WIDGET, (_tui, theme) => ({ invalidate() {}, render: (width: number) => [truncateToWidth(theme.fg("dim", `  ${line}`), width, "…”")] }), { placement: "aboveEditor" });
+    ctx.ui.setWidget(WIDGET, (_tui, theme) => ({ invalidate() {}, render: (width: number) => railRows([truncateToWidth(theme.fg("dim", `  ${line}`), placeWidth(width), "…”")], width) }), { placement: "aboveEditor" });
   });
   pi.on("agent_start", (_e, ctx) => clear(ctx));
   pi.on("session_tree", (_e, ctx) => clear(ctx));

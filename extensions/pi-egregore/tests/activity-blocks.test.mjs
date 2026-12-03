@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { jiti, source, root, theme, plain, visibleWidth } from "./host.mjs";
 const { ActivityBlocks, toolLocation } = await jiti.import(join(source, "activity-blocks.ts"));
+const { placeWidth, railRows } = await jiti.import(join(source, "../../lib/frame.ts"));
 const { composerFrame, composerRail, composerSurface } = await jiti.import(join(source, "composer-style.ts"));
 const { DEFAULTS, RunClock } = await jiti.import(join(source, "state.ts"));
 const { ToolExecutionComponent } = await import(pathToFileURL(join(root, "@earendil-works/pi-coding-agent/dist/index.js")));
@@ -98,11 +99,14 @@ test("custom interfaces, images, hidden tools, narrow views and later decorators
   const root = new Container(), a = tool("special", {}, { renderShell: "self", renderCall: () => new Text("╭ CUSTOM ╮") }), b = tool("read", { path: "image.png" });
   root.addChild(a); root.addChild(b);
   const blocks = new ActivityBlocks(() => theme, () => {});
-  const nativeA = a.render(90), nativeB = b.render(20), nativeRender = b.render;
+  const rawA = a.render, rawB = b.render;
+  // A surface that keeps its native renderer still draws inside the place: one column
+  // narrower than its own width, with the rail padded blank.
+  const placed = (node, raw, width) => railRows(raw.call(node, placeWidth(width)), width);
   try {
-    blocks.sync(root); assert.deepEqual(a.render(90), nativeA); assert.deepEqual(b.render(20), nativeB);
+    blocks.sync(root); assert.deepEqual(a.render(90), placed(a, rawA, 90)); assert.deepEqual(b.render(20), placed(b, rawB, 20));
     b.updateResult({ content: [{ type: "image", data: "AAAA", mimeType: "image/png" }] });
-    assert.deepEqual(b.render(90), nativeRender.call(b, 90));
+    assert.deepEqual(b.render(90), placed(b, rawB, 90));
     blocks.dispose();
     b.render = () => ["\x1b_Ga=T;AAAA\x1b\\"];
     blocks.sync(root); assert.deepEqual(b.render(90), ["\x1b_Ga=T;AAAA\x1b\\"]);

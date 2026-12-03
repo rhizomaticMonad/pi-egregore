@@ -7,6 +7,7 @@ import { Text } from "@earendil-works/pi-tui";
 import { boundedBundle, recapText as redact, resultEvidence, textContent, toolEvidence as toolRecord, type RecapBundle } from "./recap-data.ts";
 import { withRecapLock } from "./recap-lock.ts";
 import { composerRail, composerSurface } from "./composer-style.ts";
+import { placeWidth, railRows } from "../../lib/frame.ts";
 
 // Keep historical recap records readable under their established session key.
 export const RECAP_ENTRY = "pi-home:activity-recap-v1";
@@ -38,9 +39,12 @@ export function registerRecaps(pi: ExtensionAPI, enabled: () => boolean, deps: {
     const label = ` LUNA · Activity recap · ${new Date(data.ended).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} `;
     const body = new Text(`${data.title}\n${data.status === "ready" ? data.text : "Recap unavailable: " + data.reason}\nGenerated from bounded evidence${data.omitted ? ` · ${data.omitted} operations omitted` : ""}`, 0, 0);
     return { invalidate() { body.invalidate(); }, render(width) {
-      if (width < 12) return body.render(width);
+      // Draw inside the place: the rightmost column stays free for the host's scrollbar.
+      const box = width;
+      width = placeWidth(width);
+      if (box < 12) return railRows(body.render(width), box);
       const rows = body.render(width - 4);
-      return [composerRail(theme, width, theme.fg("muted", label)), ...rows.map(row => composerSurface(theme, theme.fg("muted", "┃ ") + composerSurface(theme, row, width - 4) + theme.fg("muted", " ┃"), width)), composerRail(theme, width, "", "", false)];
+      return railRows([composerRail(theme, width, theme.fg("muted", label)), ...rows.map(row => composerSurface(theme, theme.fg("muted", "┃ ") + composerSurface(theme, row, width - 4) + theme.fg("muted", " ┃"), width)), composerRail(theme, width, "", "", false)], box);
     } };
   });
   pi.on("session_start", (_event, context) => { reset(); ctx = context; });

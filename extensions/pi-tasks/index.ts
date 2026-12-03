@@ -8,7 +8,7 @@ import { wrapTextWithAnsi, type TUI } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { DOCK, isHost, cleanText, layoutDock, type DockAck, type DockColors, type DockSnapshot } from "pi-agent-contracts/dock";
 import { taskFrame, taskFrameColor } from "../../lib/task-frame.ts";
-import { toolRows } from "../../lib/frame.ts";
+import { toolRows, placeWidth, railRows } from "../../lib/frame.ts";
 import { taskResultCard, taskResultRows, type TaskCardDetails } from "./transcript.ts";
 import { ENTRY, STATUSES, progressText, taskOverview, type Plan, type Change, type Mutation } from "./state.ts";
 import { questionAttentionSummary } from "./typography.ts";
@@ -79,6 +79,9 @@ export default function tasks(pi: ExtensionAPI) {
     if (!enabled || mounted || !s.rows.length) { ctx.ui.setWidget(WIDGET, undefined); return; }
     ctx.ui.setWidget(WIDGET, (tui) => ({ invalidate() {}, render(width) {
       if (!ctx || !enabled || mounted || width <= 0) return [];
+      // Draw inside the place: the rightmost column stays free for the host's scrollbar.
+      const box = width;
+      width = placeWidth(width);
       const th = ctx.ui.theme, current = snapshot();
       if (!current.rows.length) return [];
       const budget = Math.max(3, Math.min(7, Math.floor(tui.terminal.rows / 4)));
@@ -87,7 +90,7 @@ export default function tasks(pi: ExtensionAPI) {
         // A finished task reads struck through, like a checklist.
         return r.kind === "task" && text.startsWith("✓ ") ? th.fg(r.tone ?? "text", "✓ " + th.style(text.slice(2), { strikethrough: true })) : th.fg(r.tone ?? "text", text);
       });
-      return taskFrame(th, width, content, cleanText(current.title), current.summary ?? "", current.hint ?? "", "heavy", 1);
+      return railRows(taskFrame(th, width, content, cleanText(current.title), current.summary ?? "", current.hint ?? "", "heavy", 1), box);
     } }), { placement: "aboveEditor" });
   }
   function publish() {
@@ -180,19 +183,26 @@ export default function tasks(pi: ExtensionAPI) {
         return { invalidate() {}, render(width: number) {
           // Pi retains the call component beside the result; only show it while pending.
           if (!context.isPartial) return [];
-          return toolRows({ theme, width, marker: "◌", markerColor: theme.colors.accent, railColor: taskFrameColor(theme),
-            name: theme.fg("text", operation), detail: theme.fg("dim", "…") });
+          const box = width;
+          width = placeWidth(width);
+          return railRows(toolRows({ theme, width, marker: "◌", markerColor: theme.colors.accent, railColor: taskFrameColor(theme),
+            name: theme.fg("text", operation), detail: theme.fg("dim", "…") }), box);
         } };
       },
       renderResult(result, options, theme, context) {
         const details = result.details as TaskCardDetails | undefined;
         if (!details?.plan) return { invalidate() {}, render(width: number) {
+          const box = width;
+          width = placeWidth(width);
           const error = cleanText(result.content.filter(c => c.type === "text").map(c => c.text).join("\n"));
-          return toolRows({ theme, width, marker: "×", markerColor: theme.colors.error, railColor: theme.colors.error,
-            name: theme.fg("text", "Tasks"), detail: theme.fg("error", "failed"), notes: [theme.fg("error", error.split("\n")[0] ?? "")] });
+          return railRows(toolRows({ theme, width, marker: "×", markerColor: theme.colors.error, railColor: theme.colors.error,
+            name: theme.fg("text", "Tasks"), detail: theme.fg("error", "failed"), notes: [theme.fg("error", error.split("\n")[0] ?? "")] }), box);
         } };
         return { invalidate() {}, render(width: number) {
-          return options.expanded ? taskResultCard(details, context.args, true, theme, width) : taskResultRows(details, context.args, theme, width);
+          const box = width;
+          width = placeWidth(width);
+          const rows = options.expanded ? taskResultCard(details, context.args, true, theme, width) : taskResultRows(details, context.args, theme, width);
+          return railRows(rows, box);
         } };
       },
     });

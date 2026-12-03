@@ -82,6 +82,18 @@ export const FRAME_SWEEP_SPEED: number;
 export function fitLabel(value: string, width: number): string;
 export function paintFramePerimeter(rows: string[], options: Omit<FrameOptions, "rows" | "corners" | "inset" | "minWidth" | "textColor"> & FrameMotion & { bottom?: number }): string[];
 
+/**
+ * The column kept free at the right of a place, for the host's scrollbar. Pi's fullscreen
+ * transcript paints its transient bar in the last column of the scroll view, so a frame drawn
+ * to the full width loses its right rule while a hand scrolls. Draw inside `placeWidth` and
+ * leave the rail blank: the bar then has its own column and no frame moves when it appears.
+ */
+export const RAIL: number;
+/** The place's drawing width: the host's width less the rail. */
+export function placeWidth(width: number): number;
+/** Pad rows out to the width of the place they are painted in, so the rail column is blank. */
+export function railRows(rows: string[], width: number): string[];
+
 export type FramePlacementKind = "input" | "panel" | "dock" | "transcript";
 export interface FramePlacement {
   weight: FrameWeight;

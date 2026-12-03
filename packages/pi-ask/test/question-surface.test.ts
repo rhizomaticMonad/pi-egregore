@@ -204,12 +204,12 @@ test("standalone question and context wrap with the same inset on every line", a
       : askMultiChoice(ctx, question, context, options);
     const lines = component.render(58).map(sanitizeDisplayText);
     const first = lines.findIndex((line: string) => line.includes("Where in your code"));
-    const blank = lines.findIndex((line: string, index: number) => index > first && /^┃\s+┃$/.test(line));
+    const blank = lines.findIndex((line: string, index: number) => index > first && /^┃\s+┃ ?$/.test(line));
     const promptLines = lines.slice(first, blank);
     assert.ok(promptLines.length > 1, `${mode}: prompt wraps`);
     for (const line of promptLines) assert.match(line, /^┃  \S/, `${mode}: prompt line has a consistent inset`);
     const contextFirst = lines.findIndex((line: string) => line.includes("A longer piece of context"));
-    const contextBlank = lines.findIndex((line: string, index: number) => index > contextFirst && /^┃\s+┃$/.test(line));
+    const contextBlank = lines.findIndex((line: string, index: number) => index > contextFirst && /^┃\s+┃ ?$/.test(line));
     const contextLines = lines.slice(contextFirst, contextBlank);
     assert.ok(contextLines.length > 1, `${mode}: context wraps`);
     for (const line of contextLines) assert.match(line, /^┃  \S/, `${mode}: context line has a consistent inset`);

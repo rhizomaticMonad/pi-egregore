@@ -2,7 +2,7 @@ import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { addWrappedWithPrefix, addCallBlock, sanitizeDisplayText } from "./tui-primitives.ts";
 import { suggestionLabel } from "./domain.ts";
 import { questionAccent, questionTheme } from "./question-surface.ts";
-import { toolRows } from "./frame.ts";
+import { toolRows, placeWidth, railRows } from "./frame.ts";
 
 /** One question/answer pair per card. Original choices are opt-in on expansion. */
 export function questionHistory(args: any, result: any | undefined, sourceTheme: any, expanded = false) {
@@ -11,11 +11,14 @@ export function questionHistory(args: any, result: any | undefined, sourceTheme:
     invalidate() {},
     render(width: number) {
       if (width <= 0) return [];
+      // Draw inside the place: the rightmost column stays free for the host's scrollbar.
+      const box = width;
+      width = placeWidth(width);
       const framed = width >= 10, inner = Math.max(1, width - (framed ? 4 : 0));
       const output: string[] = [];
       const details = result?.details;
       const questions = details?.questions ?? args?.questions ?? [{ question: details?.question ?? args?.question, details: details?.context ?? args?.details, options: details?.options ?? args?.options }];
-      if (result && !expanded && width >= 24 && sourceTheme?.style) return answerRows(questions, details, result, sourceTheme, width);
+      if (result && !expanded && width >= 24 && sourceTheme?.style) return railRows(answerRows(questions, details, result, sourceTheme, width), box);
       for (let index = 0; index < questions.length; index++) {
         const rows: string[] = [], q = questions[index];
         const add = (text: unknown, tone = "text", prefix = "", bold = false) => {
@@ -72,7 +75,7 @@ export function questionHistory(args: any, result: any | undefined, sourceTheme:
         const rail = (top: boolean) => theme.fg("borderAccent", (top ? "┏" : "┗") + (top ? title : "") + "━".repeat(Math.max(0, width - 2 - (top ? visibleWidth(title) : 0))) + (top ? "┓" : "┛"));
         output.push(rail(true), ...rows.map(row => theme.fg("borderAccent", "┃") + " " + row + " ".repeat(Math.max(0, inner - visibleWidth(row))) + " " + theme.fg("borderAccent", "┃")), rail(false));
       }
-      return output;
+      return railRows(output, box);
     },
   };
 }

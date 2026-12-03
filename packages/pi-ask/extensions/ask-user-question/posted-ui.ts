@@ -1,6 +1,6 @@
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { matchesKey, Text, SelectList, wrapTextWithAnsi, truncateToWidth } from '@earendil-works/pi-tui';
-import { frameRows } from './frame.ts';
+import { frameRows, placeWidth, railRows } from './frame.ts';
 import { questionAccent } from './question-surface.ts';
 import { TabbedQuestions, type BatchUIResult, type QuestionDraft } from './batch-ui.ts';
 import { questionHeight, questionTheme, questionViewport, frameQuestion } from './question-surface.ts';
@@ -163,6 +163,10 @@ export async function postedOutcomeUI(ctx: ExtensionContext, q: PostedQuestion, 
 export function questionEventCard(details: any, theme: any, expanded = false) {
   let revision = 0;
   const card = { invalidate() {}, render(width: number) {
+    // Draw inside the place: the rightmost column stays free for the host's scrollbar.
+    // `box` stays the card's own width, which the copy projection keys on.
+    const box = width;
+    width = placeWidth(width);
     const q = details?.question as PostedQuestion | undefined;
     const status = q ? questionStatus(q) : '';
     const rows = [details?.label ?? 'Question event', q?.definition.question ?? '', status,
@@ -183,12 +187,13 @@ export function questionEventCard(details: any, theme: any, expanded = false) {
       return theme.fg('text', text);
     })).join('\n'), 0, 0)
       .render(Math.max(1, width - (framed ? 4 : 0))).map(line => truncateToWidth(line, Math.max(1, width - (framed ? 4 : 0)), ''));
-    if (!framed) { forgetCopyProjection(card); return content; }
+    if (!framed) { forgetCopyProjection(card); return railRows(content, box); }
     const rendered = frameRows({ theme, width, rows: content, inset: 1, color: questionAccent(theme) });
     const regions = [];
     // The renderer label is chrome; the question, status, answers and notes are content.
     for (let row = details?.label ? 2 : 1; row < rendered.length - 1; row++) regions.push({ row, start: 2, end: width - 2 });
-    return rememberCopyProjection(card, width, rendered, projectCopyRows("pi-ask:event-card", width, rendered, ++revision, regions));
+    const painted = railRows(rendered, box);
+    return rememberCopyProjection(card, box, painted, projectCopyRows("pi-ask:event-card", box, painted, ++revision, regions));
   } };
   return card;
 }
@@ -204,6 +209,10 @@ export function answerCard(details: any, theme: any, expanded = false) {
   let revision = 0;
   const card = { invalidate() {}, render(width: number) {
     if (width <= 0) { forgetCopyProjection(card); return []; }
+    // Draw inside the place: the rightmost column stays free for the host's scrollbar.
+    // `box` stays the card's own width, which the copy projection keys on.
+    const box = width;
+    width = placeWidth(width);
     const questions = answeredQuestions(details);
     const inner = Math.max(1, width - (width >= 10 ? 4 : 0));
     const out: string[] = [];
@@ -233,12 +242,13 @@ export function answerCard(details: any, theme: any, expanded = false) {
       }
     });
     const content = out.map(line => truncateToWidth(line, inner, ''));
-    if (width < 10) { forgetCopyProjection(card); return content; }
+    if (width < 10) { forgetCopyProjection(card); return railRows(content, box); }
     const rendered = frameRows({ theme, width, rows: content, inset: 1, color: questionAccent(theme) });
     // The title row is chrome; questions, answers and notes are content.
     const regions = [];
     for (let row = 2; row < rendered.length - 1; row++) regions.push({ row, start: 2, end: width - 2 });
-    return rememberCopyProjection(card, width, rendered, projectCopyRows('pi-ask:answer-card', width, rendered, ++revision, regions));
+    const painted = railRows(rendered, box);
+    return rememberCopyProjection(card, box, painted, projectCopyRows('pi-ask:answer-card', box, painted, ++revision, regions));
   } };
   return card;
 }

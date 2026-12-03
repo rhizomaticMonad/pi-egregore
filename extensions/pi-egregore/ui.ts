@@ -1,4 +1,4 @@
-import { fitLabel } from "../../lib/frame.ts";
+import { fitLabel, placeWidth, railRows, RAIL } from "../../lib/frame.ts";
 import {
   CustomEditor, type ExtensionContext, type KeybindingsManager, type ReadonlyFooterDataProvider,
 } from "@earendil-works/pi-coding-agent";
@@ -92,12 +92,17 @@ export class ComposerEditor extends CustomEditor {
   override render(width: number): string[] {
     forgetCopyProjection(this);
     if (width <= 0) return [];
-    this.lastRenderWidth = width;
-    this.framed = width >= 8;
+    // Draw inside the place: the rightmost column stays free for the host's scrollbar.
+    // `box` stays the component's own width, which framing thresholds and the copy
+    // projection key on; only drawing narrows.
+    const box = width;
+    width = placeWidth(width);
+    this.lastRenderWidth = box;
+    this.framed = box >= 8;
     if (!this.framed) {
       this.verticalPad = 0;
       super.setPaddingX(0);
-      return super.render(Math.max(3, width)).map((line) => truncateToWidth(line, width, ""));
+      return railRows(super.render(Math.max(3, width)).map((line) => truncateToWidth(line, width, "")), box);
     }
     const theme = this.ctx().ui.theme, now = this.now();
     const inner = width - 2;
@@ -125,11 +130,11 @@ export class ComposerEditor extends CustomEditor {
     this.railWidth = width;
     result.push(bottomRail);
     for (const line of lines.slice(this.baseBottom + 1)) result.push(composerSurface(theme, " " + line + " ", width, true));
-    const framed = composerFrame(theme, result, width, this.homeState, now, this.baseBottom + 2 * this.verticalPad);
-    return rememberCopyProjection(this, width, framed,
-      projectFrameCopy("pi-egregore:composer", width, framed, ++this.copyRevision, {
+    const rows = railRows(composerFrame(theme, result, width, this.homeState, now, this.baseBottom + 2 * this.verticalPad), box);
+    return rememberCopyProjection(this, box, rows,
+      projectFrameCopy("pi-egregore:composer", box, rows, ++this.copyRevision, {
         inset: this.getPaddingX(), padding: this.verticalPad, bottom: this.baseBottom + 2 * this.verticalPad,
-        height: this.baseBottom + 2 * this.verticalPad + 1,
+        height: this.baseBottom + 2 * this.verticalPad + 1, rail: RAIL,
       }));
   }
   override handleMouse(event: TuiMouseEvent) {
@@ -137,7 +142,7 @@ export class ComposerEditor extends CustomEditor {
     const bottom = this.baseBottom + 2 * this.verticalPad;
     if (event.type === "click" && event.y === bottom) {
       const dictation = this.homeState.dictation;
-      if (dictation && this.railWidth === event.width && this.homeState.mouseReporting?.() !== false && !this.homeState.layout?.appearance) {
+      if (dictation && this.railWidth === placeWidth(event.width) && this.homeState.mouseReporting?.() !== false && !this.homeState.layout?.appearance) {
         const icons = this.homeState.layout?.icons === "plain" ? "plain" : "nerd";
         const span = dictationSpan(this.bottomRail, dictation.label(icons), icons);
         if (span && event.x >= span.start && event.x < span.end) {
@@ -167,6 +172,7 @@ export function createFooter(tui: TUI, ctx: () => ExtensionContext, state: Egreg
     invalidate() {},
     render(width) {
       if (width <= 0) return [];
+      width = placeWidth(width);
       const theme = ctx().ui.theme;
       const icons = state.prefs.icons === "nerd" ? NERD : PLAIN;
       const branch = data.getGitBranch();
@@ -188,6 +194,7 @@ export function createIdentity(ctx: () => ExtensionContext, state: EgregoreState
     invalidate() {},
     render(width) {
       if (width <= 0) return [];
+      width = placeWidth(width);
       const context = ctx(), theme = context.ui.theme;
       const name = cleanLabel(context.sessionManager.getSessionName()?.trim() || "Untitled session");
       const icon = state.prefs.icons === "nerd" ? "\uf075" : "◆";
@@ -201,6 +208,7 @@ export function createHeader(ctx: () => ExtensionContext, state: EgregoreState):
     invalidate() {},
     render(width) {
       if (width <= 0) return [];
+      width = placeWidth(width);
       const theme = ctx().ui.theme;
       const icon = (state.prefs.icons === "nerd" ? NERD : PLAIN).home;
       return [truncateToWidth(` ${theme.style(icon + " pi / egregore", { fg: theme.colors.accent })}`, width), ""];

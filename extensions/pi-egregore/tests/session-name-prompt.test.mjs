@@ -60,9 +60,9 @@ test("a fresh startup uses Egregore's framed text prompt, trims the answer, and 
 
   assert.equal(h.eligible(), true);
   await h.emit();
-  assert.match(view[0], /^┏ Name this session ━+┓$/);
+  assert.match(view[0], /^┏ Name this session ━+┓ ?$/);
   assert.match(view.join("\n"), /e\.g\. Fix login bug/);
-  assert.match(view.at(-1), /^┗ ↵ save · esc cancel ━+┛$/);
+  assert.match(view.at(-1), /^┗ ↵ save · esc cancel ━+┛ ?$/);
   assert.deepEqual(customOptions, {
     overlay: true,
     overlayOptions: { anchor: "center", width: "100%", maxHeight: "80%" },

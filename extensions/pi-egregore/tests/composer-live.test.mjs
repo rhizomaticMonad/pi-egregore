@@ -79,7 +79,10 @@ test("the composer's side edges use the same frame color as its rails in both ed
       assert.ok(sides.length > 0);
       for (const row of sides) {
         assert.equal(sgr(row, 0), expected, `left edge: ${JSON.stringify(row)}`);
-        assert.equal(sgr(row, visibleWidth(row) - 1), expected, `right edge: ${JSON.stringify(row)}`);
+        // The place keeps the last cell blank for the host's scrollbar, so the
+        // right rule is one cell in from the row's own width.
+        assert.equal(plain(row).at(-1), " ", `rail stays blank: ${JSON.stringify(row)}`);
+        assert.equal(sgr(row, visibleWidth(row) - 2), expected, `right edge: ${JSON.stringify(row)}`);
       }
     }
   } finally { cleanup(); }
@@ -153,7 +156,7 @@ test("decorated Vim retains literal rules, scroll hints, large paste storage and
     assert.match(rows.join("\n"), /┃.*━━━━ literal rule/);
     assert.match(rows.join("\n"), /┃.*following line/);
     assert.equal(rows.filter(row => row.startsWith("┗")).length, 1);
-    assert.match(rows[1], /^┃\s+┃$/);
+    assert.match(rows[1], /^┃\s+┃ ?$/);
     const cursor = editor.getCursor();
     editor.handleMouse({ type: "click", button: "left", x: 5, y: 1, width: 90, height: rows.length });
     assert.deepEqual(editor.getCursor(), cursor, "padding does not move the cursor");

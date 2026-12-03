@@ -2,6 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isKeyRelease, sliceByColumn, truncateToWidth, visibleWidth, type EditorComponent, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { composerBottomRail, composerEdge, composerFrame, composerMessageRail, composerPadding, composerSurface } from "./composer-style.ts";
+import { placeWidth, railRows, RAIL } from "../../lib/frame.ts";
 import { appearanceBorder } from "./appearance-render.ts";
 import { dictationSpan } from "./dictation.ts";
 import { forgetCopyProjection, projectFrameCopy, rememberCopyProjection } from "./native/copy-projection.ts";
@@ -29,9 +30,13 @@ export function dressComposerEditor(editor: EditorComponent, ctx: () => Extensio
     // A queued paint may retain this wrapper after cleanup. Use native rendering, not stale session state.
     if (!active) return original.render.call(editor, width);
     forgetCopyProjection(editor);
+    // `box` stays the component's own width: framing thresholds and the copy
+    // projection key on it, while drawing narrows by the rail.
+    const box = width;
+    width = placeWidth(width);
     verticalPad = 0;
     bottomRailWidth = -1;
-    framed = canFrame && (egregore.footerPickerOpen || egregore.prefs.enabled) && width >= 8;
+    framed = canFrame && (egregore.footerPickerOpen || egregore.prefs.enabled) && box >= 8;
     if (canFrame) {
       const nativeWidth = framed ? width - 2 : Math.max(3, width);
       // The native wrapper needs at least three content cells for CJK + cursor.
@@ -39,7 +44,7 @@ export function dressComposerEditor(editor: EditorComponent, ctx: () => Extensio
         ? Math.min(2, Math.max(0, Math.floor((nativeWidth - 3) / 2))) : oldPadding;
       padded.setPaddingX!(appliedPadding!);
     }
-    if (!framed) return original.render.call(editor, Math.max(3, width)).map(line => truncateToWidth(line, Math.max(0, width), ""));
+    if (!framed) return railRows(original.render.call(editor, Math.max(3, width)).map(line => truncateToWidth(line, Math.max(0, width), "")), box);
     const inner = width - 2, theme = ctx().ui.theme;
     const lines = original.render.call(editor, inner);
     // Pi's public editor renders top and bottom rules. Vim adds its mode label
@@ -52,7 +57,7 @@ export function dressComposerEditor(editor: EditorComponent, ctx: () => Extensio
     if (!lines.length || !isRule(lines[0]) || bottom < 0) {
       // Unknown editor shape: don't guess or remove its content.
       framed = false;
-      return original.render.call(editor, width);
+      return railRows(original.render.call(editor, width), box);
     }
     verticalPad = composerPadding(width, terminalRows(), egregore.layout?.density);
     nativeBottom = bottom;
@@ -78,11 +83,11 @@ export function dressComposerEditor(editor: EditorComponent, ctx: () => Extensio
     bottomRailWidth = width;
     result.push(bottomRail);
     for (const line of lines.slice(bottom + 1)) result.push(composerSurface(theme, " " + line + " ", width, true));
-    const rendered = composerFrame(theme, result, width, egregore, now(), bottom + 2 * verticalPad);
-    return rememberCopyProjection(editor, width, rendered,
-      projectFrameCopy("pi-egregore:composer", width, rendered, ++copyRevision, {
+    const rendered = railRows(composerFrame(theme, result, width, egregore, now(), bottom + 2 * verticalPad), box);
+    return rememberCopyProjection(editor, box, rendered,
+      projectFrameCopy("pi-egregore:composer", box, rendered, ++copyRevision, {
         inset: appliedPadding ?? 0, padding: verticalPad, bottom: bottom + 2 * verticalPad,
-        height: bottom + 2 * verticalPad + 1,
+        height: bottom + 2 * verticalPad + 1, rail: RAIL,
       }));
   };
   const handleInput = function(data: string) {
@@ -94,7 +99,7 @@ export function dressComposerEditor(editor: EditorComponent, ctx: () => Extensio
     const bottom = nativeBottom + 2 * verticalPad;
     if (event.type === "click" && event.y === bottom) {
       const dictation = egregore.dictation;
-      if (dictation && bottomRailWidth === event.width && egregore.mouseReporting?.() !== false && !egregore.layout?.appearance) {
+      if (dictation && bottomRailWidth === placeWidth(event.width) && egregore.mouseReporting?.() !== false && !egregore.layout?.appearance) {
         const icons = egregore.layout?.icons === "plain" ? "plain" : "nerd";
         const span = dictationSpan(bottomRail, dictation.label(icons), icons);
         if (span && event.x >= span.start && event.x < span.end) {

@@ -28,7 +28,7 @@ test("a text prompt is a rounded frame with its keys in the footer; Enter saves,
   const dialog = new TextDialog(tui, theme, "Task title", "Old title", "", {}, value => { got = value; });
   dialog.focused = true;
   const view = dialog.render(60).map(plain);
-  assert.match(view[0], /^┏ Task title ━+┓$/); assert.match(view.at(-1), /^┗ ↵ save · esc cancel ━+┛$/);
+  assert.match(view[0], /^┏ Task title ━+┓ ?$/); assert.match(view.at(-1), /^┗ ↵ save · esc cancel ━+┛ ?$/);
   assert.match(view.join("\n"), /❯ Old title/);
   dialog.handleInput("!"); dialog.handleInput(KEY.enter); assert.equal(got, "Old title!");
   const cancel = new TextDialog(tui, theme, "T", "x", "", {}, value => { got = value; });

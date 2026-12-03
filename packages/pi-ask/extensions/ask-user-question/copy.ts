@@ -26,11 +26,13 @@ function isSpanArray(span: CopyRowSpans): span is readonly CopySpan[] {
 }
 
 /** Project Ask body rows into an already-rendered shell. The shell owns
- * rail/inset geometry; the form owns every content/decoration/padding decision. */
+ * rail/inset geometry; the form owns every content/decoration/padding decision.
+ * `rail` counts columns the rows were drawn inside the width they are registered
+ * under, so the shell's key stays the component's own width. */
 export function projectAskCopyLines(surfaceId: string, width: number, renderedRows: readonly string[], lines: readonly string[], revision: string | number,
-  options: { row?: number; column?: number } = {}): ReturnType<typeof projectCopyRows> {
+  options: { row?: number; column?: number; rail?: number } = {}): ReturnType<typeof projectCopyRows> {
   const semantic = asCopyLines(lines), rowOffset = options.row ?? 0, columnOffset = options.column ?? 0;
-  const bodyWidth = Math.max(0, width - columnOffset * 2), regions: CopyRegion[] = [];
+  const bodyWidth = Math.max(0, width - columnOffset * 2 - (options.rail ?? 0)), regions: CopyRegion[] = [];
   for (let row = 0; row < semantic.length; row++) {
     const kind = semantic.copyKinds[row] ?? "content";
     if (kind === "decoration" || kind === "padding") continue;

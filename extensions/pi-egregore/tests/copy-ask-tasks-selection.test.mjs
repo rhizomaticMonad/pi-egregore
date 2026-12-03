@@ -315,7 +315,10 @@ test("real composite Tasks dock cleans frames and padding while preserving provi
     docks.delete("other"); state.activityRows = () => []; state.statusRows = () => [];
     f.paint();
     const narrow = selectDock();
-    assert.ok(narrow.includes("One | 界") && narrow.includes("Two │"), narrow);
+    // The place is one column narrower than the pane, so provider text may wrap there;
+    // what matters is that nothing is dropped and no frame ink is copied.
+    const joined = narrow.replace(/\s+/g, " ");
+    assert.ok(joined.includes("One | 界") && joined.includes("Two │"), narrow);
     f.terminal.columns = 90; f.terminal.rows = 40; f.paint(); selectDock(); dock.render(30); f.fallback();
     assert.equal(f.native.getValue(), "Native draft | unchanged");
   } finally { f.stop(); }

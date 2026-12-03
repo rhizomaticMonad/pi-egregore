@@ -1,6 +1,6 @@
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { Input, Key, matchesKey, wrapTextWithAnsi, type Color, type Component, type TUI } from "@earendil-works/pi-tui";
-import { framePlacement, frameRows, fitLabel } from "./frame.ts";
+import { framePlacement, frameRows, fitLabel, placeWidth, railRows } from "./frame.ts";
 
 /**
  * Egregore's own prompts: a line of text, a choice and a yes/no question.
@@ -46,10 +46,12 @@ export class TextDialog implements Component {
   }
   render(width: number): string[] {
     this.input.focused = this.focused;
+    const box = width;
+    width = placeWidth(width);
     const color = this.options.color ?? this.theme.colors.accent;
     const line = this.theme.style("❯ ", { fg: color, bold: true }) + (this.input.render(Math.max(4, width - 6))[0] ?? "");
-    return dialogFrame(this.theme, width, this.title, [line], "↵ save · esc cancel", this.options,
-      framePlacement(this.options.placement ?? "input"));
+    return railRows(dialogFrame(this.theme, width, this.title, [line], "↵ save · esc cancel", this.options,
+      framePlacement(this.options.placement ?? "input")), box);
   }
 }
 
@@ -70,6 +72,8 @@ export class ChoiceDialog implements Component {
     this.tui.requestRender();
   }
   render(width: number): string[] {
+    const box = width;
+    width = placeWidth(width);
     const color = this.options.color ?? this.theme.colors.accent, inner = Math.max(10, width - 4);
     const room = Math.max(3, INPUT_PLACEMENT.rows(this.tui.terminal.rows) - 2);
     const start = Math.max(0, Math.min(this.selected - Math.floor(room / 2), this.choices.length - room));
@@ -80,7 +84,7 @@ export class ChoiceDialog implements Component {
       return (on ? this.theme.style("› ", { fg: color, bold: true }) : "  ") + number + (on ? this.theme.style(text, { fg: "text", bold: true }) : this.theme.fg("text", text));
     });
     const more = this.choices.length > room ? ` · ${this.selected + 1} of ${this.choices.length}` : "";
-    return dialogFrame(this.theme, width, this.title, rows, `↑↓ move · ↵ choose${this.choices.length <= 9 ? " · 1–9 pick" : ""} · esc cancel${more}`, this.options);
+    return railRows(dialogFrame(this.theme, width, this.title, rows, `↑↓ move · ↵ choose${this.choices.length <= 9 ? " · 1–9 pick" : ""} · esc cancel${more}`, this.options), box);
   }
 }
 
@@ -95,8 +99,10 @@ export class ConfirmDialog implements Component {
     if (matchesKey(data, Key.escape) || data === "n" || data === "N") return this.done(false);
   }
   render(width: number): string[] {
+    const box = width;
+    width = placeWidth(width);
     const rows = this.message ? wrapTextWithAnsi(this.theme.fg("text", this.message), Math.max(10, width - 4)) : [];
-    return dialogFrame(this.theme, width, this.title, rows, "↵ or y yes · esc or n no", { ...this.options, detail: undefined });
+    return railRows(dialogFrame(this.theme, width, this.title, rows, "↵ or y yes · esc or n no", { ...this.options, detail: undefined }), box);
   }
 }
 

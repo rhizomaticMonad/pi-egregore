@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { jiti, source, root, theme, plain, visibleWidth } from "./host.mjs";
 const { SentMessageFrames, terminalBackground } = await jiti.import(join(source, "sent-messages.ts"));
+const { placeWidth, railRows } = await jiti.import(join(source, "../../lib/frame.ts"));
 const { assistantFrameColor, composerBorder, userFrameColor } = await jiti.import(join(source, "composer-style.ts"));
 const { taskFrameColor } = await jiti.import(join(source, "../../lib/task-frame.ts"));
 const { sentTime, calendarDay } = await jiti.import(join(source, "sent-metadata.ts"));
@@ -55,7 +56,7 @@ test("sent-message frames wrap only native user messages, preserving content, wr
       assert.doesNotMatch(rows.join(""), /\x1b\[(?:48[;:]|4[0-7]m|10[0-7]m)/);
       if (width >= 60) { assert.match(text, /My words/); assert.match(text, /Important/); assert.match(text, /const x = 1/); }
     }
-    assert.deepEqual(user.render(8), original.call(user, 8), "tiny windows keep the native renderer");
+    assert.deepEqual(user.render(8), railRows(original.call(user, placeWidth(8)), 8), "tiny windows keep the native renderer");
     frames.dispose(); frames.dispose();
     assert.equal(user.render, original);
     assert.deepEqual(user.render(90), before, "cleanup leaves native content exactly unchanged");
@@ -96,6 +97,24 @@ test("zone markers stay at column 0 of the frame edges, never inside a content r
   } finally { frames.dispose(); }
 });
 
+test("a message frame ends one column inside the pane, leaving the scrollbar's rail blank", () => {
+  // Pi's fullscreen transcript paints its transient scrollbar in the last column
+  // of the scroll view. A frame drawn there loses its right rule while scrolling.
+  const root = new Container(), frames = new SentMessageFrames(), user = new UserMessageComponent("rail");
+  root.addChild(user);
+  try {
+    frames.sync(root, () => theme);
+    for (const width of [20, 60, 120]) {
+      const rows = user.render(width).map(plain);
+      assert.ok(rows.every(row => visibleWidth(row) === width), `row width ${width}`);
+      for (const row of rows) assert.equal(row.at(-1), " ", "the rail cell stays blank");
+      assert.equal(rows[0].at(-2), "┓", "the top-right corner sits one column in");
+      assert.equal(rows.at(-1).at(-2), "┛", "the bottom-right corner sits one column in");
+      for (const row of rows.slice(1, -1)) assert.equal(row.at(-2), "┃", "the right rule sits one column in");
+    }
+  } finally { frames.dispose(); }
+});
+
 test("live Egregore identity and density balance the user and assistant frame interiors", () => {
   const root = new Container(), frames = new SentMessageFrames();
   const user = new UserMessageComponent("hello");
@@ -112,13 +131,13 @@ test("live Egregore identity and density balance the user and assistant frame in
     assert.equal(user.render(70).length, spacedUser.length - 2);
     assert.equal(assistant.render(70).length, spacedAssistant.length - 2);
     for (const rows of [spacedUser, spacedAssistant]) {
-      assert.equal(rows[1].slice(1, -1).trim(), "", "Spaced has a top interior padding row");
-      assert.equal(rows.at(-2).slice(1, -1).trim(), "", "Spaced has a matching bottom interior padding row");
+      assert.equal(rows[1].slice(1, -2).trim(), "", "Spaced has a top interior padding row");
+      assert.equal(rows.at(-2).slice(1, -2).trim(), "", "Spaced has a matching bottom interior padding row");
     }
     for (const node of [user, assistant]) {
       const compact = node.render(70).map(plain);
-      assert.ok(compact[1].slice(1, -1).trim(), "Compact begins with content");
-      assert.ok(compact.at(-2).slice(1, -1).trim(), "Compact ends with content");
+      assert.ok(compact[1].slice(1, -2).trim(), "Compact begins with content");
+      assert.ok(compact.at(-2).slice(1, -2).trim(), "Compact ends with content");
     }
     assert.equal(user.render(70).join("").split("\x1b]133;C\x07").length - 1, 1);
   } finally { frames.dispose(); }

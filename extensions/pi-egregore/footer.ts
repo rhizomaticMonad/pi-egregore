@@ -15,6 +15,7 @@ import { chooseFooter } from "./footer-settings.ts";
 import { appearanceRow } from "./appearance-render.ts";
 import { clonePrefs } from "./appearance.ts";
 import { decorateActivity, moving } from "./footer-effects.ts";
+import { placeWidth, railRows } from "../../lib/frame.ts";
 
 const WIDGET = "pi-egregore:activity";
 export async function saveFooter(path: string, prefs: FooterPrefs, expectedSnapshot?: string): Promise<void> {
@@ -90,7 +91,7 @@ export function registerEgregoreAppearance(pi: ExtensionAPI, egregore: EgregoreS
     egregore.activityRows = prefs.timing === "strip" && egregore.prefs.enabled ? activity : undefined;
     const wanted = prefs.timing === "strip" && !egregore.prefs.enabled;
     if (wanted && !mountedWidget) {
-      ctx.ui.setWidget(WIDGET, () => ({ invalidate() {}, render: activity }), { placement: "aboveEditor" });
+      ctx.ui.setWidget(WIDGET, () => ({ invalidate() {}, render: (width: number) => railRows(activity(placeWidth(width)), width) }), { placement: "aboveEditor" });
     } else if (!wanted && mountedWidget) ctx.ui.setWidget(WIDGET, undefined);
     mountedWidget = wanted; refresh();
   }

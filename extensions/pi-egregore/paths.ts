@@ -3,7 +3,7 @@ import { stripVTControlCharacters } from "node:util";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext, SessionEntry, SessionTreeNode, Theme } from "@earendil-works/pi-coding-agent";
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Input, Key, Markdown, matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI } from "@earendil-works/pi-tui";
-import { framePlacement, frameRows, fitLabel } from "../../lib/frame.ts";
+import { framePlacement, frameRows, fitLabel, placeWidth, railRows } from "../../lib/frame.ts";
 
 /** Paths takes the composer's place at the bottom, like /btw and questions, so it never covers the chat. */
 const PLACEMENT = framePlacement("input");
@@ -152,6 +152,9 @@ export class PathsPanel implements Component {
     return next ? next.turn.parentId ?? next.turn.id : this.map.leafId ?? this.map.turns[i].turn.id;
   }
   render(width: number): string[] {
+    // Draw inside the place: the rightmost column stays free for the host's scrollbar.
+    const box = width;
+    width = placeWidth(width);
     const theme = this.theme, gold = pathsColor(theme), inner = Math.max(20, width - 4);
     const list = this.visible();
     // The list: a day line whenever the day changes, then one row per message (all of them are yours).
@@ -215,8 +218,8 @@ export class PathsPanel implements Component {
     let hint = "";
     for (const key of keys) { const next = hint ? `${hint} · ${key}` : key; if (visibleWidth(next) + 4 > inner) break; hint = next; }
     hint = ` ${hint} `;
-    return frameRows({ theme, width, rows, inset: 1, color: gold, weight: PLACEMENT.weight,
-      corners: { topLeft: theme.style(" Paths ", { fg: gold, bold: true }), topRight: theme.fg("muted", `${where}message ${this.selected + 1} of ${this.map.turns.length} `), bottomLeft: theme.fg("muted", hint) } });
+    return railRows(frameRows({ theme, width, rows, inset: 1, color: gold, weight: PLACEMENT.weight,
+      corners: { topLeft: theme.style(" Paths ", { fg: gold, bold: true }), topRight: theme.fg("muted", `${where}message ${this.selected + 1} of ${this.map.turns.length} `), bottomLeft: theme.fg("muted", hint) } }), box);
   }
 }
 

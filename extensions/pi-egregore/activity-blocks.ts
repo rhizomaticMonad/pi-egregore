@@ -1,6 +1,6 @@
 import { ToolExecutionComponent, createEditToolDefinition, createReadToolDefinition, createWriteToolDefinition, createGrepToolDefinition, createFindToolDefinition, createLsToolDefinition, getLanguageFromPath, renderDiff, type Theme } from "@earendil-works/pi-coding-agent";
 import { Text, parseColor, visibleWidth, type Component } from "@earendil-works/pi-tui";
-import { frameGlyphs, statusPreset, toolRows, type FrameStatus, fitLabel } from "../../lib/frame.ts";
+import { frameGlyphs, statusPreset, toolRows, type FrameStatus, fitLabel, placeWidth, railRows, RAIL } from "../../lib/frame.ts";
 import { forgetCopyProjection, projectFrameCopy, projectRailCopy, rememberCopyProjection } from "./native/copy-projection.ts";
 import { homedir } from "node:os";
 import { composerRail, composerSurface, quietFrameLabel } from "./composer-style.ts";
@@ -187,13 +187,22 @@ export class ActivityBlocks {
     let cache: { args: unknown; result: unknown; expanded: boolean; width: number; theme: Theme; version: number; state: string; labels: string; rows: string[]; expandable: boolean; rawRow: number } | undefined;
     const render = (width: number): string[] => {
       forgetCopyProjection(node);
+      // Draw inside the place: the rightmost column stays free for the host's scrollbar.
+      // `box` stays the node's own width: framing thresholds and the copy projection key
+      // on it, while drawing narrows by the rail.
+      const box = width;
+      width = placeWidth(width);
       framedWidth = -1; rawRow = -1; webRows = 0;
       const meta = info(node), definition = meta?.toolDefinition;
-      const fallback = () => original.render.call(node, width);
+      const fallback = () => {
+        const rows = original.render.call(node, width);
+        // Image protocols carry placement payloads; never append cells to those rows.
+        return hasGraphics(rows) ? rows : railRows(rows, box);
+      };
       const expected = meta ? nativeRenderers[meta.toolName] : undefined;
       const customBuiltIn = expected && ((definition?.renderCall && definition.renderCall !== expected.renderCall) || (definition?.renderResult && definition.renderResult !== expected.renderResult));
       const builtInRenderer = !!expected && definition?.renderCall === expected.renderCall && definition?.renderResult === expected.renderResult;
-      if (active && meta && !customBuiltIn && isWebTool(meta.toolName) && !meta.expanded && width >= 24 && !meta.hideComponent
+      if (active && meta && !customBuiltIn && isWebTool(meta.toolName) && !meta.expanded && box >= 24 && !meta.hideComponent
         && !meta.result?.content?.some(c => c.type !== "text")) {
         const theme = this.theme(), state = phase(meta), { name, target } = splitLocation(toolLocation(meta.toolName, meta.args, meta.cwd, 10000));
         const { color, marker } = toolStateStyle(theme, state);
@@ -206,12 +215,12 @@ export class ActivityBlocks {
           notes: error ? [theme.fg("error", sourceText(error))] : [] });
         const spaced = this.spaced(node, rows, width);
         framedWidth = width; expandable = !!meta.result; webRows = spaced.length;
-        return rememberCopyProjection(node, width, spaced, projectRailCopy("pi-egregore:tool", width, spaced, ++copyRevision));
+        return rememberCopyProjection(node, box, railRows(spaced, box), projectRailCopy("pi-egregore:tool", box, railRows(spaced, box), ++copyRevision, RAIL));
       }
       if (active && meta && !customBuiltIn && isWebTool(meta.toolName)) {
         const native = fallback();
         const web = renderWebToolFrame(meta, this.theme(), width, native, this.labels(), this.presentation());
-        if (web) { framedWidth = width; expandable = !!meta.result; webRows = web.length; return rememberCopyProjection(node, width, web, projectFrameCopy("pi-egregore:tool", width, web, ++copyRevision, { inset: 1 })); }
+        if (web) { framedWidth = width; expandable = !!meta.result; webRows = web.length; return rememberCopyProjection(node, box, railRows(web, box), projectFrameCopy("pi-egregore:tool", box, railRows(web, box), ++copyRevision, { inset: 1, rail: RAIL })); }
         return native;
       }
       if (active && meta && SUITE_ROWS.has(meta.toolName) && definition?.renderShell === "self" && !meta.expanded) {
@@ -219,15 +228,17 @@ export class ActivityBlocks {
         if (native[0] !== "" || native.length < 2 || !native.slice(1).every(row => plainText(row).startsWith(frameGlyphs().vertical))) return native;
         const spaced = this.spaced(node, native.slice(1), width);
         framedWidth = width; expandable = !!meta.result; webRows = spaced.length;
-        return rememberCopyProjection(node, width, spaced, projectRailCopy("pi-egregore:tool", width, spaced, ++copyRevision));
+        return rememberCopyProjection(node, box, railRows(spaced, box), projectRailCopy("pi-egregore:tool", box, railRows(spaced, box), ++copyRevision, RAIL));
       }
-      if (!active || !meta || customBuiltIn || width < 24 || meta.hideComponent || (definition?.renderShell === "self" && !builtInRenderer) ||
+      if (!active || !meta || customBuiltIn || box < 24 || meta.hideComponent || (definition?.renderShell === "self" && !builtInRenderer) ||
         SUITE_ROWS.has(meta.toolName) ||
         (!BUILTINS.has(meta.toolName) && (definition?.renderCall || definition?.renderResult)) ||
         meta.result?.content?.some(c => c.type !== "text")) return fallback();
       // Preserve non-text graphics supplied by another decorator too.
       const native = original.render.call(node, width);
-      if (!native.length || hasGraphics(native)) return native;
+      if (!native.length) return native;
+      // Image protocols carry placement payloads; never append cells to those rows.
+      if (hasGraphics(native)) return native;
       const theme = this.theme(), children = this.nested.get(meta.toolCallId), state = phase(meta), expanded = meta.expanded === true;
       const version = children?.version ?? -1;
       const appearance = this.presentation(), labels = appearance?.tools.status ?? this.labels();
@@ -237,8 +248,8 @@ export class ActivityBlocks {
       const styleKey = `${appearance?.tools.identity ?? "quiet"}:${labels}:${this.density()}:${edges?.first}:${edges?.last}:${clock}`;
       if (cache && cache.args === meta.args && cache.result === meta.result && cache.expanded === expanded && cache.width === width && cache.theme === theme && cache.version === version && cache.state === state && cache.labels === styleKey) {
         framedWidth = width; expandable = cache.expandable; rawRow = cache.rawRow;
-        return expanded ? rememberCopyProjection(node, width, cache.rows, projectFrameCopy("pi-egregore:tool", width, cache.rows, ++copyRevision, { inset: 1 }))
-          : rememberCopyProjection(node, width, cache.rows, projectRailCopy("pi-egregore:tool", width, cache.rows, ++copyRevision));
+        return expanded ? rememberCopyProjection(node, box, railRows(cache.rows, box), projectFrameCopy("pi-egregore:tool", box, railRows(cache.rows, box), ++copyRevision, { inset: 1, rail: RAIL }))
+          : rememberCopyProjection(node, box, railRows(cache.rows, box), projectRailCopy("pi-egregore:tool", box, railRows(cache.rows, box), ++copyRevision, RAIL));
       }
       const a = record(meta.args), details = record(meta.result?.details), inner = width - 4;
       const error = state === "failed" || state === "cancelled";
@@ -349,7 +360,7 @@ export class ActivityBlocks {
         cache = { args: meta.args, result: meta.result, expanded, width, theme, version, state, labels: styleKey, rows, expandable, rawRow: -1 };
         const spaced = this.spaced(node, rows, width);
         cache = { ...cache!, rows: spaced };
-        return rememberCopyProjection(node, width, spaced, projectRailCopy("pi-egregore:tool", width, spaced, ++copyRevision));
+        return rememberCopyProjection(node, box, railRows(spaced, box), projectRailCopy("pi-egregore:tool", box, railRows(spaced, box), ++copyRevision, RAIL));
       }
       if (expanded && raw) {
         section("Raw output", textRows(outputText(meta.result) || "(no text output)"));
@@ -467,10 +478,12 @@ export class ActivityBlocks {
       rows.push(composerRail(theme, width, "", "", false, rail));
       framedWidth = width;
       cache = { args: meta.args, result: meta.result, expanded, width, theme, version, state, labels: styleKey, rows, expandable, rawRow };
-      return rememberCopyProjection(node, width, rows, projectFrameCopy("pi-egregore:tool", width, rows, ++copyRevision, { inset: 1 }));
+      return rememberCopyProjection(node, box, railRows(rows, box), projectFrameCopy("pi-egregore:tool", box, railRows(rows, box), ++copyRevision, { inset: 1, rail: RAIL }));
     };
     const handleMouse: ToolExecutionComponent["handleMouse"] = event => {
-      if (!active || framedWidth !== event.width) return original.handleMouse.call(node, event);
+      // Both the row bounds and the click target come from the width actually painted.
+      const painted = placeWidth(event.width);
+      if (!active || framedWidth !== painted) return original.handleMouse.call(node, event);
       if (event.type === "click" && event.button === "left" && !event.shift && !event.alt && !event.ctrl &&
         info(node)?.expanded && event.y === rawRow && event.x >= 2 && event.x < 2 + rawLabelWidth) {
         raw = !raw; cache = undefined; this.repaint();

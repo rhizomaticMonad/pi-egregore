@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { jiti, source, root, theme, plain } from "./host.mjs";
 const { nativeMessageFacts } = await jiti.import(join(source, "native-message-adapter.ts"));
 const { SentMessageFrames } = await jiti.import(join(source, "sent-messages.ts"));
+const { placeWidth, railRows } = await jiti.import(join(source, "../../lib/frame.ts"));
 const { AssistantMessageComponent, UserMessageComponent } = await import(pathToFileURL(join(root, "@earendil-works/pi-coding-agent/dist/index.js")));
 const { Container, Text } = await import(pathToFileURL(join(root, "@earendil-works/pi-tui/dist/index.js")));
 const message = (content = [{ type: "text", text: "Reply" }]) => ({ role: "assistant", content, stopReason: "stop", provider: "test", model: "test", timestamp: 1234 });
@@ -51,7 +52,9 @@ test("shape drift returns exact full-width native rendering and sync restores th
     // field moves. Keep its public native behavior intact in this drift fixture.
     user.invalidate = () => {};
     Reflect.set(user, "text", undefined);
-    assert.deepEqual(user.render(80), original.call(user, 80));
+    // The native renderer keeps its own behavior inside the place: drawn one column
+    // narrower, with the rail padded blank to the message's own width.
+    assert.deepEqual(user.render(80), railRows(original.call(user, placeWidth(80)), 80));
     assert.equal(frames.sync(root, () => theme), true);
     assert.equal(user.render, original); assert.equal(user.handleMouse, mouse);
     assert.equal(frames.sync(root, () => theme), false);

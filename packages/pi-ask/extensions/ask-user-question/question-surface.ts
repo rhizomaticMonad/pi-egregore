@@ -1,6 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
 import { savedEgregoreVisuals, type AskAppearance } from "./appearance.ts";
-import { frameRows } from "./frame.ts";
+import { frameRows, placeWidth, railRows, RAIL } from "./frame.ts";
 import { backgroundAnsi, foregroundAnsi, Key, matchesKey, mixColors, parseColor, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { CopyLines, cloneAskCopyLines, forgetCopyProjection, projectAskCopyLines, rememberCopyProjection } from "./copy.ts";
 
@@ -242,17 +242,24 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
     dispose() { if (!disposed) { disposed = true; forgetCopyProjection(shell); component.dispose?.(); } },
     render(width: number): string[] {
       if (width <= 0) { forgetCopyProjection(shell); return []; }
+      // Ask's outermost frame: draw inside the place so the host's scrollbar has its column.
+      // `box` stays the shell's own width: framing thresholds and the copy projection key
+      // on it, while drawing narrows by the rail.
+      const box = width;
+      width = placeWidth(width);
       if (!expanded) {
         pinHit = undefined;
         const rows = new CopyLines(...compactBar(width));
         rows.mark(0, rows.length, "decoration");
-        return rememberCopyProjection(shell, width, rows, projectAskCopyLines("pi-ask:question", width, rows, rows, ++copyRevision));
+        const painted = railRows(rows, box);
+        return rememberCopyProjection(shell, box, painted,
+          projectAskCopyLines("pi-ask:question", box, painted, rows, ++copyRevision, { rail: RAIL }));
       }
-      framed = width >= 10 && questionHeight(tui, options.maxRows) >= 5;
+      framed = box >= 10 && questionHeight(tui, options.maxRows) >= 5;
       if (!framed) {
         pinHit = undefined;
         forgetCopyProjection(shell);
-        return menu ? menuLines(width).slice(0, questionHeight(tui, options.maxRows)) : component.render(width);
+        return railRows(menu ? menuLines(width).slice(0, questionHeight(tui, options.maxRows)) : component.render(width), box);
       }
       const inner = width - 4;
       const lines = menu ? new CopyLines(...menuLines(inner)) : cloneAskCopyLines(component.render(inner));
@@ -291,9 +298,10 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
         const at = top.lastIndexOf(pinLabel.trim());
         if (at >= 0) pinHit = { x: visibleWidth(top.slice(0, at)), width: visibleWidth(pinLabel.trim()) };
       }
-      if (!lines.copySafe) { forgetCopyProjection(shell); return rendered; }
-      return rememberCopyProjection(shell, width, rendered,
-        projectAskCopyLines("pi-ask:question", width, rendered, lines, ++copyRevision, { row: 1, column: 2 }));
+      const painted = railRows(rendered, box);
+      if (!lines.copySafe) { forgetCopyProjection(shell); return painted; }
+      return rememberCopyProjection(shell, box, painted,
+        projectAskCopyLines("pi-ask:question", box, painted, lines, ++copyRevision, { row: 1, column: 2, rail: RAIL }));
     },
   };
   return shell;

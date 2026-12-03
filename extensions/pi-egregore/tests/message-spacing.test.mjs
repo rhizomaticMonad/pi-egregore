@@ -7,9 +7,12 @@ const { messageBodyRows } = await jiti.import(join(source, 'message-spacing.ts')
 const { generalPreview } = await jiti.import(join(source, 'settings-general-preview.ts'));
 const { transcriptPreview, transcriptDefaults } = await jiti.import(join(source, 'transcript-presentation.ts'));
 const { SentMessageFrames } = await jiti.import(join(source, 'sent-messages.ts'));
+const { placeWidth } = await jiti.import(join(source, '../../lib/frame.ts'));
 const { AssistantMessageComponent, UserMessageComponent, initTheme } = await import(pathToFileURL(join(root, '@earendil-works/pi-coding-agent/dist/index.js')));
 const { Container } = await import(pathToFileURL(join(root, '@earendil-works/pi-tui/dist/index.js')));
-const interior = rows => rows.slice(1, -1).map(row => plain(row).slice(1, -1).trim());
+// Rows are painted inside the place and padded with the blank rail, so the interior
+// runs between the two frame rules.
+const interior = rows => rows.slice(1, -1).map(row => plain(row).slice(1, -2).trim());
 const message = content => ({ role: 'assistant', content, stopReason: 'stop', model: 'test', provider: 'test', timestamp: 1 });
 
 test('message padding keeps internal paragraph/code gaps, ANSI/OSC bytes and caller rows intact', () => {
@@ -48,7 +51,7 @@ test('live user, text-first, thinking-first and failure messages use the same ed
 test('both density modes preserve native mouse row/height mapping and ignore generated edge padding', () => {
   const root = new Container(), frames = new SentMessageFrames();
   const node = new AssistantMessageComponent(message([{ type: 'thinking', thinking: 'Thought' }, { type: 'text', text: 'Reply' }]), true);
-  const nativeRender = node.render, nativeHeight = nativeRender.call(node, 68).length, calls = [];
+  const nativeInner = placeWidth(70) - 2, nativeRender = node.render, nativeHeight = nativeRender.call(node, nativeInner).length, calls = [];
   node.handleMouse = event => { calls.push(event); return { handled: true }; };
   root.addChild(node); const prefs = { density: 'spaced' };
   try {
@@ -57,7 +60,7 @@ test('both density modes preserve native mouse row/height mapping and ignore gen
       prefs.density = density; const rows = node.render(70), y = rows.findIndex(row => plain(row).includes('Thinking'));
       const event = { type: 'click', button: 'left', x: 5, y, screenX: 5, screenY: y, width: 70, height: rows.length, ctrl: false, alt: false, shift: false };
       calls.length = 0; node.handleMouse(event);
-      assert.equal(calls[0].y, 1); assert.equal(calls[0].height, nativeHeight); assert.equal(calls[0].width, 68);
+      assert.equal(calls[0].y, 1); assert.equal(calls[0].height, nativeHeight); assert.equal(calls[0].width, nativeInner);
       calls.length = 0;
       for (const edge of density === 'spaced' ? [0, 1, rows.length - 2, rows.length - 1] : [0, rows.length - 1]) node.handleMouse({ ...event, y: edge });
       assert.equal(calls.length, 0, 'synthetic padding/rails never click native thinking content');

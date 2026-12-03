@@ -1,6 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
 import { AssistantMessageComponent, UserMessageComponent, type Theme } from "@earendil-works/pi-coding-agent";
-import { frameRows, fitLabel } from "../../lib/frame.ts";
+import { frameRows, fitLabel, placeWidth, railRows, RAIL } from "../../lib/frame.ts";
 import { mixColors, visibleWidth, type Component } from "@earendil-works/pi-tui";
 import { assistantFrameColor, composerSurface, userFrameColor } from "./composer-style.ts";
 import { clean, type FooterPrefs } from "./footer-state.ts";
@@ -69,17 +69,24 @@ export class SentMessageFrames {
       const originalMouse = node.handleMouse, hadMouse = Object.hasOwn(node, "handleMouse");
       let active = true, framedWidth = -1, removedTop = 0, removedBottom = 0, padding = 0, copyRevision = 0;
       const mouse: typeof node.handleMouse = event => {
-        if (!active || framedWidth !== event.width) return originalMouse.call(node, event);
-        if (event.x <= 0 || event.x >= event.width - 1 || event.y <= padding || event.y >= event.height - 1 - padding) return undefined;
+        // Frames are painted inside the place; the rail column is not part of the message.
+        const painted = placeWidth(event.width);
+        if (!active || framedWidth !== painted) return originalMouse.call(node, event);
+        if (event.x <= 0 || event.x >= painted - 1 || event.y <= padding || event.y >= event.height - 1 - padding) return undefined;
         return originalMouse.call(node, { ...event, x: event.x - 1, y: event.y - 1 - padding + removedTop,
-          width: event.width - 2, height: event.height - 2 - 2 * padding + removedTop + removedBottom });
+          width: painted - 2, height: event.height - 2 - 2 * padding + removedTop + removedBottom });
       };
       const render = (width: number) => {
         forgetCopyProjection(node);
+        // Draw inside the place: the rightmost column stays free for the host's scrollbar.
+        // `box` stays the message's own width: framing thresholds and the copy projection
+        // key on it, while drawing narrows by the rail.
+        const box = width;
+        width = placeWidth(width);
         framedWidth = -1;
         removedTop = 0; removedBottom = 0; padding = 0;
         const facts = nativeMessageFacts(node);
-        if (!active || width < 12 || !facts) return original.call(node, width);
+        if (!active || box < 12 || !facts) return railRows(original.call(node, width), box);
         const nativeLines = original.call(node, width - 2);
         if (!nativeLines.length) return nativeLines;
         const density = this.presentation?.prefs?.density ?? "spaced";
@@ -101,14 +108,14 @@ export class SentMessageFrames {
           removedBottom++;
         }
         // Image placement is protocol-specific: never prefix graphics payloads.
-        if (lines.some(line => /\x1b(?:_G|\]1337;File=|P)/.test(line)) || lines.some(line => visibleWidth(line) > width - 2)) return original.call(node, width);
+        if (lines.some(line => /\x1b(?:_G|\]1337;File=|P)/.test(line)) || lines.some(line => visibleWidth(line) > width - 2)) return railRows(original.call(node, width), box);
         framedWidth = width;
         padding = density === "compact" ? 0 : 1;
         const t = theme(), assistant = node instanceof AssistantMessageComponent;
         // Streaming motion sweeps a soft shadow along the plain frame (a text-toward-text shimmer would be invisible).
         const color = assistant ? assistantFrameColor(t) : userFrameColor(t);
         const options = this.presentation, style = activeTranscript(options?.prefs);
-        const label = fitLabel(assistant ? clean(modelName()) || "Assistant" : clean(options?.prefs?.displayName ?? "jordan") || "jordan", width - 6);
+        const label = fitLabel(assistant ? clean(modelName()) || "Assistant" : clean(options?.prefs?.displayName ?? "jordan") || "jordan", box - 6);
         // A reply's time is when it finished (its recorded session entry), never its start; none while streaming.
         const timestamp = facts.kind === "assistant"
           ? facts.streaming || facts.timestamp === undefined ? undefined : options?.replies?.get(facts.timestamp)
@@ -120,7 +127,7 @@ export class SentMessageFrames {
           ? thinkingMotion?.() : undefined;
         const framed = frameRows({ theme: t, width, rows: messageBodyRows(lines.map(terminalBackground), density), color,
           corners: { topLeft: assistant ? assistantIdentity(t, ` ${label} `, color, style) : t.style(` ${label} `, { fg: color, bold: true }),
-            ...(!assistant && this.gaps.has(node) && width >= 40 ? { topCenter: t.fg("dim", ` ${gapLabel(this.gaps.get(node)!)} `) } : {}),
+            ...(!assistant && this.gaps.has(node) && box >= 40 ? { topCenter: t.fg("dim", ` ${gapLabel(this.gaps.get(node)!)} `) } : {}),
             [style.chat.sentPosition]: styledSentLabel(t, time, color, assistant ? "matched" : "user", options?.prefs?.icons) },
           surface: (text, cells) => composerSurface(t, text, cells),
           motion: motion ? { ...motion, accent: mixColors(color, t.colors.dim, .6), labels: true } : undefined });
@@ -129,8 +136,9 @@ export class SentMessageFrames {
         // marker at column 0 where the host can strip and find it.
         if (zoneStart.length) framed[0] = zoneStart.join("") + framed[0];
         if (zoneEnd.length) framed[framed.length - 1] = zoneEnd.join("") + framed[framed.length - 1];
-        return rememberCopyProjection(node, width, framed,
-          projectFrameCopy("pi-egregore:chat", width, framed, ++copyRevision, { padding }));
+        const painted = railRows(framed, box);
+        return rememberCopyProjection(node, box, painted,
+          projectFrameCopy("pi-egregore:chat", box, painted, ++copyRevision, { padding, rail: RAIL }));
       };
       node.render = render; node.handleMouse = mouse; node.invalidate();
       this.mounted.set(node, () => {

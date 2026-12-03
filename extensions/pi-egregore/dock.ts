@@ -5,6 +5,7 @@ import type { EgregoreState } from "./state.ts";
 import { composerPadding, composerSurface } from "./composer-style.ts";
 import { TaskPanel } from "./task-presentation.ts";
 import { forgetCopyProjection, projectCopyRows, rememberCopyProjection, type CopyRegion } from "../../lib/copy.ts";
+import { placeWidth, railRows } from "../../lib/frame.ts";
 
 /** Composer's optional dock sits above the native editor; no art or idle animation. */
 export function createDock(tui: TUI, ctx: () => ExtensionContext, state: EgregoreState,
@@ -30,6 +31,10 @@ export function createDock(tui: TUI, ctx: () => ExtensionContext, state: Egregor
     invalidate() {},
     render(width) {
       if (width <= 0) { forgetCopyProjection(component); return []; }
+      // Draw inside the place: the rightmost column stays free for the host's scrollbar.
+      // The projection stays keyed on the dock's own width so native selection finds it.
+      const box = width;
+      width = placeWidth(width);
       const theme = ctx().ui.theme, terminalRows = tui.terminal.rows;
       const nowMs = now();
       const rows: string[] = [], regions: CopyRegion[] = [];
@@ -75,9 +80,9 @@ export function createDock(tui: TUI, ctx: () => ExtensionContext, state: Egregor
       for (const line of state.activityRows?.(width) ?? []) { rows.push(line); content(0, "metadata"); }
       if (rows.length && composerPadding(width, terminalRows, state.layout?.density)) rows.push("");
       if (state.statusRows) for (const line of state.statusRows(width)) { rows.push(line); content(0, "metadata"); }
-      const surfaced = rows.map((line) => composerSurface(theme, line, width));
-      return rememberCopyProjection(component, width, surfaced,
-        projectCopyRows("pi-egregore:dock", width, surfaced, ++copyRevision, regions));
+      const surfaced = railRows(rows.map((line) => composerSurface(theme, line, width)), box);
+      return rememberCopyProjection(component, box, surfaced,
+        projectCopyRows("pi-egregore:dock", box, surfaced, ++copyRevision, regions));
     },
   };
   return component;

@@ -1,6 +1,6 @@
 import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Spacer, Text, parseColor, type Component } from "@earendil-works/pi-tui";
-import { frameRows, statusPreset, type FrameStatus } from "../../lib/frame.ts";
+import { frameRows, statusPreset, type FrameStatus, placeWidth, railRows, RAIL } from "../../lib/frame.ts";
 import { composerSurface, quietFrameLabel } from "./composer-style.ts";
 import { forgetCopyProjection, projectFrameCopy, rememberCopyProjection } from "./native/copy-projection.ts";
 import { matchedToolStatus, toolIdentity, transcriptDefaults, type TranscriptAppearance } from "./transcript-presentation.ts";
@@ -75,7 +75,12 @@ function readyFrame(message: Message, facts: WebContentReadyFacts, outputPad: nu
     invalidate() { revision++; },
     render(width: number) {
       forgetCopyProjection(component);
-      if (!enabled() || width < 24) return nativeRows(message, outputPad, theme, width);
+      // Draw inside the place: the rightmost column stays free for the host's scrollbar.
+      // `box` stays the card's own width: framing thresholds and the copy projection key
+      // on it, while drawing narrows by the rail.
+      const box = width;
+      width = placeWidth(width);
+      if (!enabled() || box < 24) return railRows(nativeRows(message, outputPad, theme, width), box);
       const state = statusState(facts.availability), status = statusPreset({ state, appearance: theme.appearance,
         attention: facts.availability === "partial" });
       const semantic = typeof status.color === "string" ? parseColor(status.color) : status.color;
@@ -94,8 +99,9 @@ function readyFrame(message: Message, facts: WebContentReadyFacts, outputPad: nu
             : theme.style(statusText, { fg: semantic, bold: true }),
         },
         surface: (text, cells) => composerSurface(theme, text, cells) });
-      return rememberCopyProjection(component, width, rows,
-        projectFrameCopy("pi-egregore:web-content-ready", width, rows, ++revision, { inset: 1 }));
+      const painted = railRows(rows, box);
+      return rememberCopyProjection(component, box, painted,
+        projectFrameCopy("pi-egregore:web-content-ready", box, painted, ++revision, { inset: 1, rail: RAIL }));
     },
   };
   return component;

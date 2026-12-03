@@ -1,6 +1,6 @@
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { CURSOR_MARKER, Input, Key, matchesKey, visibleWidth, wrapTextWithAnsi, type TuiMouseEvent } from "@earendil-works/pi-tui";
-import { frameRows, createFrameController, type FrameState, fitLabel } from "../../lib/frame.ts";
+import { frameRows, createFrameController, type FrameState, fitLabel, placeWidth, railRows } from "../../lib/frame.ts";
 import { taskPanelDefaults, taskPanelPreview, taskDemo, type TaskElementId } from "./task-presentation.ts";
 import { taskControls, taskControlElement, TASK_ELEMENTS } from "./task-settings.ts";
 import { readAskAppearance } from "../../packages/pi-ask/extensions/ask-user-question/appearance.ts";
@@ -229,22 +229,25 @@ export async function chooseFooter(ctx: ExtensionCommandContext, initial: Footer
         const askTarget = inspected?.room === "ask" ? inspected.id : askSelected;
         const transcriptTarget = inspected?.room === "transcript" ? inspected.id : transcriptSelected;
         const demoDock = taskDemo(shownDemo), taskBudget = Math.max(3, Math.min(8, Math.floor(height * .45)));
+        // Previews draw inside the place so their seams match the live surfaces. The Ask
+        // preview is framed by Ask, which places itself, so it is handed the full width.
+        const place = placeWidth(width);
         const taskView = pane === "tasks" ? connectPreview(theme,
-          taskPanelPreview(theme, width, demoDock, displayPrefs.tasks!, demoFrame!, taskBudget),
+          taskPanelPreview(theme, place, demoDock, displayPrefs.tasks!, demoFrame!, taskBudget),
           taskTarget, { frameId: "frame", phase: targetPhase, related: taskTarget === "body" ? ["active"] : [] }) : undefined;
         const askView = pane === "ask" && askStyle(true) ? connectPreview(theme, questionPreview(theme, width, askStyle(true)!),
           askTarget, { frameId: "frame", phase: targetPhase }) : undefined;
         const transcriptView = pane === "transcript" && transcriptStyle(true) ? connectPreview(theme,
-          transcriptPreview(theme, width, transcriptStyle(true)!, transcriptTarget.startsWith("chat") ? "chat" : "tools", draft.icons, (auditionPrefs ?? draft).density),
+          transcriptPreview(theme, place, transcriptStyle(true)!, transcriptTarget.startsWith("chat") ? "chat" : "tools", draft.icons, (auditionPrefs ?? draft).density),
           transcriptTarget, { frameId: transcriptTarget.startsWith("chat") ? "chatFrame" : "toolFrame", phase: targetPhase }) : undefined;
-        const generalView = pane === "general" ? connectPreview(theme, generalPreview(theme, width, displayPrefs),
+        const generalView = pane === "general" ? connectPreview(theme, generalPreview(theme, place, displayPrefs),
           inspected?.room === "general" ? inspected.id : "identity", { frameId: "spacing", phase: targetPhase }) : undefined;
         const live = taskView || askView || transcriptView || generalView ? { editor: [], footer: [], hits: [], above: (taskView ?? askView ?? transcriptView ?? generalView)!.rows }
           : pane === "ask" || pane === "transcript" ? { editor: [], footer: [], hits: [], above: [] }
           : surface?.render(width, pulse.kind === "element" ? phase : undefined) ?? { editor: [], footer: [], hits: [] };
         const native = live.editor.map(row => row.replaceAll(CURSOR_MARKER, ""));
         const bottom = native.findLastIndex(row => /^[\s\u001b\[\d;m]*[╰┗]/.test(row) || /^[╰┗]/.test(row.replace(/\x1b\[[0-9;]*m/g, "")));
-        let aboveRows = live.above ?? [];
+        let aboveRows = railRows(live.above ?? [], width);
         const maxPreview = Math.max(0, Math.min(native.length + live.footer.length + aboveRows.length, Math.floor(height * .45), height - 8));
         let editorRows = native, footerRows = live.footer, omitted = false;
         if (native.length + footerRows.length + aboveRows.length > maxPreview && maxPreview >= 3) {

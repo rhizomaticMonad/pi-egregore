@@ -12,7 +12,7 @@ const root = process.env.PI_FRAME_HOST_MODULES || process.env.PI_EGREGORE_HOST_M
 })();
 const { createJiti } = await import(pathToFileURL(join(root, "jiti/lib/jiti.mjs")));
 const jiti = createJiti(import.meta.url, { alias: { "@earendil-works/pi-tui": join(root, "@earendil-works/pi-tui/dist/index.js") } });
-const { frameRail, frameRows, paintFramePerimeter, statusPreset, frameGlyphs, toolRows, fitLabel, FRAME_SWEEP_SPEED } = await jiti.import(fileURLToPath(new URL("../index.js", import.meta.url)));
+const { frameRail, frameRows, paintFramePerimeter, statusPreset, frameGlyphs, toolRows, fitLabel, FRAME_SWEEP_SPEED, RAIL, placeWidth, railRows } = await jiti.import(fileURLToPath(new URL("../index.js", import.meta.url)));
 const { visibleWidth, CURSOR_MARKER, colorToRgb } = await import(pathToFileURL(join(root, "@earendil-works/pi-tui/dist/index.js")));
 const theme = { style: (text, { fg }) => `\x1b[38;2;100;120;180m${text}\x1b[39m` };
 const plain = text => text.replace(/\x1b\[[0-9;]*m/g, "");
@@ -28,6 +28,28 @@ test("dedicated primitive entry preserves the public root API and ships its decl
     assert.ok(manifest.files.includes(path.replace(/^\.\//, "")));
     assert.ok(readFileSync(new URL(`../${path}`, import.meta.url), "utf8").length);
   }
+});
+
+test("the place keeps one column free for the host's scrollbar", () => {
+  // A surface draws inside the place and pads the rail blank, so the host's
+  // scrollbar column is its own and no frame rule is ever repainted by it.
+  assert.equal(RAIL, 1);
+  assert.equal(placeWidth(80), 79);
+  assert.equal(placeWidth(2), 1);
+  assert.equal(placeWidth(0), 0, "a zero-width place stays zero");
+  assert.equal(placeWidth(-4), 0);
+  const place = placeWidth(20);
+  const framed = frameRows({ theme, width: place, rows: ["alpha"], color: "#445566" });
+  const painted = railRows(framed, 20);
+  assert.ok(painted.every(row => visibleWidth(row) === 20));
+  assert.equal(plain(framed[0]).at(-1), "┓");
+  assert.equal(plain(painted[0]).at(-1), " ");
+  assert.equal(plain(painted[0]).at(-2), "┓", "the top-right corner sits one column in");
+  assert.equal(plain(painted.at(-1)).at(-2), "┛");
+  for (const row of painted.slice(1, -1)) assert.equal(plain(row).at(-2), "┃", "the right rule sits one column in");
+  // Padding never trims a row that is already wide enough, and never adds one to an image row.
+  assert.deepEqual(railRows(["x".repeat(25)], 20), ["x".repeat(25)]);
+  assert.deepEqual(railRows([], 20), []);
 });
 
 test("four independent optional corners, ANSI labels, CJK and input cursor", () => {

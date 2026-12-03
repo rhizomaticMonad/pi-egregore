@@ -2,7 +2,7 @@ import type { Theme } from '@earendil-works/pi-coding-agent';
 import { matchesKey, mixColors, parseColor, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI } from '@earendil-works/pi-tui';
 import { cleanText, type DockColors, type Tone } from 'pi-agent-contracts/dock';
 import { progressText } from './state.ts';
-import { framePlacement, frameGlyphs } from '../../lib/frame.ts';
+import { framePlacement, frameGlyphs, placeWidth, railRows } from '../../lib/frame.ts';
 
 /** The Tasks panel is something you browse, so it uses the panel placement's lines. */
 const G = frameGlyphs(framePlacement('panel').weight);
@@ -213,6 +213,10 @@ export class TaskPanel implements Component {
   }
   render(width: number): string[] {
     if (width <= 0) { forgetCopyProjection(this); return []; }
+    // Draw inside the place: the rightmost column stays free for the host's scrollbar.
+    // `box` stays the panel's own width, which the copy projection keys on.
+    const box = width;
+    width = placeWidth(width);
     const b = this.book(), p = this.viewed(), colors = this.colors(); this.renderedRevision = b.revision; this.mouseRows.clear();
     if (p) this.nav.viewId = p.id;
     const height = Math.max(4, Math.min(this.details ? 28 : 24, Math.floor(this.tui.terminal.rows * .85)));
@@ -241,8 +245,9 @@ export class TaskPanel implements Component {
       const rendered = [border(true), ...body, ...foot, border(false)].slice(0, height);
       if (width < 6) { forgetCopyProjection(this); return rendered; }
       const regions = body.map((_, index) => ({ row: index + 1, start: 3, end: width - 1 }));
-      return rememberCopyProjection(this, width, rendered,
-        projectCopyRows("pi-tasks:panel", width, rendered, ++this.copyRevision, regions));
+      const painted = railRows(rendered, box);
+      return rememberCopyProjection(this, box, painted,
+        projectCopyRows("pi-tasks:panel", box, painted, ++this.copyRevision, regions));
     };
     if (this.nav.help) {
       const rows = this.helpRows(width), room = Math.max(1, height - 3);

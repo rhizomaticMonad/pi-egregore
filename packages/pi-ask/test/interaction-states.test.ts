@@ -25,12 +25,12 @@ function formWithQuestions(questions: QuestionDef[]) {
 test("frame shows 1 of N at the bottom left instead of a question-summary bar", () => {
   const h = form(3);
   let lines = h.view().split("\n");
-  assert.match(lines[0], /^┏ Questions ━+ Collapse ┓$/);
-  assert.match(lines.at(-1)!, /^┗ 1 of 3 ━+┛$/);
+  assert.match(lines[0], /^┏ Questions ━+ Collapse ┓ ?$/);
+  assert.match(lines.at(-1)!, /^┗ 1 of 3 ━+┛ ?$/);
   assert.doesNotMatch(h.view(), /○ Topic|✓ Topic/);
   h.shell.handleInput(keys.skip);
   lines = h.view().split("\n");
-  assert.match(lines.at(-1)!, /^┗ 2 of 3 ━+┛$/);
+  assert.match(lines.at(-1)!, /^┗ 2 of 3 ━+┛ ?$/);
   h.shell.handleInput(keys.skip);
   h.shell.handleInput(keys.skip);
   assert.match(h.view().split("\n").at(-1)!, /^┗ Review /);
