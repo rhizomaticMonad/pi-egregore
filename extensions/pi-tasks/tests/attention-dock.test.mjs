@@ -33,10 +33,23 @@ test('the dock publishes the whole checklist in plan order; the host, not Tasks,
  assert.deepEqual(dockRows(deps,true).rows.map(r=>r.text),['○ Build','○ Test · after Build']);
 });
 
-test('multi-phase plans get headers with each phase\'s progress',()=>{
+test('multi-phase plans get stable headers with each phase\'s progress',()=>{
  let p=plan(['Read code','Sketch','Build','Verify'],['Research','Research','Build','Build']);
  p=update(p,'t1',{status:'done',note:'Read'});
  assert.deepEqual(dockRows(p,true).rows.map(r=>r.text),['Research · 1/2','○ Sketch','Build · 0/2','○ Build','○ Verify'],'a finished task leaves only its phase header');
+ p=update(p,'t2',{status:'done',note:'Sketch'});
+ assert.deepEqual(dockRows(p,true).rows.map(r=>r.text),['✓ Research','Build · 0/2','○ Build','○ Verify'],'a finished phase collapses to one line instead of vanishing');
+});
+
+test('the last phase keeps its classification; a one-task phase has no count',()=>{
+ let p=plan(['Read code','Ship'],['Research','Release']);
+ p=update(p,'t1',{status:'done',note:'Read'});
+ assert.deepEqual(dockRows(p,true).rows.map(r=>r.text),['✓ Research','Release','○ Ship'],'the last section stays; 0/1 is noise on a single task');
+});
+
+test('a one-phase plan needs no section header',()=>{
+ const p=plan(['Read','Write'],['Work','Work']);
+ assert.deepEqual(dockRows(p,true).rows.map(r=>r.text),['○ Read','○ Write']);
 });
 
 test('questions waiting on you lead the dock; answers already sent are not shown',()=>{

@@ -168,11 +168,11 @@ async function harness({ egregore = false, ask = false, order = "egregore-first"
   if (prefs !== undefined) writeFileSync(join(scratch, "pi-tasks.json"), typeof prefs === "string" ? prefs : JSON.stringify(prefs));
   const handlers = new Map(), commands = new Map(), tools = new Map(), entries = [], widgets = new Map(), notices = [], active = new Set(["read", "bash"]);
   const events = createEventBus(), messages = [];
-  let branch = entries, currentFactory, editor, footer, renderCount = 0, failStorage = false;
+  let branch = entries, currentFactory, editor, footer, renderCount = 0, failStorage = false, sessionName = "Current session";
   const tui = { terminal: { rows: 40 }, requestRender() { renderCount++; } };
   const data = { getGitBranch: () => undefined, getExtensionStatuses: () => new Map(), onBranchChange: () => () => {} };
   const context = { mode, hasUI: mode === "tui" || mode === "rpc", cwd: scratch, model: { id: "offline-test" },
-    sessionManager: { getLeafId: () => null, getBranch: () => branch, getSessionId: () => "test-session", getSessionName: () => "Current session", getHeader: () => ({ timestamp: new Date().toISOString() }) }, getContextUsage: () => ({ percent: 10 }),
+    sessionManager: { getLeafId: () => null, getBranch: () => branch, getSessionId: () => "test-session", getSessionName: () => sessionName, getHeader: () => ({ timestamp: new Date().toISOString() }) }, getContextUsage: () => ({ percent: 10 }),
     ui: { theme, getTheme: getThemeByName, setTheme(value) { setThemeInstance(value); return { success: true }; },
       getEditorComponent: () => currentFactory, setEditorComponent(f) { const text = editor?.getText() ?? ""; currentFactory = f; editor = f?.(tui, getEditorTheme(), kb); if (editor) { editor.focused = true; editor.setText(text); } },
       getEditorText: () => editor?.getExpandedText() ?? "", setEditorText: (text) => editor?.setText(text),
@@ -190,6 +190,8 @@ async function harness({ egregore = false, ask = false, order = "egregore-first"
     registerTool(tool) { tools.set(tool.name, tool); active.delete(tool.name); if (tool.exposure === "direct") active.add(tool.name); },
     getActiveTools: () => [...active], setActiveTools(names) { active.clear(); names.forEach((n) => active.add(n)); },
     getThinkingLevel: () => "high",
+    getSessionName: () => sessionName,
+    setSessionName(value) { sessionName = value; },
     appendEntry(customType, value) { if (failStorage) throw new Error("disk failed"); const entry = { type: "custom", customType, data: structuredClone(value) }; branch.push(entry); },
   };
   if (egregore && order === "egregore-first") await egregoreFactory(api);
@@ -203,7 +205,7 @@ async function harness({ egregore = false, ask = false, order = "egregore-first"
   const call = (params, signal) => tools.get("tasks").execute("task-test", params, signal, undefined, context);
   return { scratch, context, tools, handlers, entries, messages, widgets, notices, events, active, tui, emit, command, call,
     callQuestion: params => tools.get("question_queue").execute("question-test", params, undefined, undefined, context),
-    get editor() { return editor; }, get renders() { return renderCount; },
+    get editor() { return editor; }, get renders() { return renderCount; }, get sessionName() { return sessionName; }, setSessionName(value) { sessionName = value; },
     branch(value) { branch = value; }, failStorage() { failStorage = true; },
     async close() { await emit("session_shutdown"); events.clear(); if (previousDir === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = previousDir; await rm(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); },
   };
@@ -395,7 +397,7 @@ test("Egregore and Tasks remain independent in both extension startup orders", a
       let egregore = h.widgets.get("pi-egregore:dock").render(100).map(plain).join("\n");
       assert.match(egregore, /A real task/);
       assert.match(h.editor.render(100).map(plain).join("\n"), /Current session/, "identity belongs in Composer's native editor rail");
-      assert.match(egregore, /┏ Session plan .*┓[\s\S]*┗━/);
+      assert.match(egregore, /┏ A real task .*┓[\s\S]*┗━/);
       await h.command("tasks", "off");
       assert.equal(h.editor, editor);
       assert.equal(h.editor.getText(), "draft stays intact");
@@ -405,7 +407,7 @@ test("Egregore and Tasks remain independent in both extension startup orders", a
       await h.command("tasks", "on");
       await h.command("composer", "off");
       assert.ok(h.widgets.has("pi-tasks:fallback"));
-      assert.match(h.widgets.get("pi-tasks:fallback").render(100).map(plain).join("\n"), /^┏ Session plan .*┓[\s\S]*┗━/);
+      assert.match(h.widgets.get("pi-tasks:fallback").render(100).map(plain).join("\n"), /^┏ A real task .*┓[\s\S]*┗━/);
       assert.ok(h.active.has("tasks"));
       assert.equal(h.widgets.has("pi-egregore:dock"), false);
       await h.command("composer", "on");
@@ -1282,5 +1284,47 @@ test("bare /tasks add asks for the task in the framed prompt; cancelling adds no
     h.context.ui.input = async () => undefined;
     await h.command("tasks", "add");
     assert.equal((await h.call({ op: "list" })).details.plan.tasks.length, 1);
+  } finally { await h.close(); }
+});
+
+test("the session takes the current plan's name and keeps a hand-set name", async () => {
+  const h = await harness();
+  try {
+    h.setSessionName("");
+    await h.emit("session_start");
+    await h.call({ op: "create", title: "Fix the sink", items: [{ title: "Shut the water" }] });
+    assert.equal(h.sessionName, "Fix the sink", "a new plan names an unnamed session");
+    await h.call({ op: "rename", planId: "p1", title: "Fix the drain" });
+    assert.equal(h.sessionName, "Fix the drain", "renaming the current plan renames the session");
+    h.setSessionName("My own name");
+    await h.call({ op: "create", title: "Paint the hall", items: [{ title: "Buy paint" }] });
+    assert.equal(h.sessionName, "My own name", "a /name is never overwritten");
+    h.setSessionName("");
+    await h.call({ op: "select", planId: "p1" });
+    assert.equal(h.sessionName, "Fix the drain", "an owned name follows the selected plan");
+  } finally { await h.close(); }
+});
+
+test("a resumed session with a plan and no name takes the plan title", async () => {
+  const h = await harness();
+  try {
+    h.setSessionName("");
+    await h.emit("session_start");
+    await h.call({ op: "create", title: "Resume me", items: [{ title: "Step" }] });
+    assert.equal(h.sessionName, "Resume me");
+    h.setSessionName("");
+    await h.emit("session_start");
+    assert.equal(h.sessionName, "Resume me");
+  } finally { await h.close(); }
+});
+
+test("a first implicit plan takes the task's name", async () => {
+  const h = await harness();
+  try {
+    h.setSessionName("");
+    await h.emit("session_start");
+    await h.command("tasks", "add Fix the sink");
+    assert.equal(h.sessionName, "Fix the sink");
+    assert.equal((await h.call({ op: "plans" })).details.plans[0].title, "Fix the sink");
   } finally { await h.close(); }
 });

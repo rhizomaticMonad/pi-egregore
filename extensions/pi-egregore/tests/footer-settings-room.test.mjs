@@ -114,12 +114,12 @@ test("stock Sent and directory rails follow the existing icon preference without
   assert.doesNotMatch(top(), new RegExp(COMPOSER_ICONS.sent), "the sent time has no send glyph");
   assert.doesNotMatch(top(), /Sent \d/);
   assert.doesNotMatch(top(), /:\d{2}:\d{2}/, "minute precision only");
-  assert.ok(bottom().includes(`${COMPOSER_ICONS.directory} /project/界面`));
+  assert.ok(bottom().includes(`${COMPOSER_ICONS.directory} 界面`));
   assert.equal(h.egregore.layout.appearance.elements.model.color, "text");
   h.egregore.layout.icons = "plain";
   assert.match(top(), /Sent \d{2}:\d{2}/);
   assert.doesNotMatch(bottom(), new RegExp(COMPOSER_ICONS.directory));
-  assert.ok(bottom().includes("/project/界面"));
+  assert.ok(bottom().includes("界面"));
   h.egregore.layout.icons = "nerd";
   h.egregore.layout.appearance.elements.sentTime.text = "Posted {value}";
   assert.match(top(), / Posted \d/);
@@ -283,6 +283,6 @@ test("model · thinking render as one assistant-colored unit; the Composer frame
   const bottom = appearanceRow(theme, 140, h.egregore, "bottom", 0);
   const text = theme.colors.text, accent = theme.colors.accent;
   assert.ok(bottom.includes(theme.style(" · ", { fg: text })), "the separator between model and thinking is the assistant's");
-  assert.ok(bottom.includes(theme.style(`${COMPOSER_ICONS.directory} /project/界面`, { fg: text, bold: false })), "the directory and its icon are plain text color");
+  assert.ok(bottom.includes(theme.style(`${COMPOSER_ICONS.directory} 界面`, { fg: text, bold: false })), "the directory and its icon are plain text color");
   assert.deepEqual(appearanceBorder(theme, h.egregore), accent, "the frame is the user's accent");
 });

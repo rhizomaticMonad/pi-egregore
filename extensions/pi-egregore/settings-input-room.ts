@@ -33,7 +33,7 @@ export function inputControls(editor: InputRoomEditor): Control[] {
           e.visible = !e.visible;
           if (e.visible && id === "context" && draft.context === "off") draft.context = "adaptive";
           if (e.visible && id === "git" && draft.git === "off") draft.git = "detailed";
-          if (e.visible && id === "directory" && draft.directory === "off") draft.directory = "path";
+          if (e.visible && id === "directory" && draft.directory === "off") draft.directory = "folder";
         }) },
         { label: "Position", value: POSITIONS[e.position], help: "Hover a position to try it. Input rails and footer rows are separate; native scroll hints keep priority.",
           activate: () => choose("Choose a position", Object.entries(POSITIONS).map(([value, label]) => ({ value, label })), e.position, value => changed(() => { e.position = value as typeof e.position; }), editor.visual((candidate, value) => { candidate.appearance!.elements[id].position = value as typeof e.position; })) },

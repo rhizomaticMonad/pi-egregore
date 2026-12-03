@@ -7,7 +7,7 @@
   "layout": "paired",
   "shape": "rail",
   "icons": "nerd",
-  "directory": "path",
+  "directory": "folder",
   "git": "commits",
   "gitLabels": "symbols",
   "session": "on",

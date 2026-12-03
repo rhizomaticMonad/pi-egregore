@@ -20,12 +20,12 @@ import { POSTED, isQuestionSnapshot, unresolved, type QuestionSnapshot } from "p
 import { attentionDockRows } from "./attention-dock.ts";
 
 const TOOL = "tasks", WIDGET = "pi-tasks:fallback", MEMORY = "pi-tasks:context-v1";
-const NewItem = Type.Object({ title: Type.String({ maxLength: 200 }), phase: Type.Optional(Type.String({ maxLength: 80 })),
+const NewItem = Type.Object({ title: Type.String({ maxLength: 200 }), phase: Type.Optional(Type.String({ maxLength: 80, description: "Stage name; use it when the plan has more than one stage." })),
   doneWhen: Type.Optional(Type.String({ maxLength: 400 })), dependsOn: Type.Optional(Type.Array(Type.String(), { maxItems: 20 })) });
 const Params = Type.Object({
   op: StringEnum(["plans", "create", "select", "rename", "archive", "list", "add", "update"] as const),
   planId: Type.Optional(Type.String({ description: "Plan ID (p1, p2…). list can read history without selecting it; task writes target the current plan." })),
-  title: Type.Optional(Type.String({ maxLength: 120, description: "Concise name required for create or rename." })),
+  title: Type.Optional(Type.String({ maxLength: 120, description: "Goal-level name required for create or rename." })),
   offset: Type.Optional(Type.Integer({ minimum: 0, description: "List/history page offset; default 0." })),
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 20, description: "List/history page size; default 20." })),
   items: Type.Optional(Type.Array(NewItem, { maxItems: 100 })),
@@ -106,25 +106,39 @@ export default function tasks(pi: ExtensionAPI) {
       completionTimer = setTimeout(publish, remaining + 5); completionTimer.unref();
     }
   }
+  /** The session is named for the work, not asked about before the work exists. Only a
+   * name we still own is updated: empty, or the title of a plan in this session. A name
+   * set with /name is never overwritten. */
+  function syncSessionName(previous: PlanBook, next: PlanBook, force = false) {
+    const before = selectedPlan(previous), after = selectedPlan(next);
+    if (!after || (!force && before && before.id === after.id && before.title === after.title)) return;
+    const current = pi.getSessionName()?.trim();
+    const ours = !current || [previous, next].some((b) => b.plans.some((p) => p.title === current));
+    if (ours && current !== after.title) pi.setSessionName(after.title);
+  }
   function commit(next: PlanBook) {
+    const previous = book;
     pi.appendEntry(BOOK_ENTRY, structuredClone(next)); // Persist before publishing/returning success.
-    book = next; fault = undefined; publish();
+    book = next; fault = undefined; syncSessionName(previous, next); publish();
   }
   function restore(context: ExtensionContext, preserveActivity = false) {
     ctx = context; questions = undefined;
     if (!preserveActivity) { running = false; }
     let value: unknown, legacy = false;
+    const previous = book;
     for (const entry of context.sessionManager.getBranch()) if (entry.type === "custom" && (entry.customType === ENTRY || entry.customType === BOOK_ENTRY)) {
       value = entry.data; legacy = entry.customType === ENTRY;
     }
     try { book = value === undefined ? emptyBook() : legacy ? migratePlan(value) : restoreBook(value); fault = undefined; }
     catch (error) { book = emptyBook(); fault = String(error); context.ui.notify(`pi-tasks: ${fault}. History was not overwritten. /tasks clear can explicitly reset it.`, "warning"); }
+    // A resumed session with no name but a plan still gets the plan's name.
+    syncSessionName(previous, book, true);
     publish(); pi.events.emit(POSTED.probe, { version: 1, sessionId: sessionId() });
   }
   function registerTool() {
     pi.registerTool({
       name: TOOL, label: "Plan", renderShell: "self", parameters: Params, exposure: enabled ? "direct" : "hidden", executionMode: "sequential",
-      description: "Keep a visible checklist for substantial work. create starts a named plan with pending items; add appends; update changes a task (status pending, active, blocked with a reason, done with a note, or cancelled). Keep one task active at a time. list and plans read. Skip trivial requests.",
+      description: "Keep a visible checklist for substantial work. create starts a named plan for the goal with pending items; title the plan at the goal's altitude and use phase for its stages. add appends; update changes a task (status pending, active, blocked with a reason, done with a note, or cancelled). Keep one task active at a time. list and plans read. Skip trivial requests.",
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       async execute(_callId, params, signal, _onUpdate, context) {
         if (!enabled) throw new Error("Tasks are off. Only the user can enable them with /tasks on.");
@@ -369,7 +383,9 @@ export default function tasks(pi: ExtensionAPI) {
           if (!title) return;
           if (!selectedPlan(book)) {
             // Manual add explicitly unlocks a fresh plan without destroying earlier plans.
-            commit(mutateBook(book, book.revision, { op: "create", title: "Session plan", items: [{ title }] }, "user"));
+            // The task is the only title signal here; the user can rename the plan later.
+            const planTitle = cleanText(title).slice(0, 120).trim() || "Session plan";
+            commit(mutateBook(book, book.revision, { op: "create", title: planTitle, items: [{ title }] }, "user"));
           } else await userChange(context, { op: "add", planId: book.selectedId!, revision: book.revision }, title);
           return;
         }

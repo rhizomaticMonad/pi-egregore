@@ -48,8 +48,7 @@
     "-extensions/text-me/index.ts",
     "-builtin:llama.cpp",
     "+builtin:mcp",
-    "+builtin:codemode",
-    "-extensions/session-name-prompt.ts"
+    "+builtin:codemode"
   ],
   "skills": [
     "-skills/ask-jev/SKILL.md",

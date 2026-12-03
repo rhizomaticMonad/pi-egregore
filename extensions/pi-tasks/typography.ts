@@ -55,17 +55,24 @@ export function taskRow(t: Task, plan: Plan, running: boolean): DockRow {
  */
 export function dockRows(plan: Plan, running: boolean): { rows: DockRow[]; more: number } {
   const tasks = plan.tasks.filter(t => !CLOSED.has(t.status));
-  const phases = [...new Set(tasks.map(t => t.phase).filter(Boolean))];
+  // The plan's shape comes from all its tasks, not from the open ones. As work closes,
+  // a phase header stays put instead of vanishing with the last task that moved it.
+  const phases = [...new Set(plan.tasks.map(t => t.phase))];
   if (phases.length < 2) return { rows: tasks.map(t => taskRow(t, plan, running)), more: 0 };
   const rows: DockRow[] = [];
-  let current: string | undefined;
-  for (const t of tasks) {
-    if (t.phase !== current) {
-      current = t.phase;
-      const inPhase = plan.tasks.filter(x => x.phase === t.phase);
-      rows.push({ text: `${cleanText(t.phase || "Other")} · ${inPhase.filter(x => CLOSED.has(x.status)).length}/${inPhase.length}`, tone: "muted", kind: "header" });
+  for (const phase of phases) {
+    const inPhase = plan.tasks.filter(t => t.phase === phase);
+    const open = inPhase.filter(t => !CLOSED.has(t.status));
+    const label = cleanText(phase || "Other");
+    if (!open.length) {
+      // A finished stage collapses to one line; its individual tasks stay history.
+      rows.push({ text: `${inPhase.every(t => t.status === "done") ? "✓" : "–"} ${label}`, tone: "muted", kind: "header" });
+      continue;
     }
-    rows.push(taskRow(t, plan, running));
+    // A one-task stage needs no count; its task row already carries the state.
+    const closed = inPhase.filter(t => CLOSED.has(t.status)).length;
+    rows.push({ text: `${label}${inPhase.length > 1 ? ` · ${closed}/${inPhase.length}` : ""}`, tone: "muted", kind: "header" });
+    for (const t of open) rows.push(taskRow(t, plan, running));
   }
   return { rows, more: 0 };
 }

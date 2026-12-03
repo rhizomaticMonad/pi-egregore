@@ -83,7 +83,11 @@ export function mutateBook(base: PlanBook, revision: string | undefined, action:
   else {
     let p = book.plans.find((p) => p.id === (action.planId ?? book.selectedId));
     // Backward-compatible first add, but never silently create over a nonempty history/library.
-    if (!p && action.op === "task" && action.mutation.op === "add" && !action.planId && !book.plans.length) p = create("Session plan");
+    if (!p && action.op === "task" && action.mutation.op === "add" && !action.planId && !book.plans.length) {
+      // A first implicit plan takes the first task's name; the user can rename it later.
+      const first = action.mutation.items[0]?.title?.slice(0, 120).trim();
+      p = create(first || "Session plan");
+    }
     if (!p) throw new Error("No matching current plan. Use tasks plans, then select a plan or create a named one.");
     if (action.op === "select" || action.op === "restore") {
       if (action.op === "restore") {
@@ -126,7 +130,7 @@ export function bookContext(book: PlanBook): string {
   const others = [...book.plans].reverse().filter((p) => p.id !== current?.id && p.archivedAt === null && !isPlanClosed(p));
   return `Plan library: ${book.plans.length} saved. ` +
     (current ? `Current plan ${JSON.stringify({ id: current.id, title: current.title })}.\n${contextSummary(resultPlan(book))}` :
-      `No current plan. ${book.userCleared ? "The user cleared the plan; only /tasks new or /tasks add unlocks creation." : "Use create with a concise title for substantial new work."}`) +
+      `No current plan. ${book.userCleared ? "The user cleared the plan; only /tasks new or /tasks add unlocks creation." : "Use create with a goal-level title for substantial new work, and phase for its stages."}`) +
     (others.length ? `\nOther unfinished plans (paused, not authorization to continue): ${JSON.stringify(others.slice(0, 5).map((p) => planInfo(p, book)))}${others.length > 5 ? " · more in tasks plans" : ""}` : "") +
     "\nStart a new plan for a new substantial request and update the current one for a follow-up. Keep earlier plans and never recreate one the user archived or cleared. A paused plan is not permission to continue it.";
 }

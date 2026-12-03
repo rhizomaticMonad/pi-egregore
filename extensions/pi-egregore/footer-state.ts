@@ -33,7 +33,7 @@ export const OPTIONS = {
 export type FooterOption = keyof typeof OPTIONS;
 export type FooterPrefs = { [K in FooterOption]: (typeof OPTIONS)[K][number] } & { displayName: string; appearance?: Appearance; tasks?: TaskPanelPrefs; ask?: unknown; transcript?: TranscriptAppearance | unknown };
 export const FOOTER_DEFAULTS: FooterPrefs = {
-  style: "quiet", color: "semantic", layout: "paired", shape: "rail", icons: "nerd", directory: "path", git: "detailed", gitLabels: "symbols",
+  style: "quiet", color: "semantic", layout: "paired", shape: "rail", icons: "nerd", directory: "folder", git: "detailed", gitLabels: "symbols",
   session: "on", model: "on", thinking: "on", context: "adaptive", bar: "blocks",
   effect: "luminous", motion: "work", selectionShimmer: "on", density: "spaced", displayName: "jordan",
   topOrder: "session,directory,git", bottomOrder: "context,model,thinking",

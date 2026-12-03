@@ -224,7 +224,7 @@ test("bottom rail keeps thinking visible with a long model name and gives native
   const context = { cwd: "/tmp/project", model: { name: "provider/model-with-an-exceptionally-long-name" } };
   const rail = composerBottomRail(theme, 58, egregore, context, "NORMAL");
   assert.ok(visibleWidth(rail) <= 58);
-  assert.match(plain(rail), /\/tmp\/project/);
+  assert.match(plain(rail), /project/);
   assert.match(plain(rail), /NORMAL/);
   assert.match(plain(rail), /xhigh/);
   const scroll = composerBottomRail(theme, 58, egregore, context, "NORMAL", "↓ 3 more");
