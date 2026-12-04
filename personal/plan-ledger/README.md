@@ -36,13 +36,21 @@ One vocabulary everywhere: `○` not started · `◉` in progress · `✓` done 
 blocked · `–` dropped · `◆` plan · `×` error · `?` question. No emoji, no second
 glyph set, ` · ` between facts, sentence-case words.
 
-**Status line** (footer): `◆ plan · auth-token-refresh · 2/6`, switching to
-`◆ review … ↵ decide`, `◆ exec … ◉ S3`, or `◆ done … 6/6`. Blocked steps append
-`! S5`; blocking validation appends `×2`.
+**Status line** (footer): `◆ plan · Auth token refresh · 2/6`, switching to
+`◆ review · Auth token refresh · 2/6`. While the plan is still a draft the count
+and expected validation issues stay out of the line: `◆ plan · Auth token
+refresh · drafting`. Blocked steps append `! S5`; review names blocking issues
+in words (`2 issues`). Once the plan is approved and handed to Tasks, the
+footer becomes `◆ spec · /plan open`: live progress belongs to the Tasks
+checklist, and the footer only points back at the durable spec.
 
-**Live plan frame** — above the editor, or in a dock host if one answers
-`pi-home:dock:v1:probe`. Blocked steps pin to the top, the rest is a window
-around the active step, the remainder collapses to `+ N more · /plan open`.
+**Live plan frame** — above the editor once the plan has steps, or in a dock host
+if one answers `pi-home:dock:v1:probe`. Under Egregore the plan checklist uses
+the same first-class checklist frame and Tasks appearance settings as the Tasks
+dock; the plan's own frame is the no-host fallback. While the plan is still a
+thought the footer is the only surface; there is no empty frame or "no document
+yet" placeholder. Blocked steps pin to the top, the rest is a window around the
+active step, the remainder collapses to `+ N more · /plan open`.
 
 ```
 ┏ ◆ Plan · Auth token refresh ───────────── 2/6 ✓ ┓
@@ -82,6 +90,16 @@ Review notes are appended to the ledger as `N … review-note` entries with the
 step id in `refs`, and are listed under `## Review notes` in the execution
 prompt, so the implementer sees the critique.
 
+**Approval and the live checklist** — approving a plan writes a `P … approved`
+entry and hands live status to Tasks. The execution prompt contains a ready
+`tasks` `create` payload derived from the steps (`verify` becomes `doneWhen`),
+and asks the implementer to record the Tasks plan id in the ledger. Tasks owns
+the live checklist, blockers, notes, evidence, branch state and question
+attention. The plan document remains the durable spec and decision log;
+`plan_step` is not active after approval. A fresh handoff creates a new Tasks
+checklist from the inlined plan, so the checklist does not disappear with the
+old session.
+
 **Inspector** (`/plan open`, and `/plan status` in a terminal) — the whole plan
 with per-step detail, evidence, and the ledger entries that mention the step.
 
@@ -99,10 +117,12 @@ with per-step detail, evidence, and the ledger entries that mention the step.
 history.
 
 **Transcript** — plan tools render as one row (`✓ F12 finding guard.ts:196`,
-`◉ S3 started`, `◆ plan proposed · 6 steps`, `? Q2`), expandable in place. The
+`◉ S3 started`, `◆ Plan proposed · 6 steps`, `◆ Plan read · steps`), expandable in
+place. Questions use Ask's own `consult` row, not a second plan tool. The
 execution prompt renders as a collapsed card (`e` expands the plan), and each
-mode transition is one dim durable row. No tool call prints a paragraph and no
-surface dumps the plan into chat.
+mode transition is one dim durable row. Routine appends update the session
+state without a transcript row; only phase, identity and recovery transitions
+draw a `◆ plan` row.
 
 ## Document shape
 
@@ -167,9 +187,12 @@ Plan mode is where taste gets set, so asking is expected work, not an
 interruption. The prompt tells the planner to ask **early** — about scope edges,
 naming, output shape, risk posture, what "done" means here, what to leave out —
 and never about anything a read, a grep, or `--help` already answers. Questions
-are batched, each option carries a recommendation and its tradeoff, and a
-skipped question becomes an assumption entry. A skip is not consent for a choice
-that is expensive to undo.
+go through Ask's `consult` tool, with the same options, recommendation, tradeoff,
+skip and note behavior as every other question in Pi. The harness records each
+question and answer as `Q`/`A` ledger entries with refs, so the open-question
+check and the inspector stay complete. A skipped question stays open and becomes
+an assumption entry; a skip is not consent for a choice that is expensive to
+undo.
 
 ## Model roles
 
@@ -210,11 +233,17 @@ in the end-of-turn quick review).
 
 | Tool | Purpose |
 |---|---|
-| `plan_append(kind, body, refs?)` | Append a finding/decision/risk/note/question/assumption |
+| `plan_append(kind, body, refs?)` | Append a finding/decision/risk/note/assumption; questions are recorded by `consult` |
 | `plan_read(section?)` | Read the document without a file read |
-| `plan_step(id, status, evidence?)` | `start` / `done` (evidence required) / `blocked` / `superseded` / `reset` |
+| `plan_step(id, status, evidence?)` | Shaping/legacy transitions: `start` / `done` (evidence required) / `blocked` / `superseded` / `reset`; not active after approval |
 | `plan_propose({title, goal, doneWhen, steps})` | Fill the body and open review; validation blocks open questions, missing verify, `unverified` markers |
-| `plan_ask(question, options?)` | Taste and direction questions; unanswered → assumption |
+
+Questions are not a plan tool: use Ask's `consult` (read-only safe in plan mode).
+The harness appends the question, its options and recommendation, and the answer
+to the ledger, so `plan_propose` still sees an unanswered question as open and
+the durable spec keeps the reasoning. Posted `question_queue` questions belong
+to execution; plan mode blocks them, and Tasks mutations are read-only until
+approval so the agent cannot create two competing checklists.
 
 ## The fence
 
@@ -249,7 +278,7 @@ suite's Node pipeline:
 npm run test:ledger
 ```
 
-`test/run.mjs` runs the 134 unit tests through jiti, the loader Pi itself uses;
+`test/run.mjs` runs the 146 unit tests through jiti, the loader Pi itself uses;
 `test/smoke.mjs` loads the real extension with pi's alias map and drives session
 start → `/plan` → guard → append → ask → propose → approve (through the panel) →
 step transitions → resume → fresh-session handoff → slug rename → nudge cap →

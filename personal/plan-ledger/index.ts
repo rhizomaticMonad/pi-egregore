@@ -28,19 +28,19 @@ import {
 import { ModelSwitcher, modelLabel, parseModelSpec, parseThinking, readSettings, resolveModel, type PlanLedgerSettings } from "./model.ts";
 import { checkToolCall, planModeTools } from "./guard.ts";
 import { EXECUTION_CONTEXT_TYPE, PLAN_CONTEXT_TYPE, executionPrompt, planModeNudge, planModePrompt } from "./prompt.ts";
-import { registerPlanTools } from "./tools.ts";
+import { recordConsultResult, registerPlanTools } from "./tools.ts";
 import { validatePlan } from "./validate.ts";
 import { PlanDock, LEGACY_WIDGET_ID, WIDGET_ID, clearSurfaces, planWidget } from "./dock.ts";
 import { askChoice, askConfirm, askText, canFrame, type UiHost } from "./panel.ts";
 import { notesFrom, showInspector } from "./inspector.ts";
 import { executionRows, rowComponent, stateEntryRows, type StateEntryData } from "./render.ts";
-import { PLAN_MARKS, dockSnapshot, statusLine, type PlanPhase, type PlanView } from "./presentation.ts";
+import { PLAN_MARKS, dockSnapshot, statusLine, waitingStatusLine, type PlanPhase, type PlanView } from "./presentation.ts";
 import { approvePlan, runReview } from "./review.ts";
 import type { ModelApplication, PlanRuntime } from "./runtime.ts";
 import { nowIso } from "./runtime.ts";
 
 /** Plan tools that stay active after approval. */
-const EXECUTE_TOOLS = ["plan_step", "plan_append", "plan_read"];
+const EXECUTE_TOOLS = ["plan_append", "plan_read"];
 
 /** How many silent planning turns get a nudge before the harness stops asking. */
 const MAX_NUDGES = 2;
@@ -55,7 +55,7 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 	let lastCtx: ExtensionContext | null = null;
 	let entriesAtTurnStart = 0;
 	let nudgesSent = 0;
-	const dock = new PlanDock(pi);
+	const dock = new PlanDock(pi, () => refreshUi());
 
 	const cwd = (): string => lastCtx?.cwd ?? process.cwd();
 	const planDir = (): string => resolvePlanDir(cwd(), settings.dir);
@@ -103,17 +103,30 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 		}
 		// An upgrade may still have the v1 wall of text mounted.
 		ui.setWidget(LEGACY_WIDGET_ID, undefined);
-		ui.setStatus(WIDGET_ID, view ? statusLine(view, phase) : `${PLAN_MARKS.plan} plan · ${state.slug || "no document yet"}`);
 		if (!view) {
-			ui.setWidget(WIDGET_ID, [`planning · ${state.slug || "no document yet"}`]);
+			ui.setStatus(WIDGET_ID, waitingStatusLine(phase));
+			ui.setWidget(WIDGET_ID, undefined);
+			dock.clear();
 			return;
 		}
-		if (dock.publish(dockSnapshot(view))) {
-			// A dock host owns the surface now; the widget would duplicate it.
+		if (view.state.steps.length === 0) {
+			ui.setStatus(WIDGET_ID, statusLine(view, phase));
 			ui.setWidget(WIDGET_ID, undefined);
-		} else {
-			ui.setWidget(WIDGET_ID, planWidget(view) as never);
+			dock.clear();
+			return;
 		}
+		// While shaping or reviewing, the checklist owns the identity and progress;
+		// the footer is not a second copy. After approval, Tasks owns live status
+		// and the footer only points back at the spec.
+		if ((phase === "execute" || phase === "done") && state.tasksHandoff) {
+			ui.setStatus(WIDGET_ID, `${PLAN_MARKS.plan} spec · /plan open`);
+			ui.setWidget(WIDGET_ID, undefined);
+			dock.clear();
+			return;
+		}
+		const mounted = dock.publish(dockSnapshot(view));
+		ui.setStatus(WIDGET_ID, undefined);
+		ui.setWidget(WIDGET_ID, mounted ? undefined : (planWidget(view) as never));
 	}
 
 	/**
@@ -145,6 +158,10 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 		if (!resume) return;
 
 		ensureExecuteTools();
+		if (!state.tasksHandoff) {
+			state = { ...state, tasksHandoff: true };
+			persistState(pi, state, false);
+		}
 		const spec = state.implementModel ?? settings.implementModel;
 		if (spec) {
 			const applied = await applyModel(ctx, spec, "implement");
@@ -212,6 +229,15 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 		}
 	}
 
+	/** A short human title from the goal's first sentence, never the whole prompt. */
+	function planTitle(goal: string | undefined, fallback: string): string {
+		const text = (goal ?? "").replace(/\s+/g, " ").trim();
+		if (!text) return fallback.slice(0, 90);
+		const first = text.split(/(?<=[.!?])\s+/)[0] ?? text;
+		const title = first.replace(/[.!?]+$/, "").trim();
+		return (title.length > 72 ? `${title.slice(0, 71).trimEnd()}…` : title) || fallback.slice(0, 90);
+	}
+
 	async function createDoc(titleHint: string | undefined, slugHint?: string): Promise<string> {
 		const now = nowIso();
 		const dir = planDir();
@@ -223,7 +249,7 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 			file = planFilePath(dir, slug);
 			if (n > 50) throw new Error(`Too many plans named "${base}" in ${dir}.`);
 		}
-		const title = (titleHint?.trim() || slug).slice(0, 90);
+		const title = planTitle(titleHint, slug);
 		const md = createShell({
 			title,
 			slug,
@@ -234,8 +260,8 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 		});
 		await writeTextFileAtomic(file, md);
 		cachedDoc = md;
-		state = { ...state, slug, path: file, startedAt: state.startedAt ?? now };
-		persistState(pi, state);
+		state = { ...state, title, slug, path: file, startedAt: state.startedAt ?? now };
+		persistState(pi, state, false);
 		return md;
 	}
 
@@ -245,7 +271,7 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 			state = next;
 		},
 		save: async () => {
-			persistState(pi, state);
+			persistState(pi, state, false);
 			refreshUi();
 		},
 		doc: async () => (state.path ? await readTextFile(state.path) : null),
@@ -264,7 +290,7 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 			const target = state.path;
 			await updateTextFileAtomic(target, () => md);
 			cachedDoc = md;
-			persistState(pi, state);
+			persistState(pi, state, false);
 			refreshUi();
 		},
 		mutateDoc: async <T>(transform: (md: string) => { doc: string; value: T }) => {
@@ -280,7 +306,7 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 			const result = produced as { doc: string; value: T } | null;
 			if (!result) throw new Error("The document mutation did not run.");
 			cachedDoc = result.doc;
-			persistState(pi, state);
+			persistState(pi, state, false);
 			refreshUi();
 			return result;
 		},
@@ -289,7 +315,7 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 			const from = state.path;
 			await moveTextFile(from, to);
 			state = { ...state, path: to, slug: path.basename(to, ".md") };
-			persistState(pi, state);
+			persistState(pi, state, false);
 			cachedDoc = await readTextFile(to);
 			refreshUi();
 		},
@@ -297,6 +323,17 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 		now: nowIso,
 		models: roleModels,
 		refreshUi,
+		interaction: (active) => {
+			const sessionId = (lastCtx?.sessionManager as { getSessionId?: () => string } | undefined)?.getSessionId?.();
+			if (!sessionId) return;
+			try {
+				// Same shared event Ask and Tasks use, so a posted question does not
+				// auto-open over the plan review panel and vice versa.
+				pi.events.emit("pi-egregore:interaction:v1", { version: 1, sessionId, id: "plan-ledger:review", active });
+			} catch {
+				// No event bus: the panel still owns the terminal while it is open.
+			}
+		},
 		enterPlanMode,
 		exitPlanMode,
 		applyModel,
@@ -589,6 +626,7 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 		state = {
 			...state,
 			enabled: true,
+			title: parsed.title || state.title,
 			slug: parsed.meta.slug,
 			path,
 			status: parsed.meta.status,
@@ -596,9 +634,10 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 			implementModel: parsed.meta.implementModel || state.implementModel,
 			preModel: state.preModel ?? (modelLabel(ctx.model) || null),
 			startedAt: state.startedAt ?? nowIso(),
+			tasksHandoff: state.tasksHandoff || parsed.meta.status !== "draft",
 		};
 		cachedDoc = md;
-		persistState(pi, state);
+		persistState(pi, state, false);
 		await enterPlanMode(ctx);
 		ctx.ui.notify(`Adopted ${parsed.meta.slug} (${parsed.meta.status}).`, "info");
 	}
@@ -749,6 +788,19 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 			strictTools: settings.strictTools,
 		});
 		if (decision.block) return { block: true, reason: decision.reason };
+	});
+
+	// Ask owns the question surface. Record what it asked and heard in the ledger
+	// so the open-question check and the inspector stay complete without a second
+	// question UI.
+	pi.on("tool_result", async (event, ctx) => {
+		if (!state.enabled) return;
+		if (!["consult", "ask_user_question", "ask_questions"].includes(event.toolName)) return;
+		try {
+			await recordConsultResult(runtime, event.input, event.details);
+		} catch (error) {
+			ctx.ui.notify(`Plan ledger could not record the question: ${String(error)}`, "warning");
+		}
 	});
 
 	pi.on("turn_end", async (_event, ctx) => {

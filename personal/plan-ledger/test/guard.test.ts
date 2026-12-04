@@ -182,6 +182,20 @@ describe("paths", () => {
 	});
 });
 
+describe("work-state ownership in plan mode", () => {
+	test("asks through consult, not posted questions", () => {
+		assert.equal(checkToolCall("question_queue", { op: "post" }, config()).block, true);
+	});
+
+	test("reads Tasks but does not create or update it", () => {
+		assert.equal(checkToolCall("tasks", { op: "list" }, config()).block, false);
+		assert.equal(checkToolCall("tasks", { op: "plans" }, config()).block, false);
+		for (const op of ["create", "add", "update", "select", "rename", "archive"]) {
+			assert.equal(checkToolCall("tasks", { op }, config()).block, true, op);
+		}
+	});
+});
+
 describe("planModeTools", () => {
 	test("drops mutating tools and adds the plan tools", () => {
 		const active = ["read", "bash", "edit", "write", "grep"];

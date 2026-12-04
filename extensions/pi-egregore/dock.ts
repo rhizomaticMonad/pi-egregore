@@ -7,11 +7,18 @@ import { TaskPanel } from "./task-presentation.ts";
 import { forgetCopyProjection, projectCopyRows, rememberCopyProjection, type CopyRegion } from "../../lib/copy.ts";
 import { placeWidth, railRows } from "../../lib/frame.ts";
 
+/** Docks that draw the shared checklist frame. Tasks is the live checklist; Plan
+ * Ledger is the spec checklist before approval. Both use the same presentation
+ * and the same Tasks appearance settings. */
+const CHECKLIST_DOCKS = new Set(["pi-tasks", "plan-ledger"]);
+
 /** Composer's optional dock sits above the native editor; no art or idle animation. */
 export function createDock(tui: TUI, ctx: () => ExtensionContext, state: EgregoreState,
   docks: Map<string, DockSnapshot>, focused: () => boolean, now: () => number = Date.now,
   openQuestion?: (id: string) => void): Component {
   state.taskPanel ??= new TaskPanel();
+  let planPanel: TaskPanel | undefined;
+  const panelFor = (id: string): TaskPanel => id === "pi-tasks" ? state.taskPanel! : (planPanel ??= new TaskPanel());
   let copyRevision = 0;
   /** Question id by rendered row; a click on that row opens the answer sheet. */
   let targets = new Map<number, string>();
@@ -43,18 +50,19 @@ export function createDock(tui: TUI, ctx: () => ExtensionContext, state: Egregor
       };
       const providers = [...docks.values()].filter((dock) => dock.rows.length).slice(0, 6);
       targets = new Map();
-      state.taskPanel!.setVisible(providers.some((dock) => dock.id === "pi-tasks"));
+      for (const id of CHECKLIST_DOCKS) panelFor(id).setVisible(providers.some((dock) => dock.id === id));
       let remaining = Math.max(4, Math.min(9, Math.floor(terminalRows / 4)));
       for (let index = 0; index < providers.length; index++) {
         const dock = providers[index];
-        if (dock.id === "pi-tasks") {
+        if (CHECKLIST_DOCKS.has(dock.id)) {
           // The checklist may take the pane; only the editor and status rows keep theirs, so a
           // working plan is what you see rather than a transcript you are not reading. The third
           // spare row lets a wide first task wrap in full instead of shortening it.
           const budget = Math.max(3, Math.min(dock.rows.length + 3, terminalRows - 5));
           const offset = rows.length;
-          const frame = state.taskPanel!.render(theme, width, dock, state, nowMs, focused(), budget);
-          state.taskPanel!.refs.forEach((ref, y) => { if (ref) targets.set(offset + y, ref); });
+          const panel = panelFor(dock.id);
+          const frame = panel.render(theme, width, dock, state, nowMs, focused(), budget);
+          panel.refs.forEach((ref, y) => { if (ref) targets.set(offset + y, ref); });
           rows.push(...frame);
           // The shared task frame is unframed below its native width threshold.
           // Project those rows as content rather than dropping their first/last rows.

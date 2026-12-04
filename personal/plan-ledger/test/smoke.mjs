@@ -73,7 +73,7 @@ function makeFakePi(entries) {
 	const handlers = new Map();
 	const sent = [];
 	const active = { names: ["read", "bash", "edit", "write", "grep"] };
-	const calls = { setModel: [], setThinking: [], notifications: [] };
+	const calls = { setModel: [], setThinking: [], notifications: [], events: [] };
 
 	const pi = {
 		tools,
@@ -116,7 +116,7 @@ function makeFakePi(entries) {
 			calls.sessionName = name;
 		},
 		exec: async () => ({ stdout: "", stderr: "", code: 0 }),
-		events: { on: () => {}, emit: () => {} },
+		events: { on: () => {}, emit: (name, payload) => calls.events.push({ name, payload }) },
 	};
 
 	pi.emit = async (event, payload, ctx) => {
@@ -153,6 +153,7 @@ function makeCtx({ cwd, entries, ui }) {
 			getBranch: () => entries,
 			getEntries: () => entries,
 			getSessionFile: () => path.join(cwd, "session.jsonl"),
+			getSessionId: () => "smoke-session",
 		},
 		signal: undefined,
 		isIdle: () => true,
@@ -272,6 +273,11 @@ check(doc.includes("## Ledger"), "document has a ledger section");
 check(pi.active.names.includes("read") && !pi.active.names.includes("edit"), "plan mode drops edit from the active tools");
 check(pi.sent.some((s) => typeof s.user === "string" && s.user.includes("Postgres")), "goal forwarded to the model");
 check(pi.calls.setModel.length === 0, "no plan model configured → no switch");
+const lastPlanWidget = [...ui.widgets].reverse().find((entry) => entry.id === "plan-ledger")?.widget;
+check(lastPlanWidget === undefined, "starting a plan leaves the live frame off until there are steps");
+const startStatus = [...ui.statuses].reverse().find((entry) => entry.id === "plan-ledger")?.text ?? "";
+check(!/no document|0\/0/i.test(startStatus), `starting status reads as a sentence, not a placeholder (${startStatus})`);
+check(/Replace the in-memory job queue with/.test(startStatus), "starting status names the plan title");
 
 // Read-only guard: bash mutation blocked, read allowed
 const bashBlocked = await pi.emit("tool_call", { type: "tool_call", toolName: "bash", input: { command: "rm -rf src" } }, ctx);
@@ -287,13 +293,78 @@ await appendTool.execute("t1", { kind: "finding", body: "`src/queue.ts:40` owns 
 doc = await fs.readFile(planPath, "utf8");
 check(doc.includes("### F1"), "plan_append wrote F1");
 check(doc.includes("src/queue.ts:40"), "finding body persisted");
+check(entries.some((entry) => entry.customType === "plan-ledger" && entry.data?.display === false), "routine writes keep state without transcript noise");
 
-// plan_ask records a question
-const askTool = pi.tools.get("plan_ask");
-await askTool.execute("t2", { question: "Keep the retry cap configurable?", options: ["Yes", "No"] }, undefined, undefined, ctx);
+// Ask's consult is the question surface; Plan Ledger records the exchange.
+check(!pi.tools.has("plan_ask"), "plan ledger does not register a second question tool");
+await pi.emit(
+	"tool_result",
+	{
+		type: "tool_result",
+		toolName: "consult",
+		toolCallId: "consult-1",
+		input: {
+			questions: [
+				{
+					question: "Keep the retry cap configurable?",
+					details: "The default is a fixed 5.",
+					options: [{ label: "Yes" }, { label: "No" }],
+					call: { option: "Yes", why: "The default already works.", reversible: true, confidence: "high", revisit: "if the cap needs tuning" },
+				},
+			],
+		},
+		content: [{ type: "text", text: "User answered all 1 questions." }],
+		details: {
+			status: "answered",
+			question: "Keep the retry cap configurable?",
+			mode: "text",
+			answers: [{ type: "text", label: "Yes", value: "Yes" }],
+			note: "Keep the existing default.",
+		},
+		isError: false,
+	},
+	ctx,
+);
 doc = await fs.readFile(planPath, "utf8");
-check(doc.includes("### Q1"), "plan_ask recorded Q1");
-check(doc.includes("### A1"), "plan_ask recorded the answer as A1");
+check(doc.includes("### Q1"), "consult recorded Q1 in the ledger");
+check(doc.includes("### A1"), "consult recorded the answer as A1");
+check(doc.includes('refs: ["Q1"]') || doc.includes("Q1"), "the answer references its question");
+check(doc.includes("**Options:** Yes · No"), "the ledger keeps the question options");
+check(doc.includes("**Call:** Yes"), "the ledger keeps the recommendation");
+
+// A batch consult records every question and answer, including a note.
+await pi.emit(
+	"tool_result",
+	{
+		type: "tool_result",
+		toolName: "consult",
+		toolCallId: "consult-2",
+		input: {
+			questions: [
+				{ question: "Which store should the default use?", details: "The adapter is shared." },
+				{ question: "Should callers migrate in the same change?" },
+			],
+		},
+		content: [{ type: "text", text: "User answered all 2 questions." }],
+		details: {
+			status: "answered",
+			questions: [
+				{ question: "Which store should the default use?", details: "The adapter is shared.", mode: "single-select", options: [] },
+				{ question: "Should callers migrate in the same change?", mode: "single-select", options: [] },
+			],
+			answers: [
+				{ questionIndex: 0, answer: { type: "option", label: "Postgres", value: "Postgres" }, note: "Use the managed instance." },
+				{ questionIndex: 1, answer: { type: "option", label: "Yes", value: "Yes" } },
+			],
+		},
+		isError: false,
+	},
+	ctx,
+);
+doc = await fs.readFile(planPath, "utf8");
+check(doc.includes("### Q2") && doc.includes("### Q3"), "batch consult recorded both questions");
+check(doc.includes("### A2") && doc.includes("### A3"), "batch consult recorded both answers");
+check(doc.includes("**Note:** Use the managed instance."), "an answer note reached the ledger");
 
 // plan_propose
 const propose = pi.tools.get("plan_propose");
@@ -340,6 +411,12 @@ check(/status: approved/.test(doc), "approval recorded in metadata");
 check(doc.includes("handoff: here"), "handoff recorded in the ledger");
 check(pi.sent.some((s) => s.message?.customType === "plan-ledger-execution"), "execution prompt injected");
 check(pi.active.names.includes("edit"), "write tools restored after approval");
+const approvedState = entries.filter((entry) => entry.customType === "plan-ledger").at(-1)?.data;
+check(approvedState?.tasksHandoff === true, "approval records the Tasks handoff");
+check(
+	pi.calls.events.some((event) => event.name === "pi-egregore:interaction:v1" && event.payload?.id === "plan-ledger:review"),
+	"review announces input ownership",
+);
 
 // plan_step after approval, with and without evidence
 const stepTool = pi.tools.get("plan_step");
@@ -367,7 +444,8 @@ second.commands = pi.commands;
 second.tools = pi.tools;
 mod.default(second);
 await second.emit("session_start", { type: "session_start" }, makeCtx({ cwd, entries, ui: makeUi([]) }));
-check(second.active.names.includes("plan_step"), "resume keeps the plan tools active");
+check(second.active.names.includes("plan_append") && second.active.names.includes("plan_read"), "resume keeps the spec tools active");
+check(!second.active.names.includes("plan_step"), "live status is handed to Tasks, not plan_step");
 
 // Fresh-session handoff through a command context
 const thirdUi = makeUi([["\x1b"], ["h", "h", "\r"]]);

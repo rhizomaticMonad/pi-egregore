@@ -143,7 +143,7 @@ state.
 `DockHost = { version: 1; sessionId; available: boolean; colors?: DockColors }`.
 `DockSnapshot = { version: 1; sessionId; id; title; rows: DockRow[]; hint?; summary?; more?; overview?: TaskOverview }`,
 `DockRow = { text, tone? }` with `tone: "text" | "muted" | "accent" | "success" | "warning" | "error"`.
-`TaskOverview` carries `revision, planId?, total, done, blocked, cancelled, activeId?, activeTitle?, questions?`.
+`TaskOverview` carries `revision, planId?, total, done, blocked, cancelled, activeId?, activeRef?, activeTitle?, questions?`. `activeId` is the Tasks task id; `activeRef` is the generic provider item id, so a Plan Ledger step (`S3`) can use the same checklist frame.
 Helpers: `isSnapshot`, `isHost`, `validOverview`, `cleanText`, `layoutDock`, `fitDock`.
 
 The wire IDs keep the historical `pi-home:dock:v1` prefix; the owner is now

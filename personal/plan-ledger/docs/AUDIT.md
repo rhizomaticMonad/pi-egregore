@@ -135,13 +135,17 @@ to thinking (→ keep `Ctrl+Alt+P`, documented).
 ## D4 — ask about taste and direction
 
 Directed mid-execution: plan mode should encourage asking about taste and
-direction, not merely permit it. `prompt.ts` and the `plan_ask` description now
-instruct asking early about scope edges, naming, output shape, risk posture and
-what "done" means; batching 2–4 questions; never asking what exploration
-answers; and treating a skip as an assumption, not consent.
+direction, not merely permit it. `prompt.ts` now instructs asking early about
+scope edges, naming, output shape, risk posture and what "done" means; batching
+2–4 questions; never asking what exploration answers; and treating a skip as an
+assumption, not consent. The questions themselves use Ask's `consult`; Plan
+Ledger records each `Q`/`A` in the ledger from the tool result instead of
+maintaining a second picker. (Earlier builds registered `plan_ask` with its own
+ChoiceDialog; that duplication is gone.)
 
-Proof: `prompt.ts` "Asking is expected work…", `tools.ts` `plan_ask`
-`promptGuidelines`.
+Proof: `prompt.ts` "Asking is expected work…", `tools.ts`
+`recordConsultResult`, `index.ts` `tool_result` hook, and the smoke test's
+Q1/A1 from a `consult` result.
 
 ## Accepted
 

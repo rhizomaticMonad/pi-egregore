@@ -1,10 +1,12 @@
 /**
- * The five plan tools. These are the only way the model touches the ledger:
+ * The four plan tools. These are the only way the model touches the ledger:
  * append-only by construction, with status transitions that require evidence.
+ * Questions are Ask's `consult`, not a second picker; the ledger records what
+ * Ask asked and heard.
  */
 
 import * as path from "node:path";
-import type { ExtensionAPI, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import {
@@ -21,7 +23,6 @@ import {
 } from "./ledger.ts";
 import { formatValidation, validatePlan } from "./validate.ts";
 import { planFilePath } from "./state.ts";
-import { askChoice, type UiHost } from "./panel.ts";
 import { toolRenderers, type ToolDetails } from "./render.ts";
 import type { PlanRuntime } from "./runtime.ts";
 
@@ -29,7 +30,6 @@ const APPEND_KINDS = {
 	finding: "F",
 	decision: "D",
 	risk: "R",
-	question: "Q",
 	note: "N",
 	assumption: "A",
 } as const satisfies Record<string, EntryKind>;
@@ -67,8 +67,9 @@ export function registerPlanTools(pi: ExtensionAPI, runtime: PlanRuntime): void 
 			const md = await runtime.requireDoc();
 			const parsed = parseDoc(md);
 			const section = params.section ?? "all";
+			const details: ToolDetails = { tool: "plan_read", ok: true, detail: section };
 			if (section === "goal") {
-				return text(`# ${parsed.title}\n\n## Goal\n\n${parsed.goal}\n\n## Done when\n\n${parsed.doneWhen.map((d) => `- ${d}`).join("\n")}`);
+				return text(`# ${parsed.title}\n\n## Goal\n\n${parsed.goal}\n\n## Done when\n\n${parsed.doneWhen.map((d) => `- ${d}`).join("\n")}`, details);
 			}
 			if (section === "steps") {
 				const state = deriveState(md);
@@ -76,21 +77,23 @@ export function registerPlanTools(pi: ExtensionAPI, runtime: PlanRuntime): void 
 					state.steps
 						.map((s) => `${s.step.id} [${s.status}] ${s.step.title}\n  files: ${s.step.files}\n  verify: ${s.step.verify}${s.evidence ? `\n  evidence: ${s.evidence}` : ""}${s.reason ? `\n  reason: ${s.reason}` : ""}`)
 						.join("\n\n"),
+					details,
 				);
 			}
 			if (section === "state") {
-				return text(renderStateLine(deriveState(md), runtime.models()));
+				return text(renderStateLine(deriveState(md), runtime.models()), details);
 			}
 			if (section === "ledger") {
 				const entries = parsed.entries;
-				if (entries.length === 0) return text("The ledger is empty.");
+				if (entries.length === 0) return text("The ledger is empty.", details);
 				return text(
 					entries
 						.map((e) => `### ${e.id} · ${e.at} · ${e.author} · ${e.verb}${e.refs.length ? ` · ${e.refs.join(" ")}` : ""}\n\n${e.body || "—"}`)
 						.join("\n\n"),
+					details,
 				);
 			}
-			return text(md);
+			return text(md, details);
 		},
 	});
 
@@ -100,11 +103,11 @@ export function registerPlanTools(pi: ExtensionAPI, runtime: PlanRuntime): void 
 		defaultActive: false,
 		label: "Append to plan",
 		description:
-			"Append one entry to the plan ledger. Use it as you learn: findings from reading code, decisions with rationale, risks, notes, questions, and assumptions. Never defer writing to the end. The document cannot be edited in place.",
-		promptSnippet: "Append a finding, decision, risk, note, question, or assumption to the plan ledger",
+			"Append one entry to the plan ledger. Use it as you learn: findings from reading code, decisions with rationale, risks, notes, and assumptions. Questions are asked with consult; the harness records them. Never defer writing to the end. The document cannot be edited in place.",
+		promptSnippet: "Append a finding, decision, risk, note, or assumption to the plan ledger",
 		promptGuidelines: [
 			"Use plan_append to record what you learn as you learn it — the plan document is append-only.",
-			"Use plan_append with kind \"assumption\" and refs [\"Q1\"] to answer an open question without blocking.",
+			"Questions are asked with consult, not recorded here. Use plan_append with kind \"assumption\" and refs [\"Q1\"] to resolve an open question without blocking.",
 		],
 		parameters: Type.Object({
 			kind: StringEnum(Object.keys(APPEND_KINDS) as AppendKind[], {
@@ -302,7 +305,7 @@ export function registerPlanTools(pi: ExtensionAPI, runtime: PlanRuntime): void 
 				// A slug change moves the document; moveTextFile refuses to clobber an existing plan.
 				await runtime.moveDoc(nextPath);
 			}
-			runtime.setState({ ...runtime.state(), slug: finalSlug, status: "draft" });
+			runtime.setState({ ...runtime.state(), title: parseDoc(proposedDoc).title || runtime.state().title, slug: finalSlug, status: "draft" });
 			await runtime.save();
 			runtime.flagReview();
 			runtime.resetNudge();
@@ -315,74 +318,121 @@ export function registerPlanTools(pi: ExtensionAPI, runtime: PlanRuntime): void 
 		},
 	});
 
-	pi.registerTool({
-		name: "plan_ask",
-		...toolRenderers("plan_ask"),
-		defaultActive: false,
-		label: "Ask about the plan",
-		description:
-			"Ask the user about taste and direction: scope edges, naming, output shape, risk posture, what done means, what to leave out. Records the question in the ledger and, when options are given, opens a picker. Ask early — a plan shaped around a guess costs more than the question.",
-		promptSnippet: "Ask about taste and direction (scope, naming, output shape, risk, what done means)",
-		promptGuidelines: [
-			"Ask about taste and direction early, before writing the plan body. These questions are expected work, not interruptions.",
-			"Never ask what a read, a grep or `--help` can answer; if exploration settles it, go find out.",
-			"Batch 2–4 related questions; give each 2–4 mutually exclusive options and name the recommended one with the tradeoff it carries.",
-			"A skipped question becomes an assumption entry — but re-ask once if the choice is expensive to undo.",
-		],
-		parameters: Type.Object({
-			question: Type.String(),
-			options: Type.Optional(Type.Array(Type.String(), { description: "2–4 mutually exclusive options." })),
-			recommended: Type.Optional(Type.String({ description: "The option you recommend." })),
-			context: Type.Optional(Type.String({ description: "Why this is load-bearing." })),
-		}),
-		async execute(_id, params, _signal, _onUpdate, ctx: ExtensionToolContext) {
-			await runtime.ensureDoc();
-			const { value: questionEntry } = await runtime.mutateDoc((md) => {
-				const appended = appendEntry(md, {
-					kind: "Q",
-					author: authorOf(runtime),
-					verb: "open",
-					body: [params.question.trim(), params.context?.trim() ? `\n_${params.context.trim()}_` : ""].filter(Boolean).join("\n"),
-					now: runtime.now(),
-				});
-				return { doc: appended.doc, value: appended.entry };
-			});
-			const questionId = questionEntry.id;
+}
 
-			if (!params.options?.length) {
-				return text(
-					`Recorded ${questionId}. No options were given, so no picker opened. ` +
-						`Proceed with your recommended default and record it with plan_append(kind: "assumption", refs: ["${questionId}"]).`,
-				);
-			}
-			if (!ctx.hasUI) {
-				return text(
-					`Recorded ${questionId}. No UI is available to ask. Proceed with your recommended default ` +
-						`and record it with plan_append(kind: "assumption", refs: ["${questionId}"]).`,
-				);
-			}
+/** Format one Ask answer (option, other, text, or several) for the ledger. */
+function consultedAnswer(value: unknown): string {
+	if (typeof value === "string") return value.trim();
+	if (Array.isArray(value)) return value.map(consultedAnswer).filter(Boolean).join(", ");
+	if (value && typeof value === "object") {
+		const answer = value as { label?: unknown; value?: unknown };
+		const label = typeof answer.label === "string" ? answer.label.trim() : "";
+		const raw = typeof answer.value === "string" ? answer.value.trim() : "";
+		return label || raw;
+	}
+	return "";
+}
 
-			const options = params.options.slice(0, 4).map((option) => ({
-				label: option,
-				marker: option === params.recommended ? ("recommended" as const) : ("none" as const),
-			}));
-			const choice = await askChoice(ctx as unknown as UiHost, params.question, options, params.context);
-			if (!choice) {
-				return text(`No answer to ${questionId}. Proceed with your recommended default and record it as an assumption.`);
-			}
-			const answer = choice;
-			await runtime.mutateDoc((md) => {
-				const answered = appendEntry(md, {
-					kind: "A",
-					author: authorOf(runtime),
-					verb: "answered",
-					refs: [questionId],
-					body: answer,
-					now: runtime.now(),
-				});
-				return { doc: answered.doc, value: answered.entry };
+interface ConsultAnswerRow {
+	questionIndex?: number;
+	answer?: unknown;
+	note?: unknown;
+	skipped?: unknown;
+}
+
+interface ConsultDetails {
+	status?: unknown;
+	questions?: unknown;
+	question?: unknown;
+	answers?: unknown;
+	note?: unknown;
+}
+
+/**
+ * Ask owns the question UI. Plan Ledger only records what Ask asked and heard,
+ * so the ledger's open-question check sees the same answers the person gave.
+ * A skipped or unanswered question stays open; the model records the assumption.
+ */
+export async function recordConsultResult(runtime: PlanRuntime, input: Record<string, unknown>, details: unknown): Promise<void> {
+	const state = runtime.state();
+	if (!state.enabled || !state.path) return;
+	const raw = Array.isArray(input.questions) ? input.questions : [];
+	if (raw.length === 0) return;
+	const result = (details ?? {}) as ConsultDetails;
+	const normalized = Array.isArray(result.questions) ? result.questions : [];
+	const batch = Array.isArray(result.questions);
+	const answers = Array.isArray(result.answers) ? (result.answers as ConsultAnswerRow[]) : [];
+	const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+	const questions = raw.map((value, index) => {
+		const item = (value ?? {}) as Record<string, unknown>;
+		const parsed = (normalized[index] ?? {}) as Record<string, unknown>;
+		const answer = batch
+			? answers.find((row) => row.questionIndex === index)
+			: { answer: result.answers, note: result.note, skipped: result.status === "skipped" };
+		const optionsRaw = Array.isArray(parsed.options) ? parsed.options : Array.isArray(item.options) ? item.options : [];
+		const options = optionsRaw
+			.map((option) => (option && typeof option === "object" && typeof (option as { label?: unknown }).label === "string"
+				? (option as { label: string }).label.trim()
+				: ""))
+			.filter(Boolean);
+		const callRaw = parsed.call ?? item.call;
+		const call = callRaw && typeof callRaw === "object" ? (callRaw as Record<string, unknown>) : undefined;
+		const callOption = call?.option;
+		const callText = call
+			? [
+					Array.isArray(callOption) ? callOption.join(", ") : typeof callOption === "string" ? callOption : "none",
+					typeof call.why === "string" ? call.why : "",
+					typeof call.revisit === "string" ? `revisit: ${call.revisit}` : "",
+				]
+					.filter(Boolean)
+					.join(" · ")
+			: "";
+		return {
+			question: text(parsed.question) || text(item.question),
+			details: text(parsed.details) || text(item.details),
+			options,
+			call: callText,
+			answer: consultedAnswer(answer?.answer),
+			note: text(answer?.note),
+			skipped: answer?.skipped === true,
+		};
+	});
+	await runtime.mutateDoc((md) => {
+		let doc = md;
+		const ids: string[] = [];
+		for (const question of questions) {
+			if (!question.question) continue;
+			const body = [
+				question.question,
+				question.details ? `_${question.details}_` : "",
+				question.options.length ? `**Options:** ${question.options.join(" · ")}` : "",
+				question.call ? `**Call:** ${question.call}` : "",
+			]
+				.filter(Boolean)
+				.join("\n\n")
+				.slice(0, 2000);
+			const appended = appendEntry(doc, {
+				kind: "Q",
+				author: "plan",
+				verb: "open",
+				body,
+				now: runtime.now(),
 			});
-			return text(`Answered ${questionId}: ${answer}`, { tool: "plan_ask", ok: true, entryId: questionId, detail: answer });
-		},
+			doc = appended.doc;
+			ids.push(appended.entry.id);
+		}
+		for (const [index, question] of questions.entries()) {
+			if (!question.answer || question.skipped || !ids[index]) continue;
+			const appended = appendEntry(doc, {
+				kind: "A",
+				author: "plan",
+				verb: "answered",
+				refs: [ids[index]],
+				body: [question.answer, question.note ? `\n\n**Note:** ${question.note}` : ""].filter(Boolean).join("\n"),
+				now: runtime.now(),
+			});
+			doc = appended.doc;
+		}
+		return { doc, value: ids };
 	});
 }

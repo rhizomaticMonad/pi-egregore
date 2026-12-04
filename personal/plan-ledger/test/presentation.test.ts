@@ -12,6 +12,7 @@ import {
 	reviewSections,
 	statusLine,
 	toolRow,
+	waitingStatusLine,
 	wrapText,
 	type PlanView,
 } from "../presentation.ts";
@@ -61,17 +62,31 @@ function view(md = planDoc(), status: PlanStatus = "approved"): PlanView {
 describe("status line", () => {
 	test("names the phase with one glyph vocabulary", () => {
 		const v = view();
-		assert.match(statusLine(v, "plan"), /^◆ plan · auth-token-refresh · 1\/5/);
-		assert.match(statusLine(v, "review"), /◆ review · auth-token-refresh · ↵ decide/);
-		assert.match(statusLine(v, "execute"), /◆ exec · auth-token-refresh · 1\/5 · ◉ S3/);
+		assert.match(statusLine(v, "plan"), /^◆ plan · Auth token refresh · 1\/5/);
+		assert.match(statusLine(v, "review"), /◆ review · Auth token refresh · 1\/5/);
+		assert.match(statusLine(v, "execute"), /◆ exec · Auth token refresh · 1\/5 · ◉ S3/);
 		assert.equal(statusLine(v, "off"), "");
 	});
 
-	test("appends blocked steps and blocking-error counts", () => {
+	test("appends blocked steps and names blocking issues", () => {
 		const v = { ...view(), errorCount: 2 };
 		const line = statusLine(v, "execute");
 		assert.match(line, /! S5/);
-		assert.match(line, /×2/);
+		assert.match(line, /2 issues/);
+	});
+
+	test("has one calm line before a document exists", () => {
+		assert.match(waitingStatusLine("plan"), /◆ plan · describe the goal to begin/);
+		assert.equal(waitingStatusLine("off"), "");
+	});
+
+	test("stays quiet while drafting: no 0/0 and no issue count", () => {
+		const shell = createShell({ title: "Fresh plan", now: NOW });
+		const drafting = { ...view(), title: "Fresh plan", state: deriveState(shell), errorCount: 2 };
+		const line = statusLine(drafting, "plan");
+		assert.match(line, /◆ plan · Fresh plan · drafting/);
+		assert.ok(!line.includes("0/0"));
+		assert.ok(!line.includes("issue"));
 	});
 });
 
@@ -103,6 +118,7 @@ describe("plan frame", () => {
 		const shell = createShell({ title: "Fresh", now: NOW });
 		const rows = planFrame({ view: view(shell, "draft"), width: 60 }).join("\n");
 		assert.match(rows, /No steps yet/);
+		assert.ok(!rows.includes("0/0"), "an empty plan does not show a meaningless count");
 	});
 });
 
@@ -170,8 +186,8 @@ describe("transcript rows", () => {
 		assert.equal(rows[0].length, 1);
 		assert.match(rows[0][0], /✓ F12\s+finding/);
 		assert.match(rows[1][0], /◉ S3\s+started/);
-		assert.match(rows[2][0], /◆ plan\s+6 steps/);
-		assert.match(rows[3][0], /\? Q2/);
+		assert.match(rows[2][0], /◆ Plan\s+proposed\s+6 steps/);
+		assert.match(rows[3][0], /\? Question\s+Q2/);
 		assert.match(rows[4][0], /×/);
 		for (const row of rows) fits(row, 70);
 	});
@@ -205,6 +221,10 @@ describe("dock snapshot", () => {
 		assert.equal(snapshot.overview.blocked, 1);
 		assert.equal(snapshot.rows[0].tone, "warning", "blocked pins to the top");
 		assert.ok(snapshot.rows.some((row) => row.tone === "accent"));
+		assert.match(snapshot.summary, /1\/5/);
+		assert.equal(snapshot.overview.active, "S3");
+		assert.equal(snapshot.overview.activeTitle, "Wire the dock contract");
+		assert.equal(snapshot.rows.at(-1)?.tone, "muted", "overflow uses a contract tone");
 	});
 });
 

@@ -45,10 +45,33 @@ export interface DockWireSnapshot {
 	hint?: string;
 	summary?: string;
 	more?: number;
-	overview?: { revision: string; total: number; done: number; blocked: number; cancelled: number };
+	overview?: {
+		revision: string;
+		total: number;
+		done: number;
+		blocked: number;
+		cancelled: number;
+		activeRef?: string;
+		activeTitle?: string;
+	};
 }
 
 const TONES = new Set(["text", "muted", "accent", "success", "warning", "error"]);
+
+function validOverview(overview: NonNullable<DockWireSnapshot["overview"]>): boolean {
+	return (
+		!!overview &&
+		typeof overview.revision === "string" &&
+		overview.revision.length <= 200 &&
+		[overview.total, overview.done, overview.blocked, overview.cancelled].every(
+			(value) => Number.isSafeInteger(value) && value >= 0 && value <= 10000,
+		) &&
+		overview.done + overview.blocked + overview.cancelled <= overview.total &&
+		(overview.activeRef === undefined || /^[\w:-]{1,80}$/.test(overview.activeRef)) &&
+		(overview.activeTitle === undefined ||
+			(typeof overview.activeTitle === "string" && overview.activeTitle.length >= 1 && overview.activeTitle.length <= 200))
+	);
+}
 
 /** Strip control sequences: the host renders this text, not a terminal. */
 export function cleanText(text: string): string {
@@ -70,6 +93,7 @@ export function validSnapshot(value: unknown): value is DockWireSnapshot {
 		snapshot.title.length <= 400 &&
 		(snapshot.hint === undefined || (typeof snapshot.hint === "string" && snapshot.hint.length <= 200)) &&
 		(snapshot.summary === undefined || (typeof snapshot.summary === "string" && snapshot.summary.length <= 100)) &&
+		(snapshot.overview === undefined || validOverview(snapshot.overview)) &&
 		Array.isArray(snapshot.rows) &&
 		snapshot.rows.length <= 12 &&
 		snapshot.rows.every(
@@ -85,19 +109,27 @@ export function validSnapshot(value: unknown): value is DockWireSnapshot {
 }
 
 export function toWire(snapshot: ReturnType<typeof dockSnapshot>, sessionId: string): DockWireSnapshot {
+	const activeRef = snapshot.overview.active ?? undefined;
 	return {
 		version: 1,
 		sessionId,
 		id: snapshot.id,
 		title: cleanText(snapshot.title).slice(0, 400),
-		rows: snapshot.rows.slice(0, 12).map((row) => ({ text: cleanText(row.text).slice(0, 600), tone: row.tone, kind: "task" as const })),
+		rows: snapshot.rows.slice(0, 12).map((row) => ({
+			text: cleanText(row.text).slice(0, 600),
+			tone: row.tone === "dim" ? "muted" : row.tone,
+			kind: "task" as const,
+		})),
 		hint: cleanText(snapshot.hint).slice(0, 200),
+		summary: cleanText(snapshot.summary).slice(0, 100),
 		overview: {
-			revision: `${snapshot.overview.done}-${snapshot.overview.total}-${snapshot.overview.blocked}`,
+			revision: `${snapshot.overview.done}-${snapshot.overview.total}-${snapshot.overview.blocked}-${activeRef ?? ""}`,
 			total: snapshot.overview.total,
 			done: snapshot.overview.done,
 			blocked: snapshot.overview.blocked,
 			cancelled: 0,
+			...(activeRef ? { activeRef } : {}),
+			...(snapshot.overview.activeTitle ? { activeTitle: cleanText(snapshot.overview.activeTitle).slice(0, 200) } : {}),
 		},
 	};
 }
@@ -110,18 +142,40 @@ export class PlanDock {
 	private host: DockHost | null = null;
 	private sessionId = "";
 	private listening = false;
+	private mounted = false;
+	private lastWire = "";
 
-	constructor(private readonly pi: Pick<ExtensionAPI, "events">) {}
+	constructor(
+		private readonly pi: Pick<ExtensionAPI, "events">,
+		private readonly onChange?: () => void,
+	) {}
 
 	/** Announce availability and listen for a host. Safe to call on every session start. */
 	start(sessionId: string): void {
 		this.sessionId = sessionId;
+		this.mounted = false;
+		this.lastWire = "";
 		if (!this.listening) {
 			this.listening = true;
 			try {
 				this.pi.events.on(DOCK.host, (payload) => {
 					const host = payload as DockHost | undefined;
-					if (host && host.version === 1) this.host = host;
+					if (!host || host.version !== 1 || host.sessionId !== this.sessionId) return;
+					const wasAvailable = this.host?.available === true;
+					this.host = host.available ? host : null;
+					if (wasAvailable !== host.available) {
+						this.mounted = false;
+						this.lastWire = "";
+						this.onChange?.();
+					}
+				});
+				this.pi.events.on(DOCK.ack, (payload) => {
+					const ack = payload as { version?: number; sessionId?: string; id?: string; mounted?: boolean } | undefined;
+					if (!ack || ack.version !== 1 || ack.id !== "plan-ledger" || ack.sessionId !== this.sessionId) return;
+					const mounted = ack.mounted === true;
+					if (mounted === this.mounted) return;
+					this.mounted = mounted;
+					this.onChange?.();
 				});
 			} catch {
 				// An older host without an event bus: the widget path handles everything.
@@ -134,14 +188,21 @@ export class PlanDock {
 		}
 	}
 
-	/** True when a host took the snapshot. False means "draw the widget yourself". */
+	/** True when a host has mounted the snapshot. False means "draw the widget yourself". */
 	publish(snapshot: ReturnType<typeof dockSnapshot>): boolean {
 		if (!this.host?.available) return false;
 		const wire = toWire(snapshot, this.host.sessionId || this.sessionId);
-		if (!validSnapshot(wire)) return false;
+		if (!validSnapshot(wire)) {
+			// Never leave a stale dock on screen when this snapshot cannot be sent.
+			this.clear();
+			return false;
+		}
+		const key = JSON.stringify(wire);
+		if (key === this.lastWire) return this.mounted;
 		try {
 			this.pi.events.emit(DOCK.update, wire);
-			return true;
+			this.lastWire = key;
+			return this.mounted;
 		} catch {
 			return false;
 		}
@@ -149,6 +210,8 @@ export class PlanDock {
 
 	/** Retract the dock without tearing down the provider. */
 	clear(): void {
+		this.mounted = false;
+		this.lastWire = "";
 		if (!this.host?.available) return;
 		try {
 			this.pi.events.emit(DOCK.update, {

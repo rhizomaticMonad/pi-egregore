@@ -38,6 +38,8 @@ export interface PlanRuntime {
 	models(): { plan?: string; implement?: string };
 	/** Refresh footer status + progress widget. */
 	refreshUi(ctx?: Pick<ExtensionContext, "ui">): void;
+	/** Announce an input-owning plan surface to other extensions. */
+	interaction?(active: boolean): void;
 
 	/** Activate plan mode: tool set, plan model, status. */
 	enterPlanMode(ctx: Pick<ExtensionContext, "ui" | "isIdle">): Promise<void>;

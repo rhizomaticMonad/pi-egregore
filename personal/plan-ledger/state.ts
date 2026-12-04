@@ -18,6 +18,8 @@ export const DEFAULT_PLAN_DIR = ".pi/plans";
 
 export interface PlanSessionState {
 	enabled: boolean;
+	/** Human title from the document, kept for durable transcript rows. */
+	title: string;
 	slug: string;
 	/** Absolute path of the plan document. */
 	path: string;
@@ -31,11 +33,14 @@ export interface PlanSessionState {
 	startedAt: string | null;
 	/** Ledger entry count at approval time (used to detect post-approval edits). */
 	approvedEntries: number | null;
+	/** The approved plan has handed live status to a Tasks checklist. */
+	tasksHandoff: boolean;
 }
 
 export function emptyState(): PlanSessionState {
 	return {
 		enabled: false,
+		title: "",
 		slug: "",
 		path: "",
 		status: "draft",
@@ -45,6 +50,7 @@ export function emptyState(): PlanSessionState {
 		implementModel: null,
 		startedAt: null,
 		approvedEntries: null,
+		tasksHandoff: false,
 	};
 }
 
@@ -66,8 +72,11 @@ export function loadState(ctx: { sessionManager: { getBranch(): readonly unknown
 	return null;
 }
 
-export function persistState(pi: Pick<ExtensionAPI, "appendEntry">, state: PlanSessionState): void {
-	pi.appendEntry(STATE_ENTRY, state);
+export function persistState(pi: Pick<ExtensionAPI, "appendEntry">, state: PlanSessionState, display = true): void {
+	// Every mutation needs the last state on the branch, but only real phase/identity
+	// transitions should add a row to the transcript. Quiet records keep the same
+	// shape and are ignored by the entry renderer.
+	pi.appendEntry(STATE_ENTRY, display ? state : { ...state, display: false });
 }
 
 /**

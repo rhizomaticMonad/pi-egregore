@@ -21,7 +21,8 @@ export interface DockSnapshot {
 }
 export interface TaskOverview {
   revision: string; planId?: string; total: number; done: number; blocked: number; cancelled: number;
-  activeId?: string; activeTitle?: string; questions?: { blocking: number; deferred: number };
+  activeId?: string; /** A provider's own active item id, for non-Tasks checklists (e.g. a plan step). */
+  activeRef?: string; activeTitle?: string; questions?: { blocking: number; deferred: number };
 }
 export interface DockAck { version: 1; sessionId: string; id: string; mounted: boolean }
 export function validOverview(v: TaskOverview): boolean {
@@ -29,6 +30,7 @@ export function validOverview(v: TaskOverview): boolean {
     (v.planId === undefined || typeof v.planId === "string" && /^p[1-9]\d*$/.test(v.planId)) &&
     [v.total, v.done, v.blocked, v.cancelled].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 10000) &&
     v.done + v.blocked + v.cancelled <= v.total && (v.activeId === undefined || typeof v.activeId === "string" && /^t[1-9]\d*$/.test(v.activeId)) &&
+    (v.activeRef === undefined || typeof v.activeRef === "string" && /^[\w:-]{1,80}$/.test(v.activeRef)) &&
     (v.activeTitle === undefined || typeof v.activeTitle === "string" && v.activeTitle.length >= 1 && v.activeTitle.length <= 200) &&
     (v.questions === undefined || !!v.questions && [v.questions.blocking, v.questions.deferred].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 100));
 }

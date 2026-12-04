@@ -82,7 +82,14 @@ export async function runReview(
 	};
 
 	for (;;) {
-		const decision = await showReviewPanel(hostOf(ctx), state);
+		const decision = await (async () => {
+			runtime.interaction?.(true);
+			try {
+				return await showReviewPanel(hostOf(ctx), state);
+			} finally {
+				runtime.interaction?.(false);
+			}
+		})();
 		switch (decision.action) {
 			case "cancel":
 				return;
@@ -291,6 +298,7 @@ export async function approvePlan(
 		enabled: false,
 		implementModel: chosen ?? state.implementModel,
 		approvedEntries: parseDoc(next).entries.length,
+		tasksHandoff: true,
 	};
 	runtime.setState(updated);
 	await runtime.save();

@@ -121,28 +121,46 @@ export function padRow(left: string, right: string, width: number): string {
 // A. Footer status
 // ---------------------------------------------------------------------------
 
+/** Footer text before a plan document exists. */
+export function waitingStatusLine(phase: PlanPhase): string {
+	if (phase === "off") return "";
+	if (phase === "review" || phase === "execute" || phase === "done") return `${PLAN_MARKS.plan} ${phase} · waiting for a plan`;
+	return `${PLAN_MARKS.plan} plan · describe the goal to begin`;
+}
+
+/** A title short enough for the footer; the document keeps the full one. */
+function statusTitle(view: PlanView): string {
+	return fitLabel(view.title?.trim() || "Untitled plan", 44);
+}
+
 export function statusLine(view: PlanView, phase: PlanPhase): string {
 	if (phase === "off") return "";
-	const counts = progressText(view.state);
+	const { done, total } = progress(view.state);
+	const counts = total > 0 ? `${done}/${total}` : "";
+	const title = statusTitle(view);
 	const blocked = view.state.steps.filter((step) => step.status === "blocked").map((step) => step.step.id);
 	let line: string;
 	switch (phase) {
 		case "review":
-			line = `${PLAN_MARKS.plan} review · ${view.slug} · ↵ decide`;
+			line = `${PLAN_MARKS.plan} review · ${title}${counts ? ` · ${counts}` : ""}`;
 			break;
 		case "execute": {
 			const active = view.state.steps.find((step) => step.status === "active");
-			line = `${PLAN_MARKS.plan} exec · ${view.slug} · ${counts}${active ? ` · ${PLAN_MARKS.active} ${active.step.id}` : ""}`;
+			line = `${PLAN_MARKS.plan} exec · ${title}${counts ? ` · ${counts}` : ""}${active ? ` · ${PLAN_MARKS.active} ${active.step.id}` : ""}`;
 			break;
 		}
 		case "done":
-			line = `${PLAN_MARKS.plan} done · ${view.slug} · ${counts}`;
+			line = `${PLAN_MARKS.plan} done · ${title}${counts ? ` · ${counts}` : ""}`;
 			break;
 		default:
-			line = `${PLAN_MARKS.plan} plan · ${view.slug} · ${counts}`;
+			line = `${PLAN_MARKS.plan} plan · ${title}${counts ? ` · ${counts}` : " · drafting"}`;
 	}
 	if (blocked.length > 0) line += ` · ${PLAN_MARKS.blocked} ${blocked.join(" ")}`;
-	if (view.errorCount) line += ` · ${PLAN_MARKS.error}${view.errorCount}`;
+	// Validation errors are normal while drafting; name them only when a
+	// decision or execution is on the table, and say what they are.
+	if (phase !== "plan" && view.errorCount) {
+		line += ` · ${view.errorCount} issue${view.errorCount === 1 ? "" : "s"}`;
+	}
 	return line;
 }
 
@@ -214,10 +232,11 @@ export function planFrame(input: PlanFrameInput): string[] {
 		}
 		rows.push(` ${fitLabel(`+ ${extra} more · /plan open`, inner)}`);
 	}
-	if (rows.length === 0) rows.push(` ${fitLabel("No steps yet · plan_propose fills the table", inner)}`);
+	if (rows.length === 0) rows.push(` ${fitLabel("No steps yet · describe what to do", inner)}`);
 
 	if (width < 16) return rows.map((row) => row.trim());
 	const total = progressText(view.state);
+	const hasSteps = progress(view.state).total > 0;
 	return frameRows({
 		theme,
 		width,
@@ -225,7 +244,7 @@ export function planFrame(input: PlanFrameInput): string[] {
 		color: "accent",
 		corners: {
 			topLeft: ` ${PLAN_MARKS.plan} ${paint("text", "Plan")} · ${fitLabel(view.title, Math.max(6, inner - 24))} `,
-			topRight: ` ${total} ${PLAN_MARKS.done} `,
+			topRight: hasSteps ? ` ${total} ${PLAN_MARKS.done} ` : "",
 		},
 		motion,
 	});
@@ -356,14 +375,16 @@ export interface ToolRowInput {
 
 export function toolRow(input: ToolRowInput): string[] {
 	const { tool, ok } = input;
+	const name = tool === "plan_ask" ? "Question" : "Plan";
+	const nameWidth = name === "Question" ? 8 : 6;
 	const marker = ok ? (tool === "plan_step" ? PLAN_MARKS.active : PLAN_MARKS.done) : PLAN_MARKS.blocked;
 	if (!ok) {
 		return toolRows({
 			theme: input.theme,
 			width: input.width,
 			marker: PLAN_MARKS.error,
-			name: tool,
-			nameWidth: 12,
+			name,
+			nameWidth,
 			detail: "",
 			target: fitLabel(input.detail ?? "failed", Math.max(4, input.width - 20)),
 		});
@@ -394,21 +415,31 @@ export function toolRow(input: ToolRowInput): string[] {
 				theme: input.theme,
 				width: input.width,
 				marker: PLAN_MARKS.plan,
-				name: "plan",
-				nameWidth: 6,
-				target: input.detail ?? "proposed",
+				name,
+				nameWidth,
+				target: "proposed",
+				detail: input.detail ?? "",
 			});
 		case "plan_ask":
 			return toolRows({
 				theme: input.theme,
 				width: input.width,
 				marker: PLAN_MARKS.question,
-				name: input.entryId ?? "question",
-				nameWidth: 6,
-				target: input.detail ?? "",
+				name,
+				nameWidth,
+				target: [input.entryId, input.detail].filter(Boolean).join(" · "),
+			});
+		case "plan_read":
+			return toolRows({
+				theme: input.theme,
+				width: input.width,
+				marker: PLAN_MARKS.plan,
+				name,
+				nameWidth,
+				target: input.detail ? `read · ${input.detail}` : "read",
 			});
 		default:
-			return toolRows({ theme: input.theme, width: input.width, marker, name: tool, target: input.detail ?? "" });
+			return toolRows({ theme: input.theme, width: input.width, marker, name, nameWidth, target: input.detail ?? "" });
 	}
 }
 
@@ -472,7 +503,8 @@ export interface DockSnapshot {
 	title: string;
 	rows: DockRow[];
 	hint: string;
-	overview: { done: number; total: number; active: string | null; blocked: number };
+	summary: string;
+	overview: { done: number; total: number; active: string | null; activeTitle: string | null; blocked: number };
 }
 
 export function dockSnapshot(view: PlanView, maxRows = 12): DockSnapshot {
@@ -487,20 +519,24 @@ export function dockSnapshot(view: PlanView, maxRows = 12): DockSnapshot {
 			rows.pop();
 			extra++;
 		}
-		rows.push({ text: `+ ${extra} more`, tone: "dim" });
+		rows.push({ text: `+ ${extra} more`, tone: "muted" });
 	}
 	const { done, total } = progress(view.state);
+	const active = view.state.steps.find((step) => step.status === "active") ?? null;
+	const blocked = view.state.steps.filter((step) => step.status === "blocked").length;
 	return {
 		version: 1,
 		id: "plan-ledger",
 		title: view.title || view.slug,
 		rows,
 		hint: "/plan open",
+		summary: total > 0 ? `${done}/${total}${blocked ? ` · ${blocked} blocked` : ""}` : "drafting",
 		overview: {
 			done,
 			total,
-			active: view.state.steps.find((step) => step.status === "active")?.step.id ?? null,
-			blocked: view.state.steps.filter((step) => step.status === "blocked").length,
+			active: active?.step.id ?? null,
+			activeTitle: active?.step.title ?? null,
+			blocked,
 		},
 	};
 }

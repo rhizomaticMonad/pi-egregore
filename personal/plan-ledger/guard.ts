@@ -76,14 +76,12 @@ export const PLAN_SAFE_TOOLS = new Set([
 	"source_check",
 	"get_search_content",
 	"consult",
-	"question_queue",
 	"tasks",
 	"codemode",
 	"plan_read",
 	"plan_append",
 	"plan_propose",
 	"plan_step",
-	"plan_ask",
 	"plan_status",
 ]);
 
@@ -544,6 +542,22 @@ export function checkToolCall(toolName: string, input: Record<string, unknown>, 
 	}
 
 	if (config.mode !== "plan") return ALLOW;
+
+	// Plan mode asks through consult. Posted questions belong to execution, and
+	// the Tasks checklist is read-only until the plan is approved; otherwise the
+	// agent can create two competing work states.
+	if (toolName === "question_queue") {
+		return {
+			block: true,
+			reason: "Plan mode asks through consult. Posted questions belong to execution; use consult for a question that changes the plan.",
+		};
+	}
+	if (toolName === "tasks" && !["list", "plans"].includes(typeof input.op === "string" ? input.op : "list")) {
+		return {
+			block: true,
+			reason: "Plan mode owns the shaping state. Read Tasks with list/plans if you need context, but do not create or update a checklist until the plan is approved.",
+		};
+	}
 
 	// 2. Mutating tools are blocked while planning.
 	if (MUTATING_TOOLS.has(toolName)) {

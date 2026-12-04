@@ -133,11 +133,11 @@ export class TaskPanel {
       return { active: false, elapsed: 0, progress: 0, state: "idle" as FrameState, once: false };
     }
     const busy = egregore.clock.active || egregore.compacting;
-    const active = info ? !!info.activeId : dock?.rows.some(r => r.tone === "accent");
+    const active = info ? !!(info.activeRef ?? info.activeId) : dock?.rows.some(r => r.tone === "accent");
     const state: FrameState = egregore.promptDepth ? "waiting" : dock?.rows.some(r => r.tone === "error") ? "error"
       : info?.blocked ? "blocked" : busy && active ? "working" : info && info.done === info.total && info.total > 0 ? "done" : active ? "waiting" : "idle";
     // Notes/evidence edits are not progress. Only focus and completed/cancelled counts trigger feedback.
-    const revision = info ? `${info.activeId ?? ""}:${info.done}:${info.cancelled}` : JSON.stringify([dock?.summary, dock?.rows]);
+    const revision = info ? `${info.activeRef ?? info.activeId ?? ""}:${info.done}:${info.cancelled}` : JSON.stringify([dock?.summary, dock?.rows]);
     return this.controller.update({ state, revision,
       visible: this.visible && !!dock, reducedMotion: egregore.prefs.motion === "off" || egregore.layout?.motion === "off",
       suspended: egregore.promptDepth > 0 || !!egregore.footerPickerOpen || !focused },
@@ -145,7 +145,7 @@ export class TaskPanel {
   }
   tick(egregore: EgregoreState, now: number, focused: boolean): boolean { return this.update(egregore, now, focused).active; }
   render(theme: Theme, width: number, dock: DockSnapshot, egregore: EgregoreState, now: number, focused: boolean, budget: number) {
-    const identity = `${dock.sessionId}:${dock.overview?.planId ?? "legacy"}`;
+    const identity = `${dock.sessionId}:${dock.id}:${dock.overview?.planId ?? "legacy"}`;
     if (this.identity !== undefined && this.identity !== identity) this.reset();
     this.identity = identity;
     this.dock = dock; this.visible = width >= 16 && budget >= 3;

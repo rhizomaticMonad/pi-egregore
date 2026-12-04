@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { visibleWidth } from "../text.ts";
 import { createDoc } from "../ledger.ts";
 import { executionPrompt } from "../prompt.ts";
-import { executionRows, parseExecutionPrompt, stateEntryRows, toolResultRows, type ToolDetails } from "../render.ts";
+import { executionRows, parseExecutionPrompt, stateEntryRows, toolCallRows, toolResultRows, type ToolDetails } from "../render.ts";
 
 const NOW = "2025-11-30T13:10:00.000Z";
 const GOAL = "Rotate refresh tokens behind a frozen clock so a session survives a provider outage.";
@@ -56,6 +56,15 @@ describe("execution card", () => {
 		assert.ok(!text.includes("EXECUTING APPROVED PLAN"));
 		fits(rows, 80);
 	});
+
+	test("hands live status to a Tasks checklist", () => {
+		const text = prompt();
+		assert.match(text, /## Handoff/);
+		assert.match(text, /"op": "create"/);
+		assert.match(text, /"items":/);
+		assert.match(text, /do not call/);
+		assert.match(text, /Live checklist/);
+	});
 });
 
 describe("tool rows", () => {
@@ -82,9 +91,21 @@ describe("tool rows", () => {
 		const step = toolResultRows({ tool: "plan_step", ok: true, stepId: "S3", verb: "started" }, 80, false);
 		assert.match(step[0], /◉ S3\s+started/);
 		const proposed = toolResultRows({ tool: "plan_propose", ok: true, detail: "6 steps" }, 80, false);
-		assert.match(proposed[0], /◆ plan\s+6 steps/);
+		assert.match(proposed[0], /◆ Plan\s+proposed\s+6 steps/);
 		const asked = toolResultRows({ tool: "plan_ask", ok: true, entryId: "Q2", detail: "which store?" }, 80, false);
-		assert.match(asked[0], /\? Q2/);
+		assert.match(asked[0], /\? Question\s+Q2/);
+		const read = toolResultRows({ tool: "plan_read", ok: true, detail: "steps" }, 80, false);
+		assert.match(read[0], /◆ Plan\s+read · steps/);
+	});
+
+	test("a running call reads as an action, not the raw tool name", () => {
+		const read = toolCallRows("plan_read", { section: "steps" }, 80);
+		assert.match(read[0], /◉ Plan\s+read · steps/);
+		assert.ok(!read[0].includes("plan_read"));
+		const append = toolCallRows("plan_append", { kind: "finding", body: "src/queue.ts:40 owns the queue" }, 80);
+		assert.match(append[0], /◉ Plan\s+recording finding/);
+		assert.match(append.join("\n"), /src\/queue\.ts:40/);
+		for (const row of [...read, ...append]) fits([row], 80);
 	});
 
 	test("a failure shows the error and never claims success", () => {
@@ -100,15 +121,24 @@ describe("tool rows", () => {
 });
 
 describe("state entry row", () => {
-	test("one durable row per transition", () => {
-		const row = stateEntryRows({ enabled: false, slug: "auth-token-refresh", status: "approved", implementModel: "openai/gpt-6.2-sol" }, 120);
+	test("one durable row per transition, titled for a person", () => {
+		const row = stateEntryRows({ enabled: false, title: "Auth token refresh", slug: "auth-token-refresh", status: "approved", implementModel: "openai/gpt-6.2-sol" }, 120);
 		assert.equal(row.length, 1);
-		assert.match(row[0], /^◆ approved · auth-token-refresh · openai\/gpt-6\.2-sol/);
+		assert.match(row[0], /^◆ approved · Auth token refresh · openai\/gpt-6\.2-sol/);
 		fits(row, 120);
+	});
+
+	test("older rows without a title fall back to the slug", () => {
+		const row = stateEntryRows({ enabled: true, slug: "auth-token-refresh", status: "draft" }, 80);
+		assert.match(row[0], /◆ plan · auth-token-refresh/);
 	});
 
 	test("planning and abandonment read differently", () => {
 		assert.match(stateEntryRows({ enabled: true, slug: "x", status: "draft" }, 80)[0], /◆ plan · x/);
 		assert.match(stateEntryRows({ enabled: false, slug: "x", status: "abandoned" }, 80)[0], /◆ abandoned · x/);
+	});
+
+	test("quiet records keep state without a transcript row", () => {
+		assert.deepEqual(stateEntryRows({ enabled: true, title: "x", status: "draft", display: false }, 80), []);
 	});
 });
