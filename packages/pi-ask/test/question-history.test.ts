@@ -102,3 +102,20 @@ test("keyboard controls use a subdued footer role", () => {
   addActionHints(lines, 80, theme, ["Enter Select", "Esc Cancel"]);
   assert.ok(roles.length > 0 && roles.every(([role]) => role === "dim"));
 });
+
+test("a long free-form answer continues instead of ending in an ellipsis", () => {
+  const answer = "frieren. also the reason i was asking is because i wanted to install an entire season but i'm not trying to wait and click through everything yk it would be nice if an agent could handle something like that for me. i wanted season 1 and season 2 dub, and was then going to use some sort of mp4 tui or cli viewer or something if you could let me know the options that would be great";
+  const batch = { details: { status: "answered", questions: [{ question: "What should I look for?", mode: "text" }], answers: [{ questionIndex: 0, answer }] } };
+  const view = plain(questionResult(batch, {}, styledTheme, {}), 60);
+  assert.doesNotMatch(view, /…/, "a typed answer is never shortened");
+  const flat = view.split("\n").map((line: string) => line.replace(/^\s*┃\s*/, "").trim()).join(" ");
+  assert.match(flat, /if you could let me know the options that would be great/, "the whole answer is present");
+  for (const line of view.split("\n")) assert.ok(visibleWidth(line) <= 60);
+});
+
+test("a free-form answer keeps its own line breaks", () => {
+  const batch = { details: { status: "answered", questions: [{ question: "Explain?", mode: "text" }], answers: [{ questionIndex: 0, answer: "first line\nsecond line" }] } };
+  const view = plain(questionResult(batch, {}, styledTheme, {}), 90);
+  assert.match(view, /✓ first line/);
+  assert.match(view, /second line/);
+});

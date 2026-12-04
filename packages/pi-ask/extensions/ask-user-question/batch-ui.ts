@@ -2,7 +2,7 @@ import { Key, type KeybindingsManager, matchesKey, truncateToWidth, visibleWidth
 import type { AskAnswer, OtherAnswer, OptionAnswer, QuestionDef, TabAnswer, TabState } from "./domain.ts";
 import { getOtherLabel } from "./domain.ts";
 import type { MoreAction } from "./question-surface.ts";
-import { addActionHints, addCallBlock, countSummary, renderDismissBanner, handleFileCompletion, addWrapped, addWrappedWithPrefix, constrainFrameHeight, createNoteEditor, createQuestionEditor, fitLineWindow, isAskAgentKey, isSubmitEnter, normalizeFocusCycleKey, renderOptionalNote, sanitizeDisplayText, sanitizeEditorDisplay, WrappedChoiceList, type HintToken, type WrappedChoiceItem } from "./tui-primitives.ts";
+import { addActionHints, addCallBlock, countSummary, renderDismissBanner, handleFileCompletion, addWrapped, addWrappedWithPrefix, constrainFrameHeight, createNoteEditor, createQuestionEditor, fitLineWindow, isAskAgentKey, isSubmitEnter, normalizeFocusCycleKey, renderOptionalNote, sanitizeDisplayText, sanitizeEditorFrame, WrappedChoiceList, type HintToken, type WrappedChoiceItem } from "./tui-primitives.ts";
 import { CopyLines, appendCopyLines, isCopyLines } from "./copy.ts";
 
 export type BatchUIResult = TabAnswer[] | { action: "regenerate"; answers: TabAnswer[] } | { action: "clarification"; clarification: string; answers: TabAnswer[]; activeQuestionIndex: number } | null;
@@ -1192,7 +1192,7 @@ export class TabbedQuestions {
 			if (!compactHeight) blank();
 			addWrapped(lines, th.fg("text", th.bold("What are you wondering about?")), width);
 			blank();
-			appendCopyLines(lines, this.clarificationEditor.render(Math.max(1, width - 2)), line => ` ${sanitizeEditorDisplay(line)}`, 1);
+			appendCopyLines(lines, this.clarificationEditor.render(Math.max(1, width - 2)), line => ` ${sanitizeEditorFrame(th, line, Math.max(1, width - 2))}`, 1);
 			if (this.feedback) add(th.fg("warning", ` ${this.feedback}`));
 			const actionLines = this.renderActionBar(width);
 			rule(th.fg("borderMuted", "─".repeat(width)));
@@ -1215,7 +1215,6 @@ export class TabbedQuestions {
 
 		const statusLines = new CopyLines();
 		if (tab.skipped) { addWrapped(statusLines, th.fg("warning", "Skipped · answer and note not sent. Ctrl+S restores."), width); statusLines.mark(statusLines.length - 1, statusLines.length, "decoration"); }
-		else if (tab.mode === "text" && tab.textBuffer.trim() && !tab.committed) { addWrapped(statusLines, th.fg("muted", "Draft · press Enter to use this answer."), width); statusLines.mark(statusLines.length - 1, statusLines.length, "decoration"); }
 		if (this.feedback) statusLines.push(truncateToWidth(th.fg("warning", ` ${this.feedback}`), width));
 
 		// A native one-line note action, not a second bordered editor panel.
@@ -1244,7 +1243,7 @@ export class TabbedQuestions {
 		// Blank A precedes the question, B separates it from the choices, C and D close
 		// the body. Tight chrome keeps only B so the question and choices can stay whole.
 		const chromeRows = (spacedBlanks: boolean) => 1 + (width < 10 ? 1 : 0)
-			+ (compactHeight ? 0 : spacedBlanks ? 4 : 1)
+			+ (compactHeight ? 0 : spacedBlanks ? (this.noteFocused ? 3 : 2) : 1)
 			+ statusLines.length + noteLines.length + 1 + actionLines.length + 1;
 		const spacedContent = Math.max(0, totalRows - chromeRows(true));
 		const tightContent = Math.max(0, totalRows - chromeRows(false));
@@ -1293,10 +1292,10 @@ export class TabbedQuestions {
 		}
 
 		appendCopyLines(lines, statusLines);
-		if (spaced && !compactHeight) blank();
-
+		// The answer box closes itself: keep the note action attached to it. An
+		// open note is a second box, so only then keep one separator.
+		if (spaced && this.noteFocused && !compactHeight) blank();
 		appendCopyLines(lines, noteLines);
-		if (spaced && !compactHeight) blank();
 
 		rule(th.fg("borderMuted", "─".repeat(width)));
 		appendCopyLines(lines, actionLines);
@@ -1315,11 +1314,10 @@ export class TabbedQuestions {
 	}
 
 	private renderTextTab(width: number, lines: string[], add: (text: string) => void, th: any): void {
-		add(th.fg("accent", "─".repeat(width)));
-		if (isCopyLines(lines)) lines.mark(lines.length - 1, lines.length, "decoration");
 		const editorPadding = width > 2 ? 1 : 0;
 		const editorIndent = " ".repeat(editorPadding);
-		appendCopyLines(lines, this.editor.render(Math.max(1, width - editorPadding * 2)), line => `${editorIndent}${sanitizeEditorDisplay(line)}`, editorPadding);
+		const editorWidth = Math.max(1, width - editorPadding * 2);
+		appendCopyLines(lines, this.editor.render(editorWidth), line => `${editorIndent}${sanitizeEditorFrame(th, line, editorWidth)}`, editorPadding);
 	}
 
 	private getOrCreateChoiceList(question: QuestionDef): WrappedChoiceList {

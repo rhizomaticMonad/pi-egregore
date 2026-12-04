@@ -53,6 +53,21 @@ export function sanitizeEditorDisplay(text: string): string {
 	return `${before}${CURSOR_MARKER}${visual}${sanitizeDisplayText(after.slice(cursor[0].length))}`;
 }
 
+/** Sanitizing removes the editor's trusted frame color along with untrusted
+ * escapes. Restore only the perimeter after sanitizing: input text, cursor
+ * markers and interior styling stay exactly as sanitized. One helper for every
+ * SafeEditor site so the answer, note and clarification boxes cannot drift. */
+export function sanitizeEditorFrame(theme: any, line: string, editorWidth: number): string {
+	const safe = sanitizeEditorDisplay(line);
+	if (editorWidth < 7) return safe;
+	if (/^[╭╰┏┗].*[╮╯┓┛]$/.test(safe)) return theme.fg("accent", safe);
+	if (/^[│┃].*[│┃]$/.test(safe)) {
+		return safe.replace(/^[│┃]/, (edge: string) => theme.fg("accent", edge))
+			.replace(/[│┃]$/, (edge: string) => theme.fg("accent", edge));
+	}
+	return safe;
+}
+
 export function renderOptionalNote(
 	lines: string[],
 	width: number,
@@ -88,13 +103,9 @@ export function renderOptionalNote(
 	const editorPrefix = width - visibleWidth(labelPrefix) >= 7 ? labelPrefix : "";
 	const editorWidth = Math.max(1, width - visibleWidth(editorPrefix));
 	appendCopyLines(lines, noteEditor.render(editorWidth), editorLine => {
-		const safe = sanitizeEditorDisplay(editorLine);
 		// Sanitization removes the editor's trusted SGR too. Restyle only its
 		// perimeter after sanitizing, leaving input, cursor and interior neutral.
-		const framed = editorWidth >= 7 && /^[╭╰┏┗].*[╮╯┓┛]$/.test(safe) ? theme.fg("accent", safe)
-			: editorWidth >= 7 && /^[│┃].*[│┃]$/.test(safe) ? safe.replace(/^[│┃]/, (edge: string) => theme.fg("accent", edge))
-				.replace(/[│┃]$/, (edge: string) => theme.fg("accent", edge)) : safe;
-		return truncateToWidth(`${editorPrefix}${framed}`, width);
+		return truncateToWidth(`${editorPrefix}${sanitizeEditorFrame(theme, editorLine, editorWidth)}`, width);
 	}, visibleWidth(editorPrefix));
 }
 
@@ -627,13 +638,9 @@ export class WrappedChoiceList {
 		const editorIndent = " ".repeat(Math.min(visibleWidth(prefix), Math.max(0, width - 4)));
 		const editorWidth = Math.max(1, width - visibleWidth(editorIndent));
 		appendCopyLines(lines, editor.render(editorWidth), editorLine => {
-			const safe = sanitizeEditorDisplay(editorLine);
 			// Sanitization removes the editor palette. Restore only trusted frame
 			// glyphs, keeping answer text and native cursor markers untouched.
-			const framed = editorWidth >= 7 && /^[╭╰┏┗].*[╮╯┓┛]$/.test(safe) ? this.theme.fg("accent", safe)
-				: editorWidth >= 7 && /^[│┃].*[│┃]$/.test(safe) ? safe.replace(/^[│┃]|[│┃]$/g, (edge: string) => this.theme.fg("accent", edge))
-				: safe;
-			return truncateToWidth(`${editorIndent}${framed}`, width);
+			return truncateToWidth(`${editorIndent}${sanitizeEditorFrame(this.theme, editorLine, editorWidth)}`, width);
 		}, visibleWidth(editorIndent));
 		// The answer's own label sits directly above the pinned editor.
 		const out = new CopyLines();

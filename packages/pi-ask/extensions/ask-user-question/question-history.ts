@@ -1,4 +1,4 @@
-import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { addWrappedWithPrefix, addCallBlock, sanitizeDisplayText } from "./tui-primitives.ts";
 import { suggestionLabel } from "./domain.ts";
 import { questionAccent, questionTheme } from "./question-surface.ts";
@@ -94,6 +94,19 @@ export function questionResult(result: any, options: any, theme: any, context: a
 function answerRows(questions: any[], details: any, result: any, theme: any, width: number): string[] {
   const accent = questionAccent(theme), rows: string[] = [];
   const batch = Array.isArray(details?.questions);
+  // toolRows spends two cells on the rail and two more under the question
+  // marker. Wrap an answer to that budget so it continues on the next row
+  // instead of ending in fit()'s ellipsis: a spoken answer is not a label.
+  const noteRoom = Math.max(1, width - 4);
+  const wrapNote = (text: string, paint: (line: string) => string, prefix = "", continuation = " ".repeat(visibleWidth(prefix))): string[] => {
+    const out: string[] = [];
+    for (const source of sanitizeDisplayText(text).split("\n")) {
+      const parts = wrapTextWithAnsi(source, Math.max(1, noteRoom - visibleWidth(prefix)));
+      if (!parts.length) { out.push(out.length === 0 ? prefix : continuation); continue; }
+      for (const part of parts) out.push((out.length === 0 ? prefix : continuation) + paint(part));
+    }
+    return out;
+  };
   questions.forEach((q: any, index: number) => {
     const answer = batch ? details?.answers?.find((a: any) => a.questionIndex === index) : undefined;
     const value = batch ? answer?.answer : details?.answers;
@@ -103,11 +116,14 @@ function answerRows(questions: any[], details: any, result: any, theme: any, wid
     const status = labels.length ? "" : skipped ? "skipped" : details?.status === "cancelled" ? "cancelled"
       : details?.status === "unavailable" ? "unavailable" : details?.status === "clarification_requested" ? "you asked back" : "not answered";
     const note = batch ? answer?.note : details?.note;
-    const notes = [
-      ...labels.map((label: string) => theme.style("✓ ", { fg: accent, bold: true }) + theme.fg("text", label.replace(/\s+/g, " "))),
-      ...(note ? [theme.fg("muted", "Note: " + sanitizeDisplayText(note).replace(/\s+/g, " "))] : []),
-      ...(details?.clarification && (!batch || details.activeQuestionIndex === index) ? [theme.fg("muted", "You asked: " + sanitizeDisplayText(details.clarification).replace(/\s+/g, " "))] : []),
-    ];
+    const notes: string[] = [];
+    for (const label of labels) {
+      notes.push(...wrapNote(label, line => theme.fg("text", line), theme.style("✓ ", { fg: accent, bold: true }), "  "));
+    }
+    if (note) notes.push(...wrapNote(`Note: ${note}`, line => theme.fg("muted", line)));
+    if (details?.clarification && (!batch || details.activeQuestionIndex === index)) {
+      notes.push(...wrapNote(`You asked: ${details.clarification}`, line => theme.fg("muted", line)));
+    }
     rows.push(...toolRows({ theme, width, marker: "?", markerColor: accent, railColor: accent, name: theme.style("Asked", { fg: accent, bold: true }), nameWidth: 5, bold: false,
       target: theme.fg("text", sanitizeDisplayText(q?.question || "Question").replace(/\s+/g, " ")),
       detail: status ? theme.fg("muted", status) : "", notes }));

@@ -4,7 +4,7 @@ import type { AskAnswer, AskOption, AnswerWithNote, ClarificationRequest, Questi
 import { frameQuestion, questionViewport, questionTheme } from "./question-surface.ts";
 import { savedAskAppearance } from "./appearance.ts";
 import { answerSelectionKey, getOtherLabel, sortAnswers } from "./domain.ts";
-import { handleFileCompletion, addActionHints, addCallBlock, countSummary, renderDismissBanner, addWrapped, constrainFrameHeight, createNoteEditor, createQuestionEditor, isAskAgentKey, isSubmitEnter, normalizeFocusCycleKey, renderOptionalNote, sanitizeDisplayText, sanitizeEditorDisplay, WrappedChoiceList, type HintToken, type WrappedChoiceItem } from "./tui-primitives.ts";
+import { handleFileCompletion, addActionHints, addCallBlock, countSummary, renderDismissBanner, addWrapped, constrainFrameHeight, createNoteEditor, createQuestionEditor, isAskAgentKey, isSubmitEnter, normalizeFocusCycleKey, renderOptionalNote, sanitizeDisplayText, sanitizeEditorFrame, WrappedChoiceList, type HintToken, type WrappedChoiceItem } from "./tui-primitives.ts";
 import { CopyLines, appendCopyLines } from "./copy.ts";
 
 function semanticForm(width: number) {
@@ -48,7 +48,7 @@ function createClarificationEditor(tui: any, theme: any, done: (result: Clarific
 		render(width: number) {
 			const lines = new CopyLines();
 			addWrapped(lines, theme.fg("text", "What are you wondering about?"), width, " ");
-			appendCopyLines(lines, editor.render(Math.max(1, width - 2)), line => truncateToWidth(` ${sanitizeEditorDisplay(line)}`, width), 1);
+			appendCopyLines(lines, editor.render(Math.max(1, width - 2)), line => truncateToWidth(` ${sanitizeEditorFrame(theme, line, Math.max(1, width - 2))}`, width), 1);
 			if (feedback) lines.push(truncateToWidth(theme.fg("warning", ` ${feedback}`), width));
 			lines.push(truncateToWidth(theme.fg("dim", " Enter ask • Esc back"), width));
 			lines.mark(lines.length - 1, lines.length, "decoration");
@@ -163,7 +163,7 @@ export function askText(
 				blank();
 				const editorPadding = width > 2 ? 1 : 0;
 				const editorIndent = " ".repeat(editorPadding);
-				appendCopyLines(lines, answerEditor.render(Math.max(1, width - editorPadding * 2)), line => `${editorIndent}${sanitizeEditorDisplay(line)}`, editorPadding);
+				appendCopyLines(lines, answerEditor.render(Math.max(1, width - editorPadding * 2)), line => `${editorIndent}${sanitizeEditorFrame(theme, line, Math.max(1, width - editorPadding * 2))}`, editorPadding);
 				if (feedback) add(theme.fg("warning", ` ${feedback}`));
 				blank();
 				renderOptionalNote(lines, width, theme, noteEditor, noteFocused, 2, noteActionFocused);

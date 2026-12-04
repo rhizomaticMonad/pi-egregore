@@ -197,7 +197,8 @@ test("note keeps one visible + control and Tab closes editing directly to the an
   assert.match(h.view(), /\+ Note: Remember this/);
   h.shell.handleInput("Main answer");
   assert.equal(h.component["tabs"][0].note, "Remember this");
-  assert.match(h.view(), /Draft · press Enter/);
+  assert.match(h.view(), /Main answer/, "the typed answer stays in its box");
+  assert.match(h.view(), /↵ Continue/, "the hint bar carries the submit affordance");
 });
 
 test("+ Note is a keyboard action, not a Tab-only editor shortcut", () => {

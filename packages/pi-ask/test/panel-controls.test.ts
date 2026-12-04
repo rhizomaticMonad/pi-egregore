@@ -66,6 +66,53 @@ function setupPlain(questions: QuestionDef[], rows = 40, fullscreen = false) {
 		bare: (width = 80) => shell.render(width).map((row: string) => stripVTControlCharacters(row)) };
 }
 
+test("the free-answer tab has no rule or draft copy above the box and no padded note rows", () => {
+	const h = setupPlain([freeText]);
+	h.shell.handleInput("My whole answer");
+	const rows = h.form.render(80).map((row: string) => sanitizeDisplayText(row));
+	const top = rows.findIndex(row => /^ ┏━+┓ ?$/.test(row));
+	assert.ok(top >= 0, "the answer box is drawn");
+	assert.equal(rows[top - 1].trim(), "", "no separator rule touches the box top");
+	assert.match(rows[top + 1], /My whole answer/);
+	assert.doesNotMatch(rows.join("\n"), /Draft · press Enter/);
+	const bottom = rows.findIndex(row => /^ ┗━+┛ ?$/.test(row));
+	assert.ok(bottom > top, "the box closes");
+	assert.match(rows[bottom + 1], /^\+ Note/);
+	assert.match(rows[bottom + 2], /^─+/, "the note row leads straight to the hint divider");
+});
+
+/** Real SGR for the accent: the sanitizer strips it, so only the frame restore can put it back. */
+const purple = "\x1b[35m";
+const ansiTheme = { fg: (role: string, text: string) => role === "accent" ? `${purple}${text}\x1b[39m` : text,
+	bg: (_role: string, text: string) => text, bold: (text: string) => text };
+
+test("the free-answer box wears the accent frame", () => {
+	const tui = { terminal: { rows: 40 }, requestRender() {} };
+	const form = new TabbedQuestions([freeText], questionViewport(tui), ansiTheme, getKeybindings(), () => {});
+	const shell = frameQuestion(form, ansiTheme, tui, { motion: "off" });
+	shell.focused = true;
+	shell.handleInput("My whole answer");
+	const rows = form.render(80);
+	const top = rows.findIndex(row => row.includes(`${purple}┏`));
+	assert.ok(top >= 0, "the box top carries the accent after sanitizing");
+	const side = rows[top + 1];
+	assert.ok(side.includes(`${purple}┃`), "the left rule is accent");
+	assert.match(side, /My whole answer/);
+	assert.ok(rows.some(row => row.includes(`${purple}┗`)), "the box bottom carries the accent");
+});
+
+test("a single free answer draws its own accent frame inside the panel", async () => {
+	let hold: any;
+	const ctx: any = { cwd: process.cwd(), ui: { custom(factory: any) {
+		hold = factory({ terminal: { rows: 40 }, requestRender() {} }, ansiTheme, getKeybindings(), () => {});
+		hold.focused = true;
+		return new Promise(() => {});
+	} } };
+	void askText(ctx, "Why this one?", undefined);
+	hold.handleInput("An answer");
+	assert.ok(hold.render(100).some((row: string) => row.includes(`${purple}┏`)), "the panel does not flatten the inner box");
+});
+
 test("the keybind bar names + Note for choices and Tab Note for free text", () => {
 	const h = setup([single, freeText]);
 	const primaryRow = h.view(120).split("\n").find(row => /↵ Select/.test(row))!;
