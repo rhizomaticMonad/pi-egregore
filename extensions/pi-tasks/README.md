@@ -16,7 +16,7 @@ A visible checklist for substantial work. The agent keeps named plans of tasks i
 
 - **Rows follow the plan's order** around the work in progress: the task just finished, the active task, what comes next, then any earlier tasks not yet started. Tasks that don't fit become `+ N more`.
 - **Glyphs:** `✓` done, `◉` in progress (with `· paused` when the agent isn't running), `!` blocked with its reason, `○` not started (with `· after …` when it waits on another task), `–` dropped.
-- **Phases:** when a plan defines more than one phase, each phase keeps a header in plan order. A phase with more than one task shows its progress (`Research · 2/3`); a one-task phase needs only its name; a finished phase collapses to one line (`✓ Research`). Headers do not disappear as tasks close.
+- **Phases:** when a plan defines more than one phase, each phase with open work keeps a header in plan order. A phase with more than one task shows its progress (`Research · 2/3`); a one-task phase needs only its name. A finished phase leaves the dock with its tasks: the summary counts it and `/tasks` still browses it.
 - **Session name:** creating, switching, or renaming a plan sets the session name to that plan's title. There is no naming prompt at startup. `/name` still sets a name by hand, and a hand-set name is never overwritten.
 - **Questions** the agent posted for you lead the dock as `?` rows. Click one, or press `Alt+A`, to answer every waiting question in one sheet; `/questions` and the `/tasks` panel open it too. Once you answer, the row goes away.
 - **When every task is done or dropped,** the dock shows `✓ Plan finished` for about four seconds and then gets out of the way. The plan stays in `/tasks history`.

@@ -49,26 +49,23 @@ export function taskRow(t: Task, plan: Plan, running: boolean): DockRow {
 /** Walking viewport around the work in progress: the task just finished, the active one,
  * what follows it, then any earlier unstarted tasks, up to `cap` after the lead. A short
  * dock therefore always shows the active task. Earlier finished work stays a count. */
-/** Open work in plan order, one checklist row each, with a header where each phase begins.
+/** Open work in plan order, one checklist row each, with a header where each open phase begins.
  * Finished and dropped tasks are history: the summary already counts them, and the dock points at
- * what still moves. Tasks publishes the whole open list; the dock host decides what fits.
+ * what still moves. A phase with no open work is history too, so a completed section takes no row.
+ * Tasks publishes the whole open list; the dock host decides what fits.
  */
 export function dockRows(plan: Plan, running: boolean): { rows: DockRow[]; more: number } {
   const tasks = plan.tasks.filter(t => !CLOSED.has(t.status));
-  // The plan's shape comes from all its tasks, not from the open ones. As work closes,
-  // a phase header stays put instead of vanishing with the last task that moved it.
+  // The plan's shape comes from all its tasks, not from the open ones, so an open phase keeps
+  // its label as neighbouring sections close.
   const phases = [...new Set(plan.tasks.map(t => t.phase))];
   if (phases.length < 2) return { rows: tasks.map(t => taskRow(t, plan, running)), more: 0 };
   const rows: DockRow[] = [];
   for (const phase of phases) {
     const inPhase = plan.tasks.filter(t => t.phase === phase);
     const open = inPhase.filter(t => !CLOSED.has(t.status));
+    if (!open.length) continue; // A finished or dropped section leaves with its tasks.
     const label = cleanText(phase || "Other");
-    if (!open.length) {
-      // A finished stage collapses to one line; its individual tasks stay history.
-      rows.push({ text: `${inPhase.every(t => t.status === "done") ? "✓" : "–"} ${label}`, tone: "muted", kind: "header" });
-      continue;
-    }
     // A one-task stage needs no count; its task row already carries the state.
     const closed = inPhase.filter(t => CLOSED.has(t.status)).length;
     rows.push({ text: `${label}${inPhase.length > 1 ? ` · ${closed}/${inPhase.length}` : ""}`, tone: "muted", kind: "header" });

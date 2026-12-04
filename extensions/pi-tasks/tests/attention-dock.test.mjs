@@ -38,13 +38,13 @@ test('multi-phase plans get stable headers with each phase\'s progress',()=>{
  p=update(p,'t1',{status:'done',note:'Read'});
  assert.deepEqual(dockRows(p,true).rows.map(r=>r.text),['Research · 1/2','○ Sketch','Build · 0/2','○ Build','○ Verify'],'a finished task leaves only its phase header');
  p=update(p,'t2',{status:'done',note:'Sketch'});
- assert.deepEqual(dockRows(p,true).rows.map(r=>r.text),['✓ Research','Build · 0/2','○ Build','○ Verify'],'a finished phase collapses to one line instead of vanishing');
+ assert.deepEqual(dockRows(p,true).rows.map(r=>r.text),['Build · 0/2','○ Build','○ Verify'],'a finished phase leaves with its tasks instead of staying a checked-off row');
 });
 
-test('the last phase keeps its classification; a one-task phase has no count',()=>{
+test('an open phase keeps its classification after earlier sections close',()=>{
  let p=plan(['Read code','Ship'],['Research','Release']);
  p=update(p,'t1',{status:'done',note:'Read'});
- assert.deepEqual(dockRows(p,true).rows.map(r=>r.text),['✓ Research','Release','○ Ship'],'the last section stays; 0/1 is noise on a single task');
+ assert.deepEqual(dockRows(p,true).rows.map(r=>r.text),['Release','○ Ship'],'the remaining section keeps its label; 0/1 is noise on a single task');
 });
 
 test('a one-phase plan needs no section header',()=>{
