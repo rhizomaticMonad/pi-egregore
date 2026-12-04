@@ -99,7 +99,7 @@
     "test:harness": "node --test eval/harness/*.test.mjs",
     "test:ledger": "node personal/plan-ledger/test/run.mjs && node personal/plan-ledger/test/smoke.mjs",
     "test:recall": "node personal/recall/test/run.mjs",
-    "test:personal": "node --test tests/personal-package.test.mjs",
+    "test:personal": "node --test tests/personal-package.test.mjs personal/at-path-navigation/tests/*.test.ts",
     "eval:harness": "node eval/harness/cli.mjs",
     "pack:check": "npm pack --dry-run --workspace=pi-embeddable-frame && npm pack --dry-run --workspace=pi-ask && npm pack --dry-run",
     "test:portal": "node personal/portal/test/run.mjs",

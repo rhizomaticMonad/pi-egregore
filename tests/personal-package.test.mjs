@@ -14,7 +14,7 @@ const loader = join(hostModules, "@earendil-works/pi-coding-agent/dist/core/exte
 test("personal package cold-loads every declared entry and command", { timeout: 60_000 }, async () => {
   const manifest = JSON.parse(readFileSync(join(checkout, "personal/package.json"), "utf8"));
   assert.deepEqual(manifest.pi.extensions, [
-    "./session-id.ts", "./context/index.ts", "./pi-diff/index.ts", "./plan-ledger/index.ts", "./portal/index.ts", "./recall/index.ts",
+    "./session-id.ts", "./context/index.ts", "./pi-diff/index.ts", "./plan-ledger/index.ts", "./portal/index.ts", "./recall/index.ts", "./at-path-navigation/index.ts",
   ]);
   assert.deepEqual(manifest.egregoreSync.requiredCommands, ["sid", "context", "diff", "plan", "portal"]);
 
@@ -27,7 +27,7 @@ test("personal package cold-loads every declared entry and command", { timeout: 
     const entries = manifest.pi.extensions.map(path => join(checkout, "personal", path));
     const result = await loadExtensions(entries, project);
     assert.deepEqual(result.errors, []);
-    assert.equal(result.extensions.length, 6);
+    assert.equal(result.extensions.length, 7);
     const commands = result.extensions.flatMap(extension => [...extension.commands.keys()]);
     for (const name of ["sid", "context", "diff", "plan", "portal"]) assert.ok(commands.includes(name), name);
   } finally {

@@ -1,6 +1,6 @@
 {
   "name": "pi-egregore-personal",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Portable personal Pi extensions loaded beside the Egregore suite on every synced machine.",
@@ -11,7 +11,8 @@
       "./pi-diff/index.ts",
       "./plan-ledger/index.ts",
       "./portal/index.ts",
-      "./recall/index.ts"
+      "./recall/index.ts",
+      "./at-path-navigation/index.ts"
     ]
   },
   "egregoreSync": {
