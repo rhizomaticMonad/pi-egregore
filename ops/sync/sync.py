@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -48,6 +49,47 @@ def required_commands(candidate):
 
 def run(*args, **kwargs):
     return subprocess.run(args, check=True, text=True, timeout=240, **kwargs)
+
+
+def lockfile(release):
+    path = Path(release) / "package-lock.json"
+    return path.read_bytes() if path.is_file() else None
+
+
+def can_reuse_dependencies(candidate, previous):
+    """A new release needs no npm install when the lockfile is byte-identical."""
+    if previous is None:
+        return False
+    previous = Path(previous)
+    if not (previous / "node_modules").is_dir():
+        return False
+    lock = lockfile(candidate)
+    return lock is not None and lock == lockfile(previous)
+
+
+def _link_or_copy(source, target):
+    try:
+        os.link(source, target)
+    except OSError:
+        shutil.copy2(source, target)
+
+
+def copy_dependencies(previous, candidate):
+    source = Path(previous) / "node_modules"
+    target = Path(candidate) / "node_modules"
+    if target.is_symlink():
+        target.unlink()
+    elif target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(source, target, symlinks=True, copy_function=_link_or_copy)
+
+
+def install_dependencies(candidate, previous):
+    if can_reuse_dependencies(candidate, previous):
+        print(f"Reusing dependencies from {previous}", flush=True)
+        copy_dependencies(previous, candidate)
+        return
+    run("npm", "ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", cwd=candidate)
 
 
 def git(*args, **kwargs):
@@ -98,10 +140,11 @@ def sync():
         git("merge-base", "--is-ancestor", ACTIVE.resolve().name, revision)
     elif ACTIVE.exists():
         raise RuntimeError(f"Refusing to replace non-symlink {ACTIVE}")
+    previous = ACTIVE.resolve() if ACTIVE.is_symlink() and ACTIVE.is_dir() else None
     if not candidate.exists():
         git("worktree", "add", "--detach", str(candidate), revision)
         try:
-            run("npm", "ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", cwd=candidate)
+            install_dependencies(candidate, previous)
             smoke(candidate)
         except Exception:
             git("worktree", "remove", "--force", str(candidate))
@@ -109,6 +152,8 @@ def sync():
     else:
         # An interrupted build may have left a checkout. Never activate it without a check.
         try:
+            if not (candidate / "node_modules").is_dir():
+                install_dependencies(candidate, previous)
             smoke(candidate)
         except Exception:
             git("worktree", "remove", "--force", str(candidate))

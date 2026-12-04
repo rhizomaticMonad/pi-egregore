@@ -9,10 +9,11 @@
       "./session-id.ts",
       "./context/index.ts",
       "./pi-diff/index.ts",
-      "./plan-ledger/index.ts"
+      "./plan-ledger/index.ts",
+      "./portal/index.ts"
     ]
   },
   "egregoreSync": {
-    "requiredCommands": ["sid", "context", "diff", "plan"]
+    "requiredCommands": ["sid", "context", "diff", "plan", "portal"]
   }
 }

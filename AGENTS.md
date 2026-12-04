@@ -46,6 +46,10 @@ Previews are display-only and visibly labeled as such. Never alter the native dr
 - Run checks against the state you intend to commit. Passing tests on a dirty tree can depend on uncommitted files; they do not prove a partial commit is self-contained. For partial runtime commits, verify an isolated worktree or explicitly leave that uncertainty unresolved.
 - Keep generated dependencies, private runtime data and local installation configuration out of Git. The ignore file is a guard, not a privacy audit. Update the changelog for releasable behavior changes; keep historical acceptance records dated rather than rewriting them as fresh evidence.
 
+## Preview and ship
+
+The person talks in outcomes, not commands. "Preview" means run the working checkout in a Rex pane with `npm run dev`; use `ops/dev/remote.py` only when they name another machine. "Ship" means run the relevant tests, commit only the coherent change, push, trigger the installed sync (`npm run ship` with configured hosts, or the timer fallback if none), and report the active commit plus the fresh-process boundary. Do not hand them a runbook or ask them to run these scripts. Live installation/timer changes are still a separate action: when a ship needs the updated sync job, perform that installation explicitly, with the installer's backups, and say which machines were updated.
+
 ## Verification and installation boundaries
 
 Use `npm run test:egregore`, `test:tasks`, `test:ask` or `test:frame` for the changed owner. Run relevant component tests and `npm test` for runtime suite changes; run `npm run pack:check` when packaging or dependency boundaries change. Test cold load and reload, standalone Ask, and Tasks without Egregore when affected. For terminal UI changes, check narrow/wide cell widths, Unicode/ANSI, light/dark themes, focus, Vim, mouse/keyboard, resize, and lifecycle as applicable. Distinguish automated tests, isolated terminal checks, and hands-on observations; do not claim unperformed checks.

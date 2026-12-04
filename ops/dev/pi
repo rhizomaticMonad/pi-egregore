@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Run the working checkout without going through the deployed release.
+#
+# `-ne` disables configured package/extension discovery, then the two explicit
+# paths load the suite and the personal package from this checkout. The normal
+# Pi agent directory is still used, so models, auth and sessions are unchanged.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+exec "${PI_BIN:-pi}" -ne -e "$root" -e "$root/personal" "$@"

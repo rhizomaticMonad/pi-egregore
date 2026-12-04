@@ -14,6 +14,8 @@ npm run pack:check
 
 The root suite covers one whole-repository typecheck, Frame, Ask, Egregore, Tasks, the copyable dock example, the host-shape canary, deterministic harness checks and isolated packed-suite loading. `pack:check` is a dry run, not publication. The [acceptance record](docs/ACCEPTANCE.md) supplies exact historical commands/results and remaining physical/provider checks; do not turn them into a whole-repository typing or human-usability guarantee.
 
+To run the working checkout without activating a release, use `npm run dev`; it loads the suite and personal package directly. See [ops/dev](ops/dev/README.md) for extra extensions and remote preview.
+
 ## Windows CI and portability
 
 `.github/workflows/test.yml` runs the complete pipeline on Windows, Linux and macOS with Node.js 22.23.2, npm 10.9.8 and the locked Pi 1.3.0 host, and adds one Linux job against the current Pi 1.4.0 release. No personal installation, credentials or administrator setup is needed. CI prepares Pi's `fd` file-completion binary in an isolated agent directory using Pi's own downloader; this explicit setup step requires network access. See the [Windows setup and smoke test](docs/INSTALL.md#native-windows-supported-setup-and-smoke-test) for Git Bash commands and the optional pi-vim undo alias.

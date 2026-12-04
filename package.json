@@ -60,7 +60,7 @@
     ]
   },
   "egregoreSync": {
-    "requiredCommands": ["egregore", "tasks", "questions", "btw", "paths", "sid", "context", "diff", "plan"]
+    "requiredCommands": ["egregore", "tasks", "questions", "btw", "paths", "sid", "context", "diff", "plan", "portal"]
   },
   "dependencies": {
     "pi-agent-contracts": "0.1.0",
@@ -83,8 +83,10 @@
     "typescript": "7.0.2"
   },
   "scripts": {
-    "test": "npm run typecheck && npm run test:frame && npm run test:contracts && npm run test:ask && npm run test:egregore && npm run test:tasks && npm run test:examples && npm run test:shapes && npm run test:harness && npm run test:suite && npm run test:ledger && npm run test:personal",
+    "test": "npm run typecheck && npm run test:frame && npm run test:contracts && npm run test:ask && npm run test:egregore && npm run test:tasks && npm run test:examples && npm run test:shapes && npm run test:harness && npm run test:suite && npm run test:ledger && npm run test:portal && npm run test:dev && npm run test:personal",
     "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspace=pi-ask",
+    "dev": "bash ops/dev/pi",
+    "ship": "git push && python3 ops/sync/kick.py",
     "test:frame": "node --test packages/pi-frame/test/*.test.mjs",
     "test:contracts": "node --test packages/pi-agent-contracts/test/*.test.mjs",
     "test:ask": "node --test packages/pi-ask/test/host.test.mjs",
@@ -97,6 +99,8 @@
     "test:ledger": "node personal/plan-ledger/test/run.mjs && node personal/plan-ledger/test/smoke.mjs",
     "test:personal": "node --test tests/personal-package.test.mjs",
     "eval:harness": "node eval/harness/cli.mjs",
-    "pack:check": "npm pack --dry-run --workspace=pi-embeddable-frame && npm pack --dry-run --workspace=pi-ask && npm pack --dry-run"
+    "pack:check": "npm pack --dry-run --workspace=pi-embeddable-frame && npm pack --dry-run --workspace=pi-ask && npm pack --dry-run",
+    "test:portal": "node personal/portal/test/run.mjs",
+    "test:dev": "node --test tests/dev-launcher.test.mjs"
   }
 }

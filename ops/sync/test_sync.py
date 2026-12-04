@@ -1,12 +1,15 @@
 """Exercise actual git, npm and Pi using a disposable copy of the deployed revision,
 or of this checkout when run from the repository."""
 import json
+import io
 import os
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 import apply
+import kick
 import sync
 
 
@@ -149,6 +152,65 @@ class PersonalPackageTest(unittest.TestCase):
                 sync.required_commands(candidate)
             (candidate / "personal/package.json").unlink()
             self.assertEqual(sync.required_commands(candidate), {"suite"})
+
+
+class DependencyReuseTest(unittest.TestCase):
+    def test_reuses_only_when_the_lockfile_matches(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            previous, candidate = root / "previous", root / "candidate"
+            (previous / "node_modules/pkg").mkdir(parents=True)
+            (previous / "node_modules/pkg/index.js").write_text("same")
+            (previous / "package-lock.json").write_text('{"lockfileVersion": 3}')
+            candidate.mkdir()
+            (candidate / "package-lock.json").write_text('{"lockfileVersion": 3}')
+            self.assertTrue(sync.can_reuse_dependencies(candidate, previous))
+            sync.copy_dependencies(previous, candidate)
+            self.assertEqual((candidate / "node_modules/pkg/index.js").read_text(), "same")
+            (candidate / "package-lock.json").write_text('{"lockfileVersion": 2}')
+            self.assertFalse(sync.can_reuse_dependencies(candidate, previous))
+
+    def test_missing_lockfile_or_dependencies_is_not_reused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            previous, candidate = root / "previous", root / "candidate"
+            previous.mkdir()
+            candidate.mkdir()
+            (candidate / "package-lock.json").write_text("{}")
+            self.assertFalse(sync.can_reuse_dependencies(candidate, previous))
+            self.assertFalse(sync.can_reuse_dependencies(candidate, None))
+            (previous / "node_modules").mkdir()
+            (previous / "package-lock.json").write_text("{}")
+            self.assertTrue(sync.can_reuse_dependencies(candidate, previous))
+
+
+class KickTest(unittest.TestCase):
+    def test_builds_rex_and_ssh_commands(self):
+        rex = kick.command("studio", "rex")
+        self.assertEqual(rex[:6], ["rex", "-S", "studio", "run", "--focus=false", "--wait"])
+        self.assertIn("sync.py", rex[-1])
+        ssh = kick.command("user@host", "ssh")
+        self.assertEqual(ssh[0], "ssh")
+        self.assertEqual(ssh[1], "user@host")
+        self.assertIn("sync.py", ssh[2])
+
+    def test_rejects_shell_hosts_and_reports_no_hosts(self):
+        self.assertFalse(kick.valid_host("bad host"))
+        self.assertFalse(kick.valid_host("bad;host"))
+        self.assertTrue(kick.valid_host("studio"))
+        self.assertTrue(kick.valid_host("user@host"))
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as error:
+            self.assertEqual(kick.main([]), 2)
+        self.assertIn("EGREGORE_HOSTS", error.getvalue())
+
+    def test_dry_run_lists_every_host(self):
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(kick.main(["--hosts", "mac,pc", "--dry-run"]), 0)
+        lines = output.getvalue().splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(all("sync.py" in line for line in lines))
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(kick.main(["--hosts", "mac,bad host", "--dry-run"]), 2)
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ An *egregore* is a thought-form that grows from shared attention and intention. 
 
 Pi stays the host. It owns sessions, the model and tool loop, and the native editor. The root package loads Egregore, Tasks and Ask once and bundles Frame and Contracts as libraries.
 
-Beside the suite, the checkout ships `personal/`, a private second package for portable extensions used on every synced machine: `/sid`, the context meter, `/diff` and Plan Ledger (`/plan`). The shared settings load it separately from the suite, and its declared commands join the sync's activation check.
+Beside the suite, the checkout ships `personal/`, a private second package for portable extensions used on every synced machine: `/sid`, the context meter, `/diff`, Plan Ledger (`/plan`) and `/portal`. `/portal` lists the Pi agents in the current Rex session, waiting first, and jumps to the chosen pane. The shared settings load it separately from the suite, and its declared commands join the sync's activation check.
 
 ## Find your way
 
@@ -51,7 +51,7 @@ Every frame is drawn with one heavy rule, `┏━┓┃`, the weight the rest of
 
 ## Deploying
 
-Pushing to `main` deploys to every machine that runs the sync job. See [ops/sync](ops/sync/README.md) for how releases are checked and activated, and how to install the job on a new machine.
+Pushing to `main` deploys to every machine that runs the sync job. `EGREGORE_HOSTS=studio,pc,vps npm run ship` pushes and triggers the sync immediately; otherwise the timer checks every two minutes. A running Pi process still needs a fresh process to use the new release. See [ops/sync](ops/sync/README.md) for how releases are checked and activated, and how to install the job on a new machine.
 
 ## Develop
 
@@ -67,4 +67,4 @@ Tests run against the installed Pi host. [Contributor setup](CONTRIBUTING.md#tes
 
 Pi loads this checkout directly. Start a fresh Pi process after changing package exports or imported modules, since `/reload` can keep old modules.
 
-To try the checkout on its own: `pi -ne -e "$HOME/code/pi-egregore"`.
+To try the checkout on its own: `npm run dev` (or `ops/dev/pi`); see [ops/dev](ops/dev/README.md). To preview a pushed WIP branch on another machine, use `ops/dev/remote.py`.

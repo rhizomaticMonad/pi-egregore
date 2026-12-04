@@ -3,7 +3,7 @@
 
 Copies the sync script into ~/.local/share/pi-egregore-sync, activates the first release,
 points Pi's settings at it (keeping the old entry's extension filters), schedules a check
-every 10 minutes and turns off the old pi-workspace-sync job. The old folder is left in
+every 2 minutes and turns off the old pi-workspace-sync job. The old folder is left in
 place so running Pi processes keep their release; remove it after they have restarted.
 """
 import os
@@ -20,7 +20,7 @@ OLD_STATE = HOME / ".local/share/pi-workspace-sync"
 SETTINGS = HOME / ".pi/agent/settings.json"
 LABEL = "io.pi-egregore.sync"
 OLD_LABEL = "io.pi-workspace.sync"
-FILES = ("sync.py", "test_sync.py", "README.md")
+FILES = ("sync.py", "test_sync.py", "kick.py", "README.md")
 
 
 def run(*args, check=True):
@@ -102,7 +102,7 @@ def schedule_macos():
 	<key>StandardOutPath</key>
 	<string>{log}</string>
 	<key>StartInterval</key>
-	<integer>600</integer>
+	<integer>120</integer>
 	<key>WorkingDirectory</key>
 	<string>{STATE}</string>
 </dict>
@@ -133,10 +133,10 @@ ExecStart={sys.executable} %h/.local/share/pi-egregore-sync/sync.py sync
 UMask=0077
 """, encoding="utf-8")
     (units / "pi-egregore-sync.timer").write_text("""[Unit]
-Description=Check for Pi Egregore updates every 10 minutes
+Description=Check for Pi Egregore updates every 2 minutes
 
 [Timer]
-OnCalendar=*:0/10
+OnCalendar=*:0/2
 Persistent=true
 
 [Install]
