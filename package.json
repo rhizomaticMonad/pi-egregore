@@ -18,6 +18,7 @@
     "extensions/pi-egregore/native/*.ts",
     "extensions/pi-egregore/assets/sounds/*",
     "extensions/pi-tasks/*.ts",
+    "extensions/session-id.ts",
     "lib/*.ts",
     "packages/pi-ask/extensions/**/*.ts",
     "packages/pi-ask/README.md",
@@ -56,11 +57,12 @@
     "extensions": [
       "./extensions/pi-egregore/index.ts",
       "./extensions/pi-tasks/index.ts",
-      "./packages/pi-ask/extensions/questions.ts"
+      "./packages/pi-ask/extensions/questions.ts",
+      "./extensions/session-id.ts"
     ]
   },
   "egregoreSync": {
-    "requiredCommands": ["egregore", "tasks", "questions", "btw", "paths"]
+    "requiredCommands": ["egregore", "tasks", "questions", "btw", "paths", "sid"]
   },
   "dependencies": {
     "pi-agent-contracts": "0.1.0",
