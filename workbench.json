@@ -12,7 +12,7 @@
         "extensions/pi-tasks/index.ts",
         "packages/pi-ask/extensions/questions.ts"
       ],
-      "requiredCommands": ["egregore", "composer", "tasks", "questions", "btw", "aside", "paths", "sounds", "recaps", "sid", "context", "diff", "plan", "portal", "recall", "textme"]
+      "requiredCommands": ["egregore", "composer", "tasks", "questions", "btw", "aside", "paths", "recaps", "sid", "context", "diff", "plan", "portal", "recall", "textme"]
     },
     {
       "id": "personal",
@@ -96,7 +96,6 @@
   "commands": [
     { "name": "egregore", "owner": "egregore", "registrar": "extensions/pi-egregore/footer.ts" },
     { "name": "composer", "owner": "egregore", "registrar": "extensions/pi-egregore/composer-controls.ts" },
-    { "name": "sounds", "owner": "egregore", "registrar": "extensions/pi-egregore/runtime.ts" },
     { "name": "recaps", "owner": "egregore", "registrar": "extensions/pi-egregore/recaps.ts" },
     { "name": "paths", "owner": "egregore", "registrar": "extensions/pi-egregore/paths.ts" },
     { "name": "btw", "owner": "egregore", "registrar": "extensions/pi-egregore/aside.ts" },

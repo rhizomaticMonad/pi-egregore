@@ -16,7 +16,6 @@
   "files": [
     "extensions/pi-egregore/*.ts",
     "extensions/pi-egregore/native/*.ts",
-    "extensions/pi-egregore/assets/sounds/*",
     "extensions/pi-tasks/*.ts",
     "lib/*.ts",
     "packages/pi-ask/extensions/**/*.ts",
@@ -64,7 +63,7 @@
     ]
   },
   "egregoreSync": {
-    "requiredCommands": ["egregore", "composer", "tasks", "questions", "btw", "aside", "paths", "sounds", "recaps", "sid", "context", "diff", "plan", "portal", "recall", "textme"]
+    "requiredCommands": ["egregore", "composer", "tasks", "questions", "btw", "aside", "paths", "recaps", "sid", "context", "diff", "plan", "portal", "recall", "textme"]
   },
   "dependencies": {
     "pi-agent-contracts": "0.1.0",

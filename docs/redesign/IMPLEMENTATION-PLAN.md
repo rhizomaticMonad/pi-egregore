@@ -157,10 +157,6 @@ Implement [EXPERIENCE.md](EXPERIENCE.md).
 - Add the compact Experience strip without removing advanced controls.
 - Keep companion files outside the preset transaction.
 
-### Decision required before implementation
-
-Confirm whether notification sounds should default off in the redesigned experience. The design proposes off because audio is preference-sensitive; current behavior defaults on. This is a material default change and must not slip in with presets.
-
 ### Verification
 
 - Fresh Calm and legacy/custom migration tests.
@@ -182,14 +178,14 @@ Revert preset schema/UI commit. Existing visual fields remain authoritative, so 
 ### Changes
 
 - Introduce code-level `core/`, `features/` and `shared/` ownership under Egregore.
-- Keep advanced appearance, `/btw`, sounds and recaps out of core startup responsibilities.
+- Keep advanced appearance, `/btw` and recaps out of core startup responsibilities.
 - Route any future auxiliary native adaptation through NativeHost.
 - Do not create new npm packages unless an independent install/use case and standalone contract are demonstrated.
 
 ### Verification
 
 - Core cold start does not initialize auxiliary controllers/timers.
-- `/btw`, sounds and recaps retain their existing command behavior and cleanup.
+- `/btw` and recaps retain their existing command behavior and cleanup.
 - Standalone Ask, Tasks without Egregore and Frame remain unaffected.
 - No duplicate extension registration or package entry.
 - Full suite and packed-suite cold-load test.

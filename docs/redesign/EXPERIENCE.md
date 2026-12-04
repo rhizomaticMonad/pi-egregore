@@ -127,7 +127,6 @@ Auxiliary modules add value but are not required for ordinary conversation:
 | --- | --- | --- |
 | Advanced appearance | Available, collapsed | Preserves deep customization without crowding the front door |
 | `/btw` asides | Off until invoked | Useful for side questions; not required for the main conversation |
-| Notification sounds | Off in the redesigned default; explicit `/sounds on` | Audio is preference-sensitive and should be deliberate |
 | Activity recaps | Off, unchanged | Makes additional model/subscription calls and requires explicit consent |
 
 Auxiliary code may register a command or surface only through its owner. It may not patch Pi directly; native adaptation goes through NativeHost. It may not mutate Tasks, Ask or transcript state as a side effect of presentation.
@@ -143,7 +142,6 @@ extensions/pi-egregore/
   features/
     appearance/  advanced settings and previews
     aside/       /btw
-    sounds/      notification playback
     recaps/      opt-in recap controls
   shared/        pure helpers used by core and features
 ```

@@ -42,6 +42,8 @@ Implemented in the isolated `/Users/jordan/code/pi-egregore-redesign` worktree o
 
 ## Cross-platform notification sounds (2026-10-25)
 
+**Superseded:** notification sounds were later removed from Egregore; `/sounds`, `sounds.ts` and the bundled assets are gone, and session start no longer probes or spawns an audio player. The evidence below is retained as the dated record of the retired implementation and does not describe current behavior.
+
 Implemented in the `drawde-nadroj/cross-platform-sounds` worktree, based on `3b0046c` plus the isolated sound changes. The original checkout and its unrelated work were left untouched; no live Pi settings were changed.
 
 - **Automated:** full `npm test` and `npm run pack:check` passed locally on macOS. Workspace includes regressions for final-settlement notification (including late abort), question deduplication, mute, noninteractive silence, missing-player fallback, device/permission errors, cancellation during fallback, instance reuse, safe Windows path transport, and portable WAV decoding headers. General UI fixtures explicitly mute audio rather than requiring a device.

@@ -4,7 +4,11 @@
 
 ## Composer dictation removal — Unreleased
 
-`/dictate` and the Composer microphone have been removed with no replacement or compatibility alias. There is no preference or session migration. Existing speech model caches and system audio tools are left untouched; notification sounds are unchanged.
+`/dictate` and the Composer microphone have been removed with no replacement or compatibility alias. There is no preference or session migration. Existing speech model caches and system audio tools are left untouched.
+
+## Notification sounds removal — Unreleased
+
+`/sounds` and Egregore's automatic notification cues have been removed with no replacement or compatibility alias. `sounds.ts`, the bundled WAV assets and the sound tests are gone, and session start no longer probes or spawns an audio player, so a host without an audio backend no longer reports a playback warning or disables cues. There is no preference or session migration; no saved setting and no native audio configuration is changed.
 
 ## Plan Ledger in the personal package — Unreleased
 

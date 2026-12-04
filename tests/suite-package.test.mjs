@@ -72,7 +72,7 @@ test("packed private suite loads its declared entry points in an isolated Pi dir
     assert.equal(response?.success, true, "the real Pi process loads the packed suite");
     const packageCommands = response.data.commands.filter(entry => entry.source === "extension" && entry.sourceInfo?.origin === "package");
     assert.ok(packageCommands.every(entry => entry.sourceInfo.baseDir === suite), "commands come from one packed suite");
-    assert.ok(packageCommands.some(entry => entry.name === "sounds"), "notification playback is still registered");
+    assert.ok(!packageCommands.some(entry => entry.name === "sounds"), "notification playback is not registered");
     assert.ok(!packageCommands.some(entry => entry.name === "dictate"), "dictation is not registered");
 
     const previous = process.env.PI_CODING_AGENT_DIR;

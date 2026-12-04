@@ -50,7 +50,6 @@ Optional domain experience
 Auxiliary experiences
   ├── advanced appearance
   ├── /btw asides
-  ├── sounds
   └── opt-in recaps
 
 Shared passive libraries
