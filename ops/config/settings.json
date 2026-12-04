@@ -31,6 +31,7 @@
   ],
   "extensions": [
     "-extensions/pi-tasks/index.ts",
+    "-extensions/plan-ledger/index.ts",
     "-extensions/harness-learning/index.ts",
     "-extensions/failure-journal/index.ts",
     "-extensions/autonomic.ts",

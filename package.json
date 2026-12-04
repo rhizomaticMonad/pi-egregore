@@ -60,7 +60,7 @@
     ]
   },
   "egregoreSync": {
-    "requiredCommands": ["egregore", "tasks", "questions", "btw", "paths", "sid", "context", "diff"]
+    "requiredCommands": ["egregore", "tasks", "questions", "btw", "paths", "sid", "context", "diff", "plan"]
   },
   "dependencies": {
     "pi-agent-contracts": "0.1.0",
@@ -83,7 +83,7 @@
     "typescript": "7.0.2"
   },
   "scripts": {
-    "test": "npm run typecheck && npm run test:frame && npm run test:contracts && npm run test:ask && npm run test:egregore && npm run test:tasks && npm run test:examples && npm run test:shapes && npm run test:harness && npm run test:suite && npm run test:personal",
+    "test": "npm run typecheck && npm run test:frame && npm run test:contracts && npm run test:ask && npm run test:egregore && npm run test:tasks && npm run test:examples && npm run test:shapes && npm run test:harness && npm run test:suite && npm run test:ledger && npm run test:personal",
     "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspace=pi-ask",
     "test:frame": "node --test packages/pi-frame/test/*.test.mjs",
     "test:contracts": "node --test packages/pi-agent-contracts/test/*.test.mjs",
@@ -94,6 +94,7 @@
     "test:shapes": "node --test tests/host-shapes.test.mjs",
     "test:suite": "node --test tests/suite-package.test.mjs",
     "test:harness": "node --test eval/harness/*.test.mjs",
+    "test:ledger": "node personal/plan-ledger/test/run.mjs && node personal/plan-ledger/test/smoke.mjs",
     "test:personal": "node --test tests/personal-package.test.mjs",
     "eval:harness": "node eval/harness/cli.mjs",
     "pack:check": "npm pack --dry-run --workspace=pi-embeddable-frame && npm pack --dry-run --workspace=pi-ask && npm pack --dry-run"

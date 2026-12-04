@@ -8,10 +8,11 @@
     "extensions": [
       "./session-id.ts",
       "./context/index.ts",
-      "./pi-diff/index.ts"
+      "./pi-diff/index.ts",
+      "./plan-ledger/index.ts"
     ]
   },
   "egregoreSync": {
-    "requiredCommands": ["sid", "context", "diff"]
+    "requiredCommands": ["sid", "context", "diff", "plan"]
   }
 }

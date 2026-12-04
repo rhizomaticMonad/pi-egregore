@@ -1,0 +1,114 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { visibleWidth } from "../text.ts";
+import { createDoc } from "../ledger.ts";
+import { executionPrompt } from "../prompt.ts";
+import { executionRows, parseExecutionPrompt, stateEntryRows, toolResultRows, type ToolDetails } from "../render.ts";
+
+const NOW = "2025-11-30T13:10:00.000Z";
+const GOAL = "Rotate refresh tokens behind a frozen clock so a session survives a provider outage.";
+
+const fits = (rows: string[], width: number): void => {
+	for (const row of rows) {
+		assert.ok(visibleWidth(row) <= width, `row is ${visibleWidth(row)} cells, expected <= ${width}: ${JSON.stringify(row)}`);
+	}
+};
+
+function prompt(): string {
+	const md = createDoc({
+		title: "Auth token refresh",
+		goal: GOAL,
+		doneWhen: ["node --test test/auth.test.ts → 0 fail"],
+		steps: [
+			{ title: "Add clock injection", files: "src/auth.ts", verify: "node --test test/auth.test.ts" },
+			{ title: "Cover Retry-After", files: "src/http.ts", verify: "node --test test/http.test.ts" },
+		],
+		now: NOW,
+	});
+	return executionPrompt("/repo/.pi/plans/auth.md", md, { keepContext: true, notes: [{ stepId: "S2", body: "tighten the retry budget" }] });
+}
+
+describe("execution card", () => {
+	test("reads the plan out of the prompt the model receives", () => {
+		const summary = parseExecutionPrompt(prompt());
+		assert.equal(summary.title, "Auth token refresh");
+		assert.match(summary.goal, /Rotate refresh tokens/);
+		assert.equal(summary.steps, 2);
+		assert.equal(summary.notes, 1);
+	});
+
+	test("collapses to a framed card that fits", () => {
+		for (const width of [120, 80, 40]) {
+			const rows = executionRows(prompt(), width, false);
+			fits(rows, width);
+			const text = rows.join("\n");
+			assert.match(text, /◆ Executing plan/);
+			assert.match(text, /1 note/);
+			assert.match(text, /e expand/);
+		}
+	});
+
+	test("expands to the plan body instead of the whole prompt", () => {
+		const rows = executionRows(prompt(), 80, true);
+		const text = rows.join("\n");
+		assert.match(text, /## Steps/);
+		assert.match(text, /Add clock injection/);
+		assert.ok(!text.includes("EXECUTING APPROVED PLAN"));
+		fits(rows, 80);
+	});
+});
+
+describe("tool rows", () => {
+	test("one row when collapsed, detail when expanded", () => {
+		const details: ToolDetails = {
+			tool: "plan_append",
+			ok: true,
+			entryId: "F12",
+			verb: "finding",
+			body: "The guard matches path segments, not commands.",
+		};
+		const collapsed = toolResultRows(details, 80, false);
+		assert.equal(collapsed.length, 1);
+		assert.match(collapsed[0], /✓ F12\s+finding/);
+		fits(collapsed, 80);
+
+		const expanded = toolResultRows(details, 80, true);
+		assert.ok(expanded.length > 1);
+		assert.match(expanded.join("\n"), /matches path segments/);
+		fits(expanded, 80);
+	});
+
+	test("each tool state gets its own marker", () => {
+		const step = toolResultRows({ tool: "plan_step", ok: true, stepId: "S3", verb: "started" }, 80, false);
+		assert.match(step[0], /◉ S3\s+started/);
+		const proposed = toolResultRows({ tool: "plan_propose", ok: true, detail: "6 steps" }, 80, false);
+		assert.match(proposed[0], /◆ plan\s+6 steps/);
+		const asked = toolResultRows({ tool: "plan_ask", ok: true, entryId: "Q2", detail: "which store?" }, 80, false);
+		assert.match(asked[0], /\? Q2/);
+	});
+
+	test("a failure shows the error and never claims success", () => {
+		const rows = toolResultRows({ tool: "plan_step", ok: false, error: "done needs evidence" }, 80, false);
+		assert.match(rows.join("\n"), /×/);
+		assert.match(rows.join("\n"), /done needs evidence/);
+		fits(rows, 80);
+	});
+
+	test("missing details render nothing rather than a broken row", () => {
+		assert.deepEqual(toolResultRows(undefined, 80, false), []);
+	});
+});
+
+describe("state entry row", () => {
+	test("one durable row per transition", () => {
+		const row = stateEntryRows({ enabled: false, slug: "auth-token-refresh", status: "approved", implementModel: "openai/gpt-6.2-sol" }, 120);
+		assert.equal(row.length, 1);
+		assert.match(row[0], /^◆ approved · auth-token-refresh · openai\/gpt-6\.2-sol/);
+		fits(row, 120);
+	});
+
+	test("planning and abandonment read differently", () => {
+		assert.match(stateEntryRows({ enabled: true, slug: "x", status: "draft" }, 80)[0], /◆ plan · x/);
+		assert.match(stateEntryRows({ enabled: false, slug: "x", status: "abandoned" }, 80)[0], /◆ abandoned · x/);
+	});
+});

@@ -16,7 +16,7 @@ An *egregore* is a thought-form that grows from shared attention and intention. 
 
 Pi stays the host. It owns sessions, the model and tool loop, and the native editor. The root package loads Egregore, Tasks and Ask once and bundles Frame and Contracts as libraries.
 
-Beside the suite, the checkout ships `personal/`, a private second package for portable extensions used on every synced machine: `/sid`, the context meter and `/diff`. The shared settings load it separately from the suite, and its declared commands join the sync's activation check.
+Beside the suite, the checkout ships `personal/`, a private second package for portable extensions used on every synced machine: `/sid`, the context meter, `/diff` and Plan Ledger (`/plan`). The shared settings load it separately from the suite, and its declared commands join the sync's activation check.
 
 ## Find your way
 

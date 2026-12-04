@@ -6,6 +6,10 @@
 
 `/dictate` and the Composer microphone have been removed with no replacement or compatibility alias. There is no preference or session migration. Existing speech model caches and system audio tools are left untouched; notification sounds are unchanged.
 
+## Plan Ledger in the personal package — Unreleased
+
+`personal/plan-ledger/` is the authoritative Plan Ledger now. The shared settings exclude `extensions/plan-ledger/index.ts`, so a machine that still holds the old `~/.pi/agent/extensions/plan-ledger/` directory loads the release's copy only and cannot register `/plan` or its tools twice. The old directory is left in place, not deleted, until the release is active on that machine; do not re-add its entry and do not load both. Plan documents under `.pi/plans`, `/plan` session state, settings keys and model roles are unchanged.
+
 ## Pi Egregore rename — 2026-10-25
 
 The canonical local checkout is now `~/code/pi-egregore`, the package name is `pi-egregore`, and the UI entry is `extensions/pi-egregore/index.ts`. Local compatibility symlinks at the former checkout and extension paths keep existing sessions and external references from immediately breaking; the manifest loads only the new entry. These local aliases are not a second installation.
