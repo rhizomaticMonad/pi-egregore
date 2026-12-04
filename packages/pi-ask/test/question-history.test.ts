@@ -6,6 +6,12 @@ import { addActionHints, sanitizeDisplayText } from "../extensions/ask-user-ques
 
 const roles: Array<[string, string]> = [];
 const theme = { fg(role: string, text: string) { roles.push([role, text]); return text; }, bold(text: string) { return text; } };
+const styled = new Map<string, { fg?: unknown; bold?: boolean }>();
+const styledTheme = {
+  style(text: string, options?: { fg?: unknown; bold?: boolean }) { styled.set(text, options ?? {}); return text; },
+  fg(_role: string, text: string) { return text; },
+  bold(text: string) { return text; },
+};
 const args = { question: "Which version?", options: [{ label: "Editable copy", description: "Keep the original.", suggestion: { kind: "fit", basis: "You asked to preserve the source.", caveat: "Requires room for a second copy." } }] };
 const note = "My exact note...\nKeep this second line.";
 const result = { details: { question: args.question, mode: "single-select", status: "answered", answers: [{ type: "option", label: "Editable copy", value: "copy" }], note } };
@@ -41,6 +47,17 @@ test("completed choices read as question then accented choice, with verbatim not
   assert.match(expanded, /Why: You asked to preserve the source/);
   assert.match(expanded, /Caveat: Requires room for a second copy/);
   assert.doesNotMatch(expanded, /Recommended/);
+});
+
+test("collapsed Asked notice gives the label the same accent as the answer check", () => {
+  styled.clear();
+  const view = plain(questionResult(result, {}, styledTheme, { args }));
+  assert.match(view, /\? Asked Which version\?/);
+  assert.match(view, /✓ Editable copy/);
+  assert.equal(styled.get("Asked")?.bold, true);
+  assert.ok(styled.get("Asked")?.fg);
+  assert.equal(styled.get("✓ ")?.bold, true);
+  assert.ok(styled.get("✓ ")?.fg);
 });
 
 test("free-form and custom batch answers remain verbatim without a choice marker", () => {

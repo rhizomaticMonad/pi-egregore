@@ -1,0 +1,17 @@
+{
+  "name": "pi-egregore-personal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Portable personal Pi extensions loaded beside the Egregore suite on every synced machine.",
+  "pi": {
+    "extensions": [
+      "./session-id.ts",
+      "./context/index.ts",
+      "./pi-diff/index.ts"
+    ]
+  },
+  "egregoreSync": {
+    "requiredCommands": ["sid", "context", "diff"]
+  }
+}

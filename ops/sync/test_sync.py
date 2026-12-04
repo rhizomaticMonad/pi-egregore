@@ -136,5 +136,20 @@ class DeploymentTest(unittest.TestCase):
             self.assertEqual(settings.read_bytes(), raw)
 
 
+class PersonalPackageTest(unittest.TestCase):
+    def test_personal_commands_join_the_requirement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            candidate = Path(directory)
+            (candidate / "personal").mkdir()
+            (candidate / "package.json").write_text(json.dumps({"egregoreSync": {"requiredCommands": ["suite"]}}))
+            (candidate / "personal/package.json").write_text(json.dumps({"egregoreSync": {"requiredCommands": ["personal"]}}))
+            self.assertEqual(sync.required_commands(candidate), {"suite", "personal"})
+            (candidate / "personal/package.json").write_text("{}")
+            with self.assertRaisesRegex(RuntimeError, "must declare"):
+                sync.required_commands(candidate)
+            (candidate / "personal/package.json").unlink()
+            self.assertEqual(sync.required_commands(candidate), {"suite"})
+
+
 if __name__ == "__main__":
     unittest.main()

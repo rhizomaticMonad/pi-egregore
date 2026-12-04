@@ -8,7 +8,9 @@ This file records source-workspace increments. It is not a published-release ann
 
 - Tool runs now keep their blank separator rows around thinking frames. An assistant turn that draws a thinking block (shown, or the default `Thinking...` label when hidden) is no longer mistaken for an invisible tool-call-only turn, so spacing no longer depends on whether a turn began with text or thinking. Turns that draw no rows still stay inside one run: the message adapter reads the host's own content-container fact instead of inferring visibility from the first block's type.
 
-- The suite provides `/sid` on every synced machine: it copies the current session's ID for `pi --resume` or a bug report, and still prints the ID when the host has no clipboard. It replaces a Mac-only personal extension, and `sid` joins `egregoreSync.requiredCommands`, so a release that loses the command cannot activate.
+- The Ask form keeps the frame height it had before the note editor opens, so `+` no longer pushes the transcript while a question is waiting. The collapsed Asked notice gives its label the same accent as the answer check and tightens the label gutter.
+
+- The checkout ships a second `personal/` package for portable extensions used on every synced machine: `/sid`, the context meter and `/diff`. `/sid` copies the current session's ID for `pi --resume` or a bug report, and still prints the ID when the host has no clipboard. The shared settings load the package beside the suite, and its declared commands join the sync's activation check; the suite's own manifest no longer carries `/sid`.
 
 - Removed Composer microphone dictation entirely: no `/dictate`, rail control, recording, transcription or model download. Notification sounds are unchanged.
 

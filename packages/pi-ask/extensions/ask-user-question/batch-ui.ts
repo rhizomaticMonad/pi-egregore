@@ -45,6 +45,10 @@ export class TabbedQuestions {
 	private noteEditor: ReturnType<typeof createNoteEditor>;
 	private noteFocused: boolean;
 	private noteActionFocused: boolean;
+	/** The form's height before the note editor opened; the note trades content for its box, not the screen. */
+	private noteBaseRows?: number;
+	private noteBaseWidth = 0;
+	private noteBaseTerminalRows = 0;
 	private dismissConfirm: boolean;
 	/** Posted questions close without submitting; an explicit close keeps the draft. */
 	preserveDraftOnDismiss = false;
@@ -1230,7 +1234,13 @@ export class TabbedQuestions {
 		const fullNeed = (measured ? measured.full + measured.tail : 5) + headerRows;
 		const compressedNeed = (measured ? measured.compressed + measured.tail : 5) + headerRows;
 
-		const totalRows = this.tui.terminal?.rows ?? Number.POSITIVE_INFINITY;
+		const terminalRows = this.tui.terminal?.rows ?? Number.POSITIVE_INFINITY;
+		// The note editor is a second box. Keep the frame at the height it had before the
+		// note opened, so an inline form never pushes the transcript above it.
+		const noteBase = this.noteFocused && this.noteBaseRows !== undefined
+			&& this.noteBaseWidth === width && this.noteBaseTerminalRows === this.tui.terminal?.rows
+			? this.noteBaseRows : undefined;
+		const totalRows = noteBase ?? terminalRows;
 		// Blank A precedes the question, B separates it from the choices, C and D close
 		// the body. Tight chrome keeps only B so the question and choices can stay whole.
 		const chromeRows = (spacedBlanks: boolean) => 1 + (width < 10 ? 1 : 0)
@@ -1292,6 +1302,11 @@ export class TabbedQuestions {
 		appendCopyLines(lines, actionLines);
 		rule(th.fg("accent", "─".repeat(width)));
 		constrainFrameHeight(lines, this.tui.terminal?.rows, actionLines.length + 2);
+		if (!this.noteFocused) {
+			this.noteBaseRows = lines.length;
+			this.noteBaseWidth = width;
+			this.noteBaseTerminalRows = this.tui.terminal?.rows;
+		}
 
 		this.cachedWidth = width;
 		this.cachedRows = this.tui.terminal?.rows;

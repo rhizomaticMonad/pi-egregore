@@ -18,15 +18,32 @@ RELEASES = STATE / "releases"
 LEGACY_REQUIRED = {"egregore", "tasks", "questions", "quests"}
 
 
-def required_commands(candidate):
-    """Each release names the commands it must provide, so renames ship with the code."""
-    manifest = json.loads((Path(candidate) / "package.json").read_text(encoding="utf-8"))
+def declared_commands(manifest_path, default):
+    """Read one manifest's declared commands, or its default when it declares none."""
+    manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
     declared = manifest.get("egregoreSync", {}).get("requiredCommands")
     if declared is None:
-        return LEGACY_REQUIRED
+        return default
     if not isinstance(declared, list) or not declared or not all(isinstance(c, str) and c for c in declared):
-        raise RuntimeError("package.json egregoreSync.requiredCommands must be a non-empty list of command names")
+        raise RuntimeError(f"{manifest_path} egregoreSync.requiredCommands must be a non-empty list of command names")
     return set(declared)
+
+
+def required_commands(candidate):
+    """Each release names the commands it must provide, so renames ship with the code.
+
+    The release may also ship a `personal/` package beside the suite. Its declared
+    commands join the same check, so the personal extensions cannot silently disappear.
+    """
+    candidate = Path(candidate)
+    required = set(declared_commands(candidate / "package.json", LEGACY_REQUIRED))
+    personal = candidate / "personal/package.json"
+    if personal.is_file():
+        extra = declared_commands(personal, None)
+        if extra is None:
+            raise RuntimeError("personal/package.json must declare egregoreSync.requiredCommands")
+        required |= extra
+    return required
 
 
 def run(*args, **kwargs):
@@ -42,7 +59,11 @@ def smoke(candidate):
     with tempfile.TemporaryDirectory(prefix="pi-egregore-check-") as tmp:
         scratch = Path(tmp)
         settings = scratch / "settings.json"
-        settings.write_text(json.dumps({"packages": [str(candidate)]}), encoding="utf-8")
+        packages = [str(candidate)]
+        personal = Path(candidate) / "personal"
+        if (personal / "package.json").is_file():
+            packages.append(str(personal))
+        settings.write_text(json.dumps({"packages": packages}), encoding="utf-8")
         result = run("pi", "--offline", "--no-session", "--mode", "rpc", cwd=tmp,
                      env={**os.environ, "PI_CODING_AGENT_DIR": tmp},
                      input='{"type":"get_commands"}\n', capture_output=True)

@@ -108,7 +108,7 @@ function answerRows(questions: any[], details: any, result: any, theme: any, wid
       ...(note ? [theme.fg("muted", "Note: " + sanitizeDisplayText(note).replace(/\s+/g, " "))] : []),
       ...(details?.clarification && (!batch || details.activeQuestionIndex === index) ? [theme.fg("muted", "You asked: " + sanitizeDisplayText(details.clarification).replace(/\s+/g, " "))] : []),
     ];
-    rows.push(...toolRows({ theme, width, marker: "?", markerColor: accent, railColor: accent, name: theme.fg("text", "Asked"),
+    rows.push(...toolRows({ theme, width, marker: "?", markerColor: accent, railColor: accent, name: theme.style("Asked", { fg: accent, bold: true }), nameWidth: 5, bold: false,
       target: theme.fg("text", sanitizeDisplayText(q?.question || "Question").replace(/\s+/g, " ")),
       detail: status ? theme.fg("muted", status) : "", notes }));
   });

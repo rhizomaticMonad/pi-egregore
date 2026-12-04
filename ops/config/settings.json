@@ -7,6 +7,7 @@
         "+extensions/pi-tasks/index.ts"
       ]
     },
+    "@EGREGORE@/personal",
     {
       "source": "npm:pi-observational-memory",
       "extensions": [

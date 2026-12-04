@@ -58,7 +58,6 @@ test("packed private suite loads its declared entry points in an isolated Pi dir
     assert.ok(checkedHelpLinks > 0, "local help-link closure must not pass vacuously");
     assert.deepEqual(manifest.pi.extensions, [
       "./extensions/pi-egregore/index.ts", "./extensions/pi-tasks/index.ts", "./packages/pi-ask/extensions/questions.ts",
-      "./extensions/session-id.ts",
     ]);
     assert.ok(readFileSync(join(suite, "node_modules/pi-embeddable-frame/primitives.js"), "utf8"));
     command("pi", ["install", suite], { cwd: project, env });
@@ -84,13 +83,13 @@ test("packed private suite loads its declared entry points in an isolated Pi dir
       for (let load = 0; load < 2; load++) {
         const result = await loadExtensions(entries, project);
         assert.deepEqual(result.errors, [], `load ${load + 1}: ${JSON.stringify(result.errors)}`);
-        assert.equal(result.extensions.length, 4);
+        assert.equal(result.extensions.length, 3);
         const tools = result.extensions.flatMap(extension => [...extension.tools.keys()]);
         const commands = result.extensions.flatMap(extension => [...extension.commands.keys()]);
         assert.equal(tools.length, new Set(tools).size, "one owner per tool name");
         assert.equal(commands.length, new Set(commands).size, "one owner per command name");
         for (const name of ["tasks", "consult", "question_queue"]) assert.ok(tools.includes(name), name);
-        for (const name of ["composer", "egregore", "tasks", "questions", "sid"]) assert.ok(commands.includes(name), name);
+        for (const name of ["composer", "egregore", "tasks", "questions"]) assert.ok(commands.includes(name), name);
       }
       const tasksOnly = await loadExtensions([entries[1]], project);
       assert.deepEqual(tasksOnly.errors, [], "Tasks cold-loads without Egregore or Ask");

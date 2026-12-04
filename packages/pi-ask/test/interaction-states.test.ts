@@ -13,8 +13,8 @@ const keys = { enter: "\r", tab: "\t", skip: "\x13", review: "\x1b[13;5u", next:
 function form(count = 2) {
   return formWithQuestions(Array.from({ length: count }, (_, i) => ({ question: `Question ${i + 1}?`, label: `Topic ${i + 1}`, mode: "text", options: [] })));
 }
-function formWithQuestions(questions: QuestionDef[]) {
-  const tui = { terminal: { rows: 40 }, requestRender() {} };
+function formWithQuestions(questions: QuestionDef[], rows = 40) {
+  const tui = { terminal: { rows }, requestRender() {} };
   let result: any;
   const component = new TabbedQuestions(questions, questionViewport(tui), theme, getKeybindings(), value => { result = value; });
   const shell = frameQuestion(component, theme, tui);
@@ -102,6 +102,24 @@ test("choice focus is text-only without shifting rows; note alignment and bottom
   const editing = h.view().split("\n");
   const noteRow = editing.findIndex(line => line.includes("+ Note"));
   assert.equal(editing[noteRow + 1].indexOf("┏"), editing[noteRow].indexOf("+ Note"), "note editor shares note indentation");
+});
+
+test("+ Note keeps the frame height and footer at tall and compact heights", () => {
+  for (const rows of [40, 24]) {
+    const h = formWithQuestions([
+      { question: "Which project?", mode: "single-select", options: [
+        { label: "First option", value: "first", description: "First description" },
+        { label: "Second option", value: "second", description: "Second description" },
+      ] },
+      { question: "Why?", mode: "text", options: [] },
+    ], rows);
+    const before = h.view().split("\n");
+    h.shell.handleInput("+");
+    const after = h.view().split("\n");
+    assert.equal(after.length, before.length, `frame height at ${rows} rows`);
+    assert.equal(after.at(-1), before.at(-1), `bottom rail at ${rows} rows`);
+    assert.match(after.at(-2)!, /Save note/);
+  }
 });
 
 test("Review advertises only the available numbered edit shortcuts", () => {
