@@ -41,6 +41,22 @@ ops/dev/pi -e "$HOME/.pi/workspaces/pi-vim/index.ts"
 Arguments after the launcher are passed to Pi. Run it from a Rex pane if you
 are testing `/portal`, so `REX_SESSION` and `REX_BLOCK` are inherited.
 
+## Preview the changed surface
+
+A visible change is previewed by mounting the changed surface itself, not a
+screenshot. Preview modules live in `ops/dev/preview/` and run in the dev
+checkout:
+
+```sh
+ops/dev/pi -e ops/dev/preview/ask.ts
+```
+
+That opens the real Ask answer sheet with sample questions when the session
+starts; `/ask-preview` reopens it. Previews use the live host theme and the
+saved Ask appearance, start no model turn, and record nothing. Add
+`ops/dev/preview/<surface>.ts` for a changed surface that has none, open it in a
+Rex pane to the right, and tell the person what to try in it.
+
 ## Test on another machine
 
 Commit and push a WIP branch, then run it on the target:
