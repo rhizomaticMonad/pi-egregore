@@ -1,10 +1,16 @@
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 export const source = resolve(fileURLToPath(new URL("..", import.meta.url)));
+// The Composer's energy follows a shared file (energy.ts). Tests never read the person's: they
+// stand on a still one, so frames compare equal across time unless a test turns its own gyre.
+const stillEnergy = join(tmpdir(), `pi-egregore-still-energy-${process.pid}.json`);
+writeFileSync(stillEnergy, JSON.stringify({ version: 1, speed: "still", lap: 0 }));
+process.env.ENERGY_FILE = stillEnergy;
+process.on("exit", () => rmSync(stillEnergy, { force: true }));
 const install = join(homedir(), ".pi/agent/install");
 export const root = process.env.PI_EGREGORE_HOST_MODULES || process.env.PI_HOME_HOST_MODULES || join(install, "releases", readFileSync(join(install, "current-version"), "utf8").trim(), "node_modules");
 const host = join(root, "@earendil-works/pi-coding-agent/dist");

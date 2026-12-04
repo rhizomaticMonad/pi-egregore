@@ -25,6 +25,7 @@ import { EgregoreSounds } from "./sounds.ts";
 import {
   DEFAULTS, TIMING_ENTRY, RunClock, shouldAnimate,
   type EgregoreState, type Outcome, type Preferences, QUESTION_TOOLS, settling } from "./state.ts";
+import { composerEnergyMoving } from "./composer-style.ts";
 
 type EditorFactory = Parameters<ExtensionContext["ui"]["setEditorComponent"]>[0];
 const IDENTITY_WIDGET = "pi-egregore:dock";
@@ -196,14 +197,16 @@ export default function egregore(pi: ExtensionAPI) {
     const now = Date.now();
     const focused = activeEditor()?.focused ?? false;
     const taskAnimated = state.taskPanel?.tick(state, now, focused) ?? false;
-    const animated = shouldAnimate(state, now, focused) || taskAnimated || settling(state, now);
+    // The Composer's energy turns on the shared gyre while it stands (energy.ts).
+    const energized = composerEnergyMoving(state, now);
+    const animated = shouldAnimate(state, now, focused) || taskAnimated || settling(state, now) || energized;
     const second = Math.floor(now / 1000);
     if (state.promptDepth === 0 && (animated || (state.clock.timing && second !== lastSecond))) refresh();
     lastSecond = second;
     const transition = state.clock.transitionAt > 0 && now - state.clock.transitionAt < 800;
     // Moving frames redraw at one cadence so a reply and Tasks travel equally smoothly.
     const sweeping = taskAnimated || replySweeping(now, state.editorFocused?.() ?? true);
-    const delay = sweeping || animated && transition ? 40 : animated || themeLease.awaitingReload ? 100 : 1000;
+    const delay = sweeping || animated && transition ? 40 : energized ? 66 : animated || themeLease.awaitingReload ? 100 : 1000;
     timerDue = now + delay;
     timer = setTimeout(tick, delay);
     timer.unref();

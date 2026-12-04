@@ -11,6 +11,7 @@ import { calendarDay, sentTime, styledSentLabel } from "./sent-metadata.ts";
 import { COMPOSER_ICONS } from "./composer-icons.ts";
 import { appearanceBorder, appearanceRow, currentAppearanceState } from "./appearance-render.ts";
 import { emberStatus, statusWithTools } from "./composer-ember.ts";
+import { energizeRow, sharedGyre } from "./energy.ts";
 import { sessionBadge } from "./composer-title.ts";
 
 /** Padding yields in short/narrow panes; no animation changes geometry. */
@@ -57,9 +58,28 @@ export function composerMessageRail(theme: Theme, width: number, egregore: Egreg
   return composerRail(theme, width, left, right, true, border, center, COMPOSER_WEIGHT);
 }
 
-/** Motion belongs to the status marker, never the native input or the full perimeter. */
-export function composerFrame(_theme: Theme, rows: string[], _width: number, _egregore: EgregoreState, _now: number, _bottom = rows.length - 1): string[] {
-  return rows;
+/** Whether the Composer's rules wear the energy: its own frame, not Chronomancer's red mode
+ *  (a state signal) or the /egregore preview, whose selection highlights the frame colour. */
+export function composerEnergized(egregore: EgregoreState): boolean {
+  return egregore.prefs.enabled && !egregore.chronomancerDay && !egregore.footerPickerOpen;
+}
+/** Whether the energy turns: motion on, and the shared lap not still. */
+export function composerEnergyMoving(egregore: EgregoreState, now: number): boolean {
+  return composerEnergized(egregore) && egregore.prefs.motion !== "off" && egregore.layout?.motion !== "off"
+    && egregore.promptDepth === 0 && sharedGyre().moving(now);
+}
+
+/** The frame's rules wear the energy, turning on the wall clock in step with Chronomancer
+ *  (energy.ts). The native input and every label keep their own ink. With motion off the
+ *  energy stands where every still window's does; a dialog holds it where it was. */
+let heldTurn = 0;
+export function composerFrame(theme: Theme, rows: string[], width: number, egregore: EgregoreState, now: number, bottom = rows.length - 1): string[] {
+  if (!composerEnergized(egregore) || bottom < 1) return rows;
+  const moving = egregore.prefs.motion !== "off" && egregore.layout?.motion !== "off";
+  // A dialog pauses the energy where it stands rather than letting it jump.
+  const turn = !moving ? 0 : egregore.promptDepth > 0 ? heldTurn : (heldTurn = sharedGyre().turn(now));
+  const mode = theme.getColorMode();
+  return rows.map((row, y) => y <= bottom ? energizeRow(row, y, width, bottom + 1, turn, mode, visibleWidth) : row);
 }
 
 /** Public theme roles are also the contract used by pi-ask's standalone shell. */

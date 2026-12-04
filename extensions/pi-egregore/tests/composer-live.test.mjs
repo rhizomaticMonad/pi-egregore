@@ -14,6 +14,7 @@ const { composerStatus, composerStatusRows } = await jiti.import(join(source, "c
 const { createDock } = await jiti.import(join(source, "dock.ts"));
 const { appearanceBorder, appearanceColor } = await jiti.import(join(source, "appearance-render.ts"));
 const { appearanceDefaults } = await jiti.import(join(source, "appearance.ts"));
+const { energyAt } = await jiti.import(join(source, "energy.ts"));
 const { TuiMainScreen, TuiAltScreen, colorToHex, parseColor } = await import(pathToFileURL(join(root, "@earendil-works/pi-tui/dist/index.js")));
 const { getEditorTheme } = await import(pathToFileURL(join(root, "@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js")));
 function state() { return { prefs: { ...DEFAULTS, look: "composer" }, clock: new RunClock(), tools: new Map(), phase: "working", promptDepth: 0, compacting: false, lastInputAt: 0, editorFocused: () => true }; }
@@ -59,7 +60,7 @@ test("Pi accent stays on the composer border while model and selected thinking l
   } finally { cleanup(); }
 });
 
-test("the composer's side edges use the same frame color as its rails in both editor paths", () => {
+test("the composer's side edges and rails wear one energy in both editor paths", () => {
   const sgr = (row, at) => {
     // The color in effect where the border glyph at visible column `at` is drawn.
     let col = 0, color = "";
@@ -72,7 +73,6 @@ test("the composer's side edges use the same frame color as its rails in both ed
   };
   const egregore = state(); egregore.prefs.motion = "off"; egregore.thinkingLevel = () => "medium";
   egregore.layout = { ...FOOTER_DEFAULTS, appearance: appearanceDefaults(FOOTER_DEFAULTS) };
-  const expected = colorToHex(appearanceBorder(theme, egregore)).slice(1).match(/../g).map(h => parseInt(h, 16)).join(",");
   assert.equal(colorToHex(appearanceBorder(theme, egregore)), colorToHex(theme.colors.accent), "the Composer frame is the user's accent");
   const tui = { terminal: { rows: 40 }, requestRender() {} };
   const fullCtx = { ...ctx, cwd: "/tmp", model: { id: "test-model" }, getContextUsage: () => ({ percent: 24, contextWindow: 200000 }) };
@@ -83,15 +83,20 @@ test("the composer's side edges use the same frame color as its rails in both ed
   try {
     for (const editor of [native, vim]) {
       const rows = editor.render(60);
-      assert.equal(sgr(rows[0], 0), expected, "top-left corner");
+      // Motion off: the energy stands at turn 0, where every still window's does.
+      const w = visibleWidth(rows[0]) - 1, h = rows.findIndex(row => plain(row).startsWith("┗")) + 1;
+      const energy = (x, y) => energyAt(x, y, w, h, 0).join(",");
+      assert.equal(sgr(rows[0], 0), energy(0, 0), "top-left corner");
+      assert.equal(sgr(rows[h - 1], w - 1), energy(w - 1, h - 1), "bottom-right corner");
       const sides = rows.filter(row => plain(row).startsWith("┃"));
       assert.ok(sides.length > 0);
       for (const row of sides) {
-        assert.equal(sgr(row, 0), expected, `left edge: ${JSON.stringify(row)}`);
+        const y = rows.indexOf(row);
+        assert.equal(sgr(row, 0), energy(0, y), `left edge: ${JSON.stringify(row)}`);
         // The place keeps the last cell blank for the host's scrollbar, so the
         // right rule is one cell in from the row's own width.
         assert.equal(plain(row).at(-1), " ", `rail stays blank: ${JSON.stringify(row)}`);
-        assert.equal(sgr(row, visibleWidth(row) - 2), expected, `right edge: ${JSON.stringify(row)}`);
+        assert.equal(sgr(row, visibleWidth(row) - 2), energy(w - 1, y), `right edge: ${JSON.stringify(row)}`);
       }
     }
   } finally { cleanup(); }

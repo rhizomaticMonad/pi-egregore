@@ -6,6 +6,8 @@ This file records source-workspace increments. It is not a published-release ann
 
 ### Current pending source work
 
+- The Composer's frame wears **energy**: Chronomancer's depth palette (red, orange, yellow, green, blue, purple, joined through OKLab) turning round its rules. The turn is the wall clock's, `unix seconds ÷ lap`, so the Composer and every Chronomancer window show the same colours at the same moment; the lap is read from the energy file Chronomancer's `:settings` keeps (`~/.config/energy.json`, or `$XDG_CONFIG_HOME`, or `$ENERGY_FILE`; seven seconds when there is none) and followed within a second, a new speed easing into step. Labels, the status marker and the draft keep their own ink. `motion off` stands it still, a dialog holds it where it was, and Chronomancer's red day mode and the `/egregore` preview keep their own frame colour. The Composer redraws about fifteen times a second while the energy turns.
+
 - Tool runs now keep their blank separator rows around thinking frames. An assistant turn that draws a thinking block (shown, or the default `Thinking...` label when hidden) is no longer mistaken for an invisible tool-call-only turn, so spacing no longer depends on whether a turn began with text or thinking. Turns that draw no rows still stay inside one run: the message adapter reads the host's own content-container fact instead of inferring visibility from the first block's type.
 
 - The Ask form keeps the frame height it had before the note editor opens, so `+` no longer pushes the transcript while a question is waiting. The collapsed Asked notice gives its label the same accent as the answer check and tightens the label gutter.
