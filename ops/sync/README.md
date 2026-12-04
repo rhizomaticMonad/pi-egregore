@@ -19,7 +19,7 @@ The job never syncs credentials, updates Pi itself or restarts Pi. Updating Pi i
 `ops/config/` is the single authority for what every machine should look like:
 
 - `settings.json` holds the shared keys: `packages`, `extensions`, `skills`, `prompts`, `theme`, `defaultTools` and the display preferences. Keys the file does not name, such as `deviceId`, `defaultProvider`, `defaultModel` and `lastChangelogVersion`, are left untouched, so device state survives.
-- `settings.json` also loads `@EGREGORE@/personal`, the release's second package for portable personal extensions. Its own `egregoreSync.requiredCommands` (`sid`, `context`, `diff`) join the same offline smoke, so a release that drops one does not activate.
+- `settings.json` also loads `@EGREGORE@/personal`, the release's second package for portable personal extensions. Its own `egregoreSync.requiredCommands` (`sid`, `context`, `diff`) join the same offline smoke; the root release contract names them too, so deleting the package fails the check.
 - `themes/` holds the custom themes, currently the Rex pair generated on the Mac by `~/.pi/agent/scripts/rex-theme.mjs`. Copying them here is how Linux machines get the same colors.
 - `prefs/` holds the Egregore appearance authority: `pi-egregore.json` (footer, Composer rails and customisation), `pi-composer.json` and `pi-tasks.json`. Appearance is not machine state, so the release owns these files and a local `/egregore` change is overwritten on the next sync.
 - `skills/` holds skills that should exist on every machine.

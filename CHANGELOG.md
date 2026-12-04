@@ -10,7 +10,7 @@ This file records source-workspace increments. It is not a published-release ann
 
 - The Ask form keeps the frame height it had before the note editor opens, so `+` no longer pushes the transcript while a question is waiting. The collapsed Asked notice gives its label the same accent as the answer check and tightens the label gutter.
 
-- The checkout ships a second `personal/` package for portable extensions used on every synced machine: `/sid`, the context meter and `/diff`. `/sid` copies the current session's ID for `pi --resume` or a bug report, and still prints the ID when the host has no clipboard. The shared settings load the package beside the suite, and its declared commands join the sync's activation check; the suite's own manifest no longer carries `/sid`.
+- The checkout ships a second `personal/` package for portable extensions used on every synced machine: `/sid`, the context meter and `/diff`. `/sid` copies the current session's ID for `pi --resume` or a bug report, and still prints the ID when the host has no clipboard. The shared settings load the package beside the suite, and its declared commands join the sync's activation check; the release contract names them too, so deleting the personal package cannot bypass the check.
 
 - Removed Composer microphone dictation entirely: no `/dictate`, rail control, recording, transcription or model download. Notification sounds are unchanged.
 

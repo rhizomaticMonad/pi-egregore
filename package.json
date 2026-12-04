@@ -60,7 +60,7 @@
     ]
   },
   "egregoreSync": {
-    "requiredCommands": ["egregore", "tasks", "questions", "btw", "paths"]
+    "requiredCommands": ["egregore", "tasks", "questions", "btw", "paths", "sid", "context", "diff"]
   },
   "dependencies": {
     "pi-agent-contracts": "0.1.0",
