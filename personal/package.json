@@ -10,7 +10,8 @@
       "./context/index.ts",
       "./pi-diff/index.ts",
       "./plan-ledger/index.ts",
-      "./portal/index.ts"
+      "./portal/index.ts",
+      "./recall/index.ts"
     ]
   },
   "egregoreSync": {
