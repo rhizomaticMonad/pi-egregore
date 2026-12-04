@@ -4,10 +4,11 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { jiti, source, root, theme, plain, visibleWidth } from "./host.mjs";
 const { ActivityBlocks, toolLocation } = await jiti.import(join(source, "activity-blocks.ts"));
+const { SentMessageFrames } = await jiti.import(join(source, "sent-messages.ts"));
 const { placeWidth, railRows } = await jiti.import(join(source, "../../lib/frame.ts"));
 const { composerFrame, composerRail, composerSurface } = await jiti.import(join(source, "composer-style.ts"));
 const { DEFAULTS, RunClock } = await jiti.import(join(source, "state.ts"));
-const { ToolExecutionComponent } = await import(pathToFileURL(join(root, "@earendil-works/pi-coding-agent/dist/index.js")));
+const { AssistantMessageComponent, ToolExecutionComponent } = await import(pathToFileURL(join(root, "@earendil-works/pi-coding-agent/dist/index.js")));
 const { Container, Text, TuiMainScreen, TuiAltScreen, CURSOR_MARKER } = await import(pathToFileURL(join(root, "@earendil-works/pi-tui/dist/index.js")));
 const ui = { requestRender() {} };
 let id = 0;
@@ -15,6 +16,7 @@ function tool(name, args = {}, definition) { return new ToolExecutionComponent(n
 function result(node, text, error = false, partial = false) { node.updateResult({ content: [{ type: "text", text }], isError: error }, partial); }
 const text = rows => rows.map(plain).join("\n");
 function click(node, rows, y = 0, x = 2, width = 90) { return node.handleMouse({ type: "click", button: "left", x, y, width, height: rows.length, screenX: x, screenY: y, shift: false, alt: false, ctrl: false }); }
+const assistant = (content, hide = false) => new AssistantMessageComponent({ role: "assistant", content, stopReason: "stop", model: "test", provider: "test", timestamp: 1 }, hide);
 
 test("adjacent tool calls are one run of rows: identity, counts, live output, expansion", () => {
   const root = new Container(), a = tool("read", { path: "a.ts" }), b = tool("edit", { path: "a.ts" });
@@ -39,6 +41,47 @@ test("adjacent tool calls are one run of rows: identity, counts, live output, ex
     a.setExpanded(true); assert.match(text(a.render(90)), /line 19/, "native keyboard expansion works");
   } finally { blocks.dispose(); }
   assert.equal(a.render, original[0]); assert.equal(b.render, original[1]);
+});
+
+test("a drawn assistant frame separates tool runs whatever its first block is", () => {
+  const cases = [
+    ["thinking only", [{ type: "thinking", thinking: "Let me think about this." }], false],
+    ["thinking then text", [{ type: "thinking", thinking: "Let me think." }, { type: "text", text: "Here is the answer." }], false],
+    ["hidden thinking label", [{ type: "thinking", thinking: "Let me think." }], true],
+    ["text only", [{ type: "text", text: "Here is the answer." }], false],
+  ];
+  for (const density of ["spaced", "compact"]) for (const [label, content, hide] of cases) {
+    const root = new Container(), a = tool("read", { path: "a.ts" }), b = tool("edit", { path: "b.ts" }), message = assistant(content, hide);
+    root.addChild(a); root.addChild(message); root.addChild(b);
+    a.markExecutionStarted(); b.markExecutionStarted(); result(a, "one\ntwo"); result(b, "ok");
+    const prefs = { density, messageTime: "off", timestamps: "24h" };
+    const blocks = new ActivityBlocks(() => theme, () => {}, () => "semantic", () => undefined, () => density), frames = new SentMessageFrames();
+    try {
+      blocks.sync(root); frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs }));
+      const rows = root.render(60).map(plain).map(row => row.trimEnd());
+      const top = rows.findIndex(row => row.startsWith("┏ Assistant")), bottom = rows.findIndex(row => row.startsWith("┗"));
+      assert.ok(top > 1 && bottom > top, `${label}/${density}: the assistant frame is drawn`);
+      assert.equal(rows[top - 1], "", `${label}/${density}: a blank row separates the run from the frame`);
+      assert.match(rows[top - 2], /Read/, `${label}/${density}: the preceding tool row is intact`);
+      assert.equal(rows[bottom + 1], "", `${label}/${density}: a blank row separates the frame from the next run`);
+      assert.match(rows[bottom + 2], /Edit/, `${label}/${density}: the following tool row is intact`);
+    } finally { frames.dispose(); blocks.dispose(); }
+  }
+});
+
+test("an assistant turn that draws no rows still stays inside one tool run", () => {
+  const root = new Container(), a = tool("read", { path: "a.ts" }), b = tool("edit", { path: "b.ts" });
+  const message = assistant([{ type: "toolCall", id: "call-tool-only", name: "read", arguments: { path: "a.ts" } }]);
+  root.addChild(a); root.addChild(message); root.addChild(b);
+  a.markExecutionStarted(); b.markExecutionStarted(); result(a, "one\ntwo"); result(b, "ok");
+  const blocks = new ActivityBlocks(() => theme, () => {}), frames = new SentMessageFrames();
+  try {
+    blocks.sync(root); frames.sync(root, () => theme, () => "Assistant");
+    const rows = root.render(90).map(plain);
+    assert.equal(rows.length, 4, "one run: spacer, two rows, spacer");
+    assert.match(rows[1], /Read/); assert.match(rows[2], /Edit/);
+    assert.doesNotMatch(rows.join("\n"), /Assistant/);
+  } finally { frames.dispose(); blocks.dispose(); }
 });
 
 test("short output needs no expansion hint; full commands and Unicode targets survive expansion", () => {

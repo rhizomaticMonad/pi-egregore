@@ -195,7 +195,7 @@ result; copy nothing from the patch path.
 | `TuiAltScreen.prototype.getSelectionBounds/getSelectionColumns/getActiveSelectionText` | `native/selection.ts` | native selection text |
 | Pi 1.6 rendered overlay layout records | `native/selection.ts` | native selection text |
 | `TuiAltScreen.prototype.render/doRender`, `TuiMainScreen.prototype.doRender`, instance `terminal.write/hideCursor/showCursor` | `paint-guard.ts` | unclipped repaint |
-| `UserMessageComponent` / `AssistantMessageComponent` prototype `render` | `native-message-adapter.ts`, `sent-messages.ts` | native message layout |
+| `UserMessageComponent` / `AssistantMessageComponent` prototype `render`, assistant own `lastMessage`, `isStreaming`, `contentContainer.children` | `native-message-adapter.ts`, `sent-messages.ts` | native message layout |
 | `create*ToolDefinition("")` factories, compared by identity | `activity-blocks.ts` | every card stays native |
 
 Upgrade procedure: run `node --test tests/host-shapes.test.mjs` against the new

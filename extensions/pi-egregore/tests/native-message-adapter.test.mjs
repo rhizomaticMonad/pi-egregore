@@ -13,13 +13,21 @@ const message = (content = [{ type: "text", text: "Reply" }]) => ({ role: "assis
 test("native compatibility facts are typed, read-only and refreshed through streaming updates", () => {
   const user = new UserMessageComponent("Words 界面"), assistant = new AssistantMessageComponent();
   assert.deepEqual(nativeMessageFacts(user), { kind: "user", text: "Words 界面" });
-  assert.deepEqual(nativeMessageFacts(assistant), { kind: "assistant", streaming: false, calls: [] });
+  assert.deepEqual(nativeMessageFacts(assistant), { kind: "assistant", streaming: false, calls: [], drawsRows: false });
   const data = message([{ type: "thinking", thinking: " " }, { type: "text", text: "Reply" }, { type: "toolCall", id: "c1", name: "read", arguments: { path: "synthetic.txt" } }]);
   assistant.updateContent(data, true); const before = JSON.stringify(data);
-  assert.deepEqual(nativeMessageFacts(assistant), { kind: "assistant", streaming: true, timestamp: 1234, firstVisible: "text", calls: [{ id: "c1" }] });
+  assert.deepEqual(nativeMessageFacts(assistant), { kind: "assistant", streaming: true, timestamp: 1234, firstVisible: "text", calls: [{ id: "c1" }], drawsRows: true });
   assistant.updateContent(message([{ type: "thinking", thinking: "Thinking" }]), false);
   assert.equal(nativeMessageFacts(assistant).firstVisible, "thinking");
+  assert.equal(nativeMessageFacts(assistant).drawsRows, true, "a thinking frame draws rows even when text does not follow");
   assert.equal(nativeMessageFacts(assistant).streaming, false); assert.equal(JSON.stringify(data), before);
+  assistant.updateContent(message([{ type: "toolCall", id: "c2", name: "read", arguments: {} }]), false);
+  const toolOnly = nativeMessageFacts(assistant);
+  assert.equal(toolOnly?.firstVisible, undefined);
+  assert.equal(toolOnly?.drawsRows, false, "a tool-call-only turn draws no rows");
+  assert.deepEqual(toolOnly?.calls, [{ id: "c2" }]);
+  assistant.updateContent({ ...message([]), stopReason: "error" }, false);
+  assert.equal(nativeMessageFacts(assistant).drawsRows, true, "a native terminal error row draws even without visible content");
   assert.equal(nativeMessageFacts(new Text("Not a message")), undefined);
 });
 
@@ -30,6 +38,11 @@ test("incompatible private fields and throwing accessors fail closed without cas
   Reflect.set(assistant, "isStreaming", false);
   Object.defineProperty(assistant, "lastMessage", { configurable: true, get() { throw Error("host drift"); } });
   assert.equal(nativeMessageFacts(assistant), undefined);
+  const noContainer = new AssistantMessageComponent(message());
+  Reflect.deleteProperty(noContainer, "contentContainer");
+  const facts = nativeMessageFacts(noContainer);
+  assert.equal(facts?.kind, "assistant");
+  assert.equal(facts.drawsRows, undefined, "an unknown content-container shape assumes rows instead of merging runs");
 });
 
 test("unsupported content/invalid blocks fall back; unknown timestamps are omitted, never fabricated", () => {

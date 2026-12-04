@@ -4,7 +4,7 @@ Available in Composer after a fresh Pi process. Rendering uses no classifier, ne
 
 ## Collapsed: one row per call
 
-A collapsed call is a single row on a left rail: status marker, tool name, target, and a quiet detail at the right edge. Adjacent calls share the rail and read as one block, with a blank line before and after the run. Assistant turns that show no text don't break a run.
+A collapsed call is a single row on a left rail: status marker, tool name, target, and a quiet detail at the right edge. Adjacent calls share the rail and read as one block, with a blank line before and after the run. Assistant turns that draw no rows (tool calls only, for example) don't break a run; a visible thinking frame does.
 
 ```
 ┃ ✓ Read     extensions/pi-tasks/typography.ts          22 lines

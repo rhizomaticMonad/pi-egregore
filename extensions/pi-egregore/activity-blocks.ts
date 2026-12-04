@@ -165,9 +165,12 @@ export class ActivityBlocks {
       const children = (node as Component & { children?: Component[] }).children;
       if (!Array.isArray(children)) return;
       const tool = (child?: Component) => child instanceof ToolExecutionComponent && !!info(child);
-      // An assistant turn with no visible text (only tool calls, or hidden thinking)
-      // draws nothing, so calls on either side of it still read as one run.
-      const silent = (child?: Component) => { const facts = child && nativeMessageFacts(child); return facts?.kind === "assistant" && facts.firstVisible !== "text"; };
+      // Only an assistant turn that draws no rows (tool calls only, or an empty
+      // hidden-thinking turn) may sit inside a run. A visible thinking frame is a
+      // message like any other: inferring silence from `firstVisible` pulled tool
+      // rows against that frame and made spacing depend on whether the turn began
+      // with text or thinking.
+      const silent = (child?: Component) => { const facts = child && nativeMessageFacts(child); return facts?.kind === "assistant" && facts.drawsRows === false; };
       const neighbour = (i: number, step: number) => { let j = i + step; while (silent(children[j])) j += step; return children[j]; };
       children.forEach((child, i) => {
         if (tool(child)) this.runEdges.set(child as ToolExecutionComponent, { first: !tool(neighbour(i, -1)), last: !tool(neighbour(i, 1)) });

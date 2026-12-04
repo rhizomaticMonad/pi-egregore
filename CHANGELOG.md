@@ -6,6 +6,8 @@ This file records source-workspace increments. It is not a published-release ann
 
 ### Current pending source work
 
+- Tool runs now keep their blank separator rows around thinking frames. An assistant turn that draws a thinking block (shown, or the default `Thinking...` label when hidden) is no longer mistaken for an invisible tool-call-only turn, so spacing no longer depends on whether a turn began with text or thinking. Turns that draw no rows still stay inside one run: the message adapter reads the host's own content-container fact instead of inferring visibility from the first block's type.
+
 - Removed Composer microphone dictation entirely: no `/dictate`, rail control, recording, transcription or model download. Notification sounds are unchanged.
 
 - The live Composer editor path (Egregore's own `ComposerEditor`, used when the host editor is not dressed) kept its own two-cell inner padding, so its draft still sat one column right of framed message text after the dressed path was fixed. Both paths now give the editor one inner cell inside the frame's rail, so every Composer starts its draft on column 2 with the text of a framed message. Mouse mapping and copy selection follow the new column.
