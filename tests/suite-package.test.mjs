@@ -35,6 +35,7 @@ test("packed private suite loads its three entry points in an isolated Pi direct
     assert.ok(paths.includes("node_modules/pi-agent-contracts/src/dock.ts"));
     assert.ok(paths.includes("node_modules/pi-embeddable-frame/primitives.js"));
     assert.ok(paths.includes("packages/pi-ask/extensions/questions.ts"));
+    assert.ok(!paths.includes("extensions/pi-egregore/dictation.ts"), "the removed capture module is not shipped");
     assert.ok(!paths.some(path => path.includes("/tests/") || path.includes("/test/") || path.includes("auth.json")));
     assert.ok(!paths.some(path => path.startsWith("node_modules/@earendil-works/")), "host packages must not be bundled");
     assert.ok(!paths.some(path => path.startsWith("eval/") && path !== "eval/harness/README.md"), "only the harness reference guide is packaged, never executable fixtures/review records");
@@ -71,6 +72,8 @@ test("packed private suite loads its three entry points in an isolated Pi direct
     assert.equal(response?.success, true, "the real Pi process loads the packed suite");
     const packageCommands = response.data.commands.filter(entry => entry.source === "extension" && entry.sourceInfo?.origin === "package");
     assert.ok(packageCommands.every(entry => entry.sourceInfo.baseDir === suite), "commands come from one packed suite");
+    assert.ok(packageCommands.some(entry => entry.name === "sounds"), "notification playback is still registered");
+    assert.ok(!packageCommands.some(entry => entry.name === "dictate"), "dictation is not registered");
 
     const previous = process.env.PI_CODING_AGENT_DIR;
     process.env.PI_CODING_AGENT_DIR = agent;

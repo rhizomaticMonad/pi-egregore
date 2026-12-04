@@ -126,7 +126,7 @@ Revert projection registration and contract additions together. Keep NativeHost 
 
 ## Phase 3 — Remove dictation completely
 
-Implement the scope in [DICTATION-REMOVAL.md](DICTATION-REMOVAL.md).
+Implemented in source; see [DICTATION-REMOVAL.md](DICTATION-REMOVAL.md) for scope.
 
 ### Verification
 

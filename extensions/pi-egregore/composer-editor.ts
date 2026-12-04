@@ -4,7 +4,6 @@ import { isKeyRelease, sliceByColumn, truncateToWidth, visibleWidth, type Editor
 import { composerBottomRail, composerEdge, composerFrame, composerMessageRail, composerPadding, composerSurface } from "./composer-style.ts";
 import { placeWidth, railRows, RAIL } from "../../lib/frame.ts";
 import { appearanceBorder } from "./appearance-render.ts";
-import { dictationSpan } from "./dictation.ts";
 import { forgetCopyProjection, projectFrameCopy, rememberCopyProjection } from "./native/copy-projection.ts";
 import type { EgregoreState } from "./state.ts";
 
@@ -24,8 +23,6 @@ export function dressComposerEditor(editor: EditorComponent, ctx: () => Extensio
   const canFrame = oldPadding !== undefined && typeof padded.setPaddingX === "function";
   let appliedPadding = oldPadding;
   let active = true, framed = false, verticalPad = 0, nativeBottom = 0, copyRevision = 0;
-  // Clicks are resolved against the rail row this wrapper actually painted.
-  let bottomRail = "", bottomRailWidth = -1;
   const render = function(width: number): string[] {
     // A queued paint may retain this wrapper after cleanup. Use native rendering, not stale session state.
     if (!active) return original.render.call(editor, width);
@@ -35,7 +32,6 @@ export function dressComposerEditor(editor: EditorComponent, ctx: () => Extensio
     const box = width;
     width = placeWidth(width);
     verticalPad = 0;
-    bottomRailWidth = -1;
     framed = canFrame && (egregore.footerPickerOpen || egregore.prefs.enabled) && box >= 8;
     if (canFrame) {
       const nativeWidth = framed ? width - 2 : Math.max(3, width);
@@ -81,9 +77,7 @@ export function dressComposerEditor(editor: EditorComponent, ctx: () => Extensio
       result.push(composerSurface(theme, edge + composerSurface(theme, safe, inner, true) + edge, width));
     }
     if (verticalPad) result.push(blank);
-    bottomRail = composerBottomRail(theme, width, egregore, ctx(), mode, bottomHint);
-    bottomRailWidth = width;
-    result.push(bottomRail);
+    result.push(composerBottomRail(theme, width, egregore, ctx(), mode, bottomHint));
     for (const line of lines.slice(bottom + 1)) result.push(composerSurface(theme, " " + line + " ", width, true));
     const rendered = railRows(composerFrame(theme, result, width, egregore, now(), bottom + 2 * verticalPad), box);
     return rememberCopyProjection(editor, box, rendered,
@@ -99,18 +93,6 @@ export function dressComposerEditor(editor: EditorComponent, ctx: () => Extensio
   const handleMouse = function(event: TuiMouseEvent) {
     if (!active || !framed) return original.handleMouse?.call(editor, event);
     const bottom = nativeBottom + 2 * verticalPad;
-    if (event.type === "click" && event.y === bottom) {
-      const dictation = egregore.dictation;
-      if (dictation && bottomRailWidth === placeWidth(event.width) && egregore.mouseReporting?.() !== false && !egregore.layout?.appearance) {
-        const icons = egregore.layout?.icons === "plain" ? "plain" : "nerd";
-        const span = dictationSpan(bottomRail, dictation.label(icons), icons);
-        if (span && event.x >= span.start && event.x < span.end) {
-          // The mic is operational: clicking it must not move keyboard focus.
-          void dictation.toggle();
-          return { handled: true };
-        }
-      }
-    }
     if (verticalPad && (event.y === 1 || event.y === bottom - 1) && event.type === "click") return { handled: true, focus: true };
     return original.handleMouse?.call(editor, { ...event, x: Math.max(0, event.x - 1),
       y: event.y > bottom ? event.y - 2 * verticalPad : Math.max(0, event.y - verticalPad),

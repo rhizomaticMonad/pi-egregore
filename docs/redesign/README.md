@@ -1,6 +1,6 @@
 # Calm Core redesign
 
-**Status:** NativeHost and semantic clean copy (phases 1–2) are implemented in the isolated redesign worktree. Presets, dictation removal, the core/auxiliary split and Work Record remain proposed and separately authorized.
+**Status:** NativeHost and semantic clean copy (phases 1–2) and dictation removal are implemented. Presets, the core/auxiliary split and Work Record remain proposed.
 
 This is the implementation design for the next Egregore increment. It keeps Pi as the agent runtime and preserves the native editor, Vim instance, session tree, Ask semantics and Tasks ownership. The goal is a polished general-purpose agent environment for coding, reading and learning—not a programming-only workbench.
 

@@ -2,6 +2,10 @@
 
 **Current state (2026-10-25):** `~/.pi/agent/settings.json` loads `/Users/jordan/code/pi-egregore`. The old personal `~/.pi/agent/extensions/pi-home/` was deleted at the user's request and its exclusion removed; the old personal Tasks directory and its exclusion remain. No new backup was made for this cleanup. The migration steps below describe the **2026-10-09 historical switch**, not current settings or an executable rollback. Start a fresh Pi process after settings changes; do not load both generations concurrently.
 
+## Composer dictation removal — Unreleased
+
+`/dictate` and the Composer microphone have been removed with no replacement or compatibility alias. There is no preference or session migration. Existing speech model caches and system audio tools are left untouched; notification sounds are unchanged.
+
 ## Pi Egregore rename — 2026-10-25
 
 The canonical local checkout is now `~/code/pi-egregore`, the package name is `pi-egregore`, and the UI entry is `extensions/pi-egregore/index.ts`. Local compatibility symlinks at the former checkout and extension paths keep existing sessions and external references from immediately breaking; the manifest loads only the new entry. These local aliases are not a second installation.

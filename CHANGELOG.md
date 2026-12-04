@@ -6,6 +6,8 @@ This file records source-workspace increments. It is not a published-release ann
 
 ### Current pending source work
 
+- Removed Composer microphone dictation entirely: no `/dictate`, rail control, recording, transcription or model download. Notification sounds are unchanged.
+
 - The live Composer editor path (Egregore's own `ComposerEditor`, used when the host editor is not dressed) kept its own two-cell inner padding, so its draft still sat one column right of framed message text after the dressed path was fixed. Both paths now give the editor one inner cell inside the frame's rail, so every Composer starts its draft on column 2 with the text of a framed message. Mouse mapping and copy selection follow the new column.
 
 - The Tasks dock lists open work only. Finished and dropped tasks are history: the summary still counts them and `/tasks` still browses them, but the dock no longer spends a row on a finished task. A finished phase now collapses to one header row (`✓ Research`), so a plan's shape survives its own progress, and the settings example matches. A finished row published by another host still reads struck through.

@@ -41,6 +41,15 @@ test("Pi accent stays on the composer border while model and selected thinking l
       assert.deepEqual(rendered.map(rows => rows.slice(0, -1).map(plain)), Array(levels.length).fill(rendered[0].slice(0, -1).map(plain)), "input geometry and content stay unchanged");
       assert.ok(rendered.every(rows => rows.join("").split(CURSOR_MARKER).length - 1 === 1), "IME cursor survives");
       assert.equal(editor.getText(), "draft 界面");
+      for (const icons of ["plain", "nerd"]) {
+        egregore.layout = { ...FOOTER_DEFAULTS, icons };
+        for (const width of [24, 40, 90, 140]) {
+          const rail = editor.render(width).map(plain).find(row => row.startsWith("┗"));
+          assert.ok(rail, `bottom rail renders at ${width} columns`);
+          assert.doesNotMatch(rail, /\b(?:mic|REC)\b|\u{f036c}/u);
+        }
+      }
+      egregore.layout = undefined;
     }
     egregore.prefs.motion = "work"; egregore.clock.begin(1000); egregore.lastInputAt = 0;
     level = "low"; const movingLow = vim.render(85);

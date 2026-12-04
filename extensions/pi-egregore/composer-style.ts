@@ -98,16 +98,7 @@ export function composerBottomRail(theme: Theme, width: number, egregore: Egrego
   egregore.appearanceMode = mode;
   if (egregore.layout?.appearance) return composerSurface(theme, appearanceRow(theme, width, egregore, "bottom", Date.now(), nativeHint), width);
   const border = appearanceBorder(theme, egregore);
-  // Only a viewport TUI dispatches pointer clicks, and the widest state must
-  // survive a centered Vim label; narrower or clickless terminals use /dictate.
-  const dictation = (egregore.mouseReporting?.() ?? true) && width >= 40 ? egregore.dictation : undefined;
   const icons = egregore.layout?.icons === "plain" ? "plain" : "nerd";
-  const mic = dictation?.label(icons) ?? "";
-  const phase = dictation?.phase();
-  const micText = mic ? theme.style(mic, {
-    fg: phase === "recording" ? theme.colors.warning : phase === "unavailable" ? theme.colors.error : border,
-    bold: phase === "recording",
-  }) : "";
   const meta = egregore.layout?.railDetails !== "off";
   const left = meta && egregore.layout?.directory !== "off"
     ? quietFrameLabel(theme, ` ${icons === "plain" ? "" : `${COMPOSER_ICONS.directory} `}${homePath(context.cwd || "")} `, border) : "";
@@ -116,13 +107,12 @@ export function composerBottomRail(theme: Theme, width: number, egregore: Egrego
   // Reserve the right half around a centered Vim label. Shorten the model first
   // so the level is not silently clipped when a provider has a long model name.
   const level = thinking;
-  const available = Math.max(0, Math.floor(width / 2) - Math.ceil(visibleWidth(mode ? ` ${clean(mode)} ` : "") / 2) - 2 - visibleWidth(micText));
+  const available = Math.max(0, Math.floor(width / 2) - Math.ceil(visibleWidth(mode ? ` ${clean(mode)} ` : "") / 2) - 2);
   const modelName = model ? fitLabel(model, Math.max(0, available - visibleWidth(level) - (level ? 5 : 2))) : "";
   const detail = [modelName, level].filter(Boolean).join(" · ");
-  // The mic leads the right slot, so tail truncation can never hide the control.
-  const right = micText + (nativeHint || (detail ? modelName
+  const right = nativeHint || (detail ? modelName
     ? theme.style(` ${modelName} `, { fg: border }) + (level ? quietFrameLabel(theme, `· ${level} `, border) : "")
-    : quietFrameLabel(theme, ` ${level} `, border) : ""));
+    : quietFrameLabel(theme, ` ${level} `, border) : "");
   const center = mode ? theme.style(` ${clean(mode)} `, { fg: border, bold: true }) : "";
   return composerRail(theme, width, left, right, false, border, center, COMPOSER_WEIGHT);
 }

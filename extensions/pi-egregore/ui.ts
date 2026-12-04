@@ -8,7 +8,6 @@ import {
 } from "@earendil-works/pi-tui";
 import { homedir } from "node:os";
 import type { EgregoreState } from "./state.ts";
-import { dictationSpan } from "./dictation.ts";
 import { forgetCopyProjection, projectFrameCopy, rememberCopyProjection } from "./native/copy-projection.ts";
 import { composerBottomRail, composerEdge, composerFrame, composerMessageRail, composerPadding, composerSurface } from "./composer-style.ts";
 import { appearanceBorder } from "./appearance-render.ts";
@@ -44,8 +43,6 @@ export class ComposerEditor extends CustomEditor {
   private hiddenAbove = 0;
   private hiddenBelow = 0;
   private lastRenderWidth = 0;
-  private bottomRail = "";
-  private railWidth = -1;
   private copyRevision = 0;
 
   constructor(tui: TUI, theme: EditorTheme, kb: KeybindingsManager,
@@ -125,11 +122,7 @@ export class ComposerEditor extends CustomEditor {
       result.push(composerSurface(theme, edge + composerSurface(theme, safe, inner, true) + edge, width));
     }
     if (this.verticalPad) result.push(blank);
-    // Clicks are resolved against the row that was actually painted.
-    const bottomRail = this.rail(width, false, bottomRight);
-    this.bottomRail = bottomRail;
-    this.railWidth = width;
-    result.push(bottomRail);
+    result.push(this.rail(width, false, bottomRight));
     for (const line of lines.slice(this.baseBottom + 1)) result.push(composerSurface(theme, " " + line + " ", width, true));
     const rows = railRows(composerFrame(theme, result, width, this.homeState, now, this.baseBottom + 2 * this.verticalPad), box);
     return rememberCopyProjection(this, box, rows,
@@ -141,18 +134,6 @@ export class ComposerEditor extends CustomEditor {
   override handleMouse(event: TuiMouseEvent) {
     if (!this.framed || this.lastRenderWidth < 8) return super.handleMouse(event);
     const bottom = this.baseBottom + 2 * this.verticalPad;
-    if (event.type === "click" && event.y === bottom) {
-      const dictation = this.homeState.dictation;
-      if (dictation && this.railWidth === placeWidth(event.width) && this.homeState.mouseReporting?.() !== false && !this.homeState.layout?.appearance) {
-        const icons = this.homeState.layout?.icons === "plain" ? "plain" : "nerd";
-        const span = dictationSpan(this.bottomRail, dictation.label(icons), icons);
-        if (span && event.x >= span.start && event.x < span.end) {
-          // The rail control is operational: it never takes keyboard focus from the draft.
-          void dictation.toggle();
-          return { handled: true };
-        }
-      }
-    }
     const paddingRow = this.verticalPad && (event.y === 1 || event.y === bottom - 1);
     if (paddingRow && event.type === "click") return { handled: true, focus: true };
     return super.handleMouse({

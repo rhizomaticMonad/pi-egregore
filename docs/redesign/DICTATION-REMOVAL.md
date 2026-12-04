@@ -1,6 +1,6 @@
 # Complete dictation removal
 
-**Status:** Proposed implementation scope. Dictation remains present in the worktree until this slice is explicitly authorized.
+**Status:** Implemented in source. This document records the scope and verification criteria for the removal.
 
 ## Decision
 

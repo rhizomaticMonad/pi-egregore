@@ -1,8 +1,6 @@
 import { recordedTime } from "./footer-state.ts";
-import { askConfirm } from "../../lib/dialogs.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { isViewportTUI, type EditorComponent, type TUI } from "@earendil-works/pi-tui";
-import { DictationController, createLocalDictation } from "./dictation.ts";
+import type { EditorComponent, TUI } from "@earendil-works/pi-tui";
 import { NativeHost } from "./native/host.ts";
 import { ActivityBlocks } from "./activity-blocks.ts";
 import { registerWebMessageFrames } from "./web-message-frames.ts";
@@ -59,7 +57,6 @@ export default function egregore(pi: ExtensionAPI) {
     [...state.tools.values()].some(name => QUESTION_TOOLS.has(name));
   let tui: TUI | undefined;
   let editor: ComposerEditor | undefined;
-  let dictation: DictationController | undefined;
   let dressedEditor: (EditorComponent & { focused?: boolean }) | undefined;
   const activeEditor = () => dressedEditor ?? editor;
   const previews = new Set<() => void>();
@@ -201,9 +198,7 @@ export default function egregore(pi: ExtensionAPI) {
     const taskAnimated = state.taskPanel?.tick(state, now, focused) ?? false;
     const animated = shouldAnimate(state, now, focused) || taskAnimated || settling(state, now);
     const second = Math.floor(now / 1000);
-    // Recording and transcription own the second-by-second readout, not just run state.
-    const dictating = state.dictation?.busy() ?? false;
-    if (state.promptDepth === 0 && (animated || ((state.clock.timing || dictating) && second !== lastSecond))) refresh();
+    if (state.promptDepth === 0 && (animated || (state.clock.timing && second !== lastSecond))) refresh();
     lastSecond = second;
     const transition = state.clock.transitionAt > 0 && now - state.clock.transitionAt < 800;
     // Moving frames redraw at one cadence so a reply and Tasks travel equally smoothly.
@@ -242,19 +237,6 @@ export default function egregore(pi: ExtensionAPI) {
 
   function install(ctx: ExtensionContext) {
     context = ctx;
-    // Recreated after teardown; the viewport check is the same one the rail uses
-    // to decide whether a click can exist at all.
-    dictation ??= new DictationController({
-      ...createLocalDictation({ platform: process.platform, env: process.env }),
-      platform: process.platform,
-      confirm: (title, message) => askConfirm(ctx, title, message),
-      notify: (message, type) => context?.ui.notify(message, type),
-      refresh: () => wake(),
-      editor: () => activeEditor(),
-      now: Date.now,
-    });
-    state.dictation = dictation;
-    state.mouseReporting = () => !!tui && isViewportTUI(tui);
     if (installed || ctx.mode !== "tui") return;
     syncTheme(ctx);
     const scope = surfaces = new SurfaceScope();
@@ -301,8 +283,6 @@ export default function egregore(pi: ExtensionAPI) {
     surfaces?.dispose(); surfaces = undefined;
     state.taskPanel?.reset();
     stopTimer();
-    // A live capture must not outlive the surface that can stop it.
-    dictation?.dispose(); dictation = undefined; state.dictation = undefined;
     nativeHost.dispose();
     lastMessageScan = 0; dressedEditor = undefined;
     if (!installed) { themeLease.restore(ctx); return; }
@@ -365,7 +345,6 @@ export default function egregore(pi: ExtensionAPI) {
     // A settings preview can decorate native input even while Composer is off.
     // Dispose it synchronously; don't wait for an aborted dialog's async finally.
     for (const dispose of [...previews]) dispose();
-    dictation?.dispose(); dictation = undefined; state.dictation = undefined;
     if (context) uninstall(context, true);
     else { surfaces?.dispose(); surfaces = undefined; nativeHost.dispose(); stopTimer(); }
     // Context is invalidated only after owned mounts and native adapters are detached.
@@ -436,8 +415,6 @@ export default function egregore(pi: ExtensionAPI) {
   });
   pi.on("ui_prompt_start", (event, ctx) => {
     if (ctx.mode !== "tui") return;
-    // A dialog owns the screen; the model confirmation itself is exempt.
-    dictation?.cancel("prompt");
     const pauses = state.promptBlocksWork!(event.kind);
     promptPauses.push(pauses);
     if (pauses) {
@@ -508,16 +485,6 @@ export default function egregore(pi: ExtensionAPI) {
         default: ctx.ui.notify("Usage: /sounds [on|off|test|question]", "info"); return;
       }
       ctx.ui.notify(`Egregore sounds ${soundEnabled ? "on" : "off"} for this session.`, "info");
-    },
-  });
-  pi.registerCommand("dictate", {
-    description: "Toggle microphone dictation; in fullscreen the Composer bottom-rail mic does the same.",
-    handler: async (_args, ctx) => {
-      if (ctx.mode !== "tui") { ctx.ui.notify("Dictation is available only in terminal UI mode.", "info"); return; }
-      context = ctx;
-      if (state.promptDepth > 0) { ctx.ui.notify("Close the current dialog before dictating.", "warning"); return; }
-      if (!state.dictation) { ctx.ui.notify("Dictation requires Composer to be enabled.", "info"); return; }
-      await state.dictation.toggle();
     },
   });
 

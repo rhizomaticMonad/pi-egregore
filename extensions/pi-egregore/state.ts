@@ -1,5 +1,4 @@
 import type { TaskPanel } from "./task-presentation.ts";
-import type { DictationController } from "./dictation.ts";
 import type { FooterPrefs } from "./footer-state.ts";
 import type { AppearanceState, AppearancePreview, AppearanceHit } from "./appearance.ts";
 import type { FooterData } from "./footer-view.ts";
@@ -124,11 +123,8 @@ import type { NativeCapabilityReport } from "./native/capabilities.ts";
 
 export interface EgregoreState {
   taskPanel?: TaskPanel;
-  dictation?: DictationController;
   /** Read-only NativeHost capability/fallback report for General settings. */
   nativeCapabilities?: () => readonly NativeCapabilityReport[];
-  /** True only where the host dispatches pointer clicks (viewport TUI). */
-  mouseReporting?: () => boolean;
   footerManaged?: boolean;
   activityRows?: (width: number) => string[];
   statusRows?: (width: number) => string[];
