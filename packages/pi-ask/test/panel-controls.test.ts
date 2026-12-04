@@ -634,3 +634,23 @@ test("one Enter answers a single-choice question; a custom answer submits when e
 	const custom: any = await open(panel => { panel.handleInput("3"); panel.handleInput("A middle size"); panel.handleInput(keys.enter); });
 	assert.equal(custom.answer.type, "other"); assert.equal(custom.answer.value, "A middle size");
 });
+
+test("the action bar keeps its height when Tab moves focus to the note", () => {
+	const h = setupPlain([freeText]);
+	const before = h.view(47).split("\n");
+	h.shell.handleInput("\t");
+	const after = h.view(47).split("\n");
+	assert.equal(after.length, before.length, "the sheet does not grow or shrink");
+	assert.match(before.join("\n"), /Esc Close/);
+	assert.match(after.join("\n"), /Tab\/Esc Back/);
+	assert.match(after.join("\n"), /Ctrl\+S Skip · F2 More/);
+	assert.ok(h.shell.render(47).every((row: string) => visibleWidth(row) <= 47));
+});
+
+test("the action bar draws one row when the widest hints fit", () => {
+	const h = setupPlain([freeText, single]);
+	const hints = h.view(120).split("\n").filter(row => /Continue|Tab Note|F2 More/.test(row));
+	assert.equal(hints.length, 1, "the full set shares one row");
+	assert.match(hints[0], /Ctrl\+←\/→ Questions/);
+	assert.match(hints[0], /F2 More/);
+});

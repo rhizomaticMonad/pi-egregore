@@ -2,8 +2,13 @@ import { Key, type KeybindingsManager, matchesKey, truncateToWidth, visibleWidth
 import type { AskAnswer, OtherAnswer, OptionAnswer, QuestionDef, TabAnswer, TabState } from "./domain.ts";
 import { getOtherLabel } from "./domain.ts";
 import type { MoreAction } from "./question-surface.ts";
-import { addActionHints, addCallBlock, countSummary, renderDismissBanner, handleFileCompletion, addWrapped, addWrappedWithPrefix, constrainFrameHeight, createNoteEditor, createQuestionEditor, fitLineWindow, isAskAgentKey, isSubmitEnter, normalizeFocusCycleKey, renderOptionalNote, sanitizeDisplayText, sanitizeEditorFrame, WrappedChoiceList, type HintToken, type WrappedChoiceItem } from "./tui-primitives.ts";
+import { addActionBar, addCallBlock, countSummary, renderDismissBanner, handleFileCompletion, addWrapped, addWrappedWithPrefix, constrainFrameHeight, createNoteEditor, createQuestionEditor, fitLineWindow, hintRowWidth, isAskAgentKey, isSubmitEnter, normalizeFocusCycleKey, renderOptionalNote, sanitizeDisplayText, sanitizeEditorFrame, WrappedChoiceList, type ActionBarState, type HintToken, type WrappedChoiceItem } from "./tui-primitives.ts";
 import { CopyLines, appendCopyLines, isCopyLines } from "./copy.ts";
+
+/** The longest top-level hint set for a free answer; it sets the action bar's
+ * height for every control, so moving focus cannot change the panel's height. */
+const CONTROL_HINTS: HintToken[] = ["Enter Continue", { label: "Tab Note", tone: "accent" }, "Ctrl+S Skip",
+	"Ctrl+Enter Review", "Ctrl+←/→ Questions", { label: "Esc Close", tone: "error" }, "F2 More"];
 
 export type BatchUIResult = TabAnswer[] | { action: "regenerate"; answers: TabAnswer[] } | { action: "clarification"; clarification: string; answers: TabAnswer[]; activeQuestionIndex: number } | null;
 
@@ -1081,31 +1086,33 @@ export class TabbedQuestions {
 			return lines;
 		}
 		const th = this.theme;
-		let tokens: HintToken[];
-		if (this.clarificationMode) tokens = ["Enter Ask", "Esc Back"];
+		// The bar's height belongs to the panel, not to the focused control: its
+		// longest top-level state decides whether every state draws one row or two.
+		const twoRows = hintRowWidth(CONTROL_HINTS) > width;
+		let state: ActionBarState;
+		if (this.clarificationMode) state = { primary: ["Enter Ask", "Esc Back"], secondary: ["F2 More"] };
 		else if (this.reviewing) {
 			const pending = this.tabs.filter((tab) => !tab.skipped && !this.isAnswered(tab)).length;
 			const editHint = this.questions.length <= 9 ? `1–${this.questions.length} Edit` : `1–${this.questions.length} then Enter Edit`;
-			tokens = this.reviewEditDigits
-				? [`Enter Edit ${this.reviewEditDigits}`, "Esc Clear number", "F2 More"]
-				: [pending ? this.options.keepUnansweredOpen ? `Enter Send · ${pending} stay open` : `Enter Submit without ${pending} unanswered` : "Enter Submit",
-					editHint, "Esc Back", "F2 More"];
+			state = this.reviewEditDigits
+				? { primary: [`Enter Edit ${this.reviewEditDigits}`], secondary: ["Esc Clear number", "F2 More"] }
+				: { primary: [pending ? this.options.keepUnansweredOpen ? `Enter Send · ${pending} stay open` : `Enter Submit without ${pending} unanswered` : "Enter Submit", editHint],
+					secondary: ["Esc Back", "F2 More"] };
 		} else {
 			const tab = this.getActiveTab();
 			const primary = this.noteFocused ? "Enter/Tab Save note" : this.noteActionFocused ? "Enter/+ Edit note" : this.editMode ? "Enter Save answer"
 				: tab.skipped ? "Enter Restore" : this.primaryActionLabel(tab);
-			if (this.noteFocused) tokens = [primary, { label: "Esc Discard note", tone: "error" }, "F2 More"];
-			else if (this.noteActionFocused) tokens = [primary, "Tab/Esc Back", "F2 More"];
-			else if (this.editMode) tokens = [primary, "Ctrl+C Clear", "Alt+↑/↓ Options", "Tab Note", "Esc Back",
-				tab.skipped ? "Ctrl+S Restore" : "Ctrl+S Skip", "F2 More"];
+			const skip = tab.skipped ? "Ctrl+S Restore" : "Ctrl+S Skip";
+			if (this.noteFocused) state = { primary: [primary], secondary: [{ label: "Esc Discard note", tone: "error" }, "F2 More"] };
+			else if (this.noteActionFocused) state = { primary: [primary, "Tab/Esc Back"], secondary: [skip, "F2 More"] };
+			else if (this.editMode) state = { primary: [primary, "Ctrl+C Clear", "Alt+↑/↓ Options", "Tab Note"], secondary: ["Esc Back", skip, "F2 More"] };
 			// Choice questions show their "+ Note" row beside the options; only free text needs the Tab hint.
-			else tokens = [primary, ...(tab.mode === "text" ? [{ label: "Tab Note", tone: "accent" } as HintToken] : []),
-				tab.skipped ? "Ctrl+S Restore" : "Ctrl+S Skip",
+			else state = { primary: [primary, ...(tab.mode === "text" ? [{ label: "Tab Note", tone: "accent" } as HintToken] : []), skip,
 				...(this.tabs.some((candidate) => this.isAnswered(candidate)) || this.tabs.every((candidate) => candidate.skipped) ? ["Ctrl+Enter Review"] : []),
-				...(this.tabs.length > 1 ? [tab.mode === "text" ? "Ctrl+←/→ Questions" : "←/→ Questions"] : []),
-				{ label: "Esc Close", tone: "error" }, "F2 More"];
+				...(this.tabs.length > 1 ? [tab.mode === "text" ? "Ctrl+←/→ Questions" : "←/→ Questions"] : [])],
+				secondary: [{ label: "Esc Close", tone: "error" }, "F2 More"] };
 		}
-		addActionHints(lines, width, th, tokens);
+		addActionBar(lines, width, th, state, twoRows);
 		return lines;
 	}
 

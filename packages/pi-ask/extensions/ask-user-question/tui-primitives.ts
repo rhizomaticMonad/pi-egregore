@@ -285,33 +285,69 @@ function hintStyle(theme: HintTheme, tone: HintTone = "default"): (text: string)
 }
 
 /** Pack complete action tokens instead of silently clipping footer controls. */
-export function addActionHints(lines: string[], width: number, theme: any, tokens: HintToken[]): void {
+export function addActionHints(lines: string[], width: number, theme: any, tokens: HintToken[], options: { maxRows?: number } = {}): void {
 	const copyStart = lines.length;
 	const budget = Math.max(1, width);
 	const separator = hintStyle(theme, "default")(" · ");
 	const separatorCells = visibleWidth(" · ");
+	const maxRows = Math.max(1, options.maxRows ?? Number.POSITIVE_INFINITY);
 	let styled: string[] = [];
 	let cells = 0;
+	let rows = 0;
 	const flush = () => {
 		if (!styled.length) return;
 		const pad = " ".repeat(Math.max(0, Math.floor((width - cells) / 2)));
 		lines.push(truncateToWidth(`${pad}${styled.join(separator)}`, width));
 		styled = [];
 		cells = 0;
+		rows++;
 	};
 	for (const entry of tokens) {
 		const label = typeof entry === "string" ? entry : entry.label;
 		const text = truncateLabel(actionHint(label), budget);
 		const tokenCells = visibleWidth(text);
 		if (!tokenCells) continue;
-		// A token that cannot share a row keeps its own truncated row.
-		if (styled.length && cells + separatorCells + tokenCells > budget) flush();
+		// A token that cannot share a row keeps its own truncated row, unless the
+		// caller's row budget is already full; then the rest drop instead of wrapping.
+		if (styled.length && cells + separatorCells + tokenCells > budget) {
+			if (rows + 1 >= maxRows) break;
+			flush();
+		}
 		if (styled.length) cells += separatorCells;
 		styled.push(hintStyle(theme, typeof entry === "string" ? "default" : entry.tone)(text));
 		cells += tokenCells;
 	}
 	flush();
 	if (isCopyLines(lines)) lines.mark(copyStart, lines.length, "decoration");
+}
+
+/** The cells a hint set needs on one row, separator included. */
+export function hintRowWidth(tokens: HintToken[]): number {
+	let cells = 0;
+	for (const entry of tokens) {
+		const width = visibleWidth(actionHint(typeof entry === "string" ? entry : entry.label));
+		if (width) cells += (cells ? 3 : 0) + width;
+	}
+	return cells;
+}
+
+/** The current control's actions lead; escape, skip and more keep their own line. */
+export interface ActionBarState {
+	primary: HintToken[];
+	secondary: HintToken[];
+}
+
+/** A stable action bar: one row when the widest state fits, two when it does
+ * not. Two-row mode never wraps; primary actions lead and the escape/more
+ * affordances keep a line of their own, so moving focus between controls cannot
+ * change the bar's height or shift everything above the panel. */
+export function addActionBar(lines: string[], width: number, theme: HintTheme, state: ActionBarState, twoRows: boolean): void {
+	if (!twoRows) {
+		addActionHints(lines, width, theme, [...state.primary, ...state.secondary], { maxRows: 1 });
+		return;
+	}
+	addActionHints(lines, width, theme, state.primary, { maxRows: 1 });
+	addActionHints(lines, width, theme, state.secondary, { maxRows: 1 });
 }
 
 /** Say what is about to be lost, in counts, instead of a generic "unsaved work". */
