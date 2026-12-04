@@ -1,5 +1,15 @@
 # Isolated workspace acceptance (Pi 1.0.0)
 
+## Message frames stop scaling with transcript length (2026-12-04)
+
+Changed in this checkout on `main`, uncommitted at the time of writing. No live Pi settings, sessions, preferences or deployment were touched.
+
+- **Automated:** `npm run typecheck` exits 0. Component suites pass: Egregore 339, Ask 179, Tasks 61, Frame 22, examples 10, host-shape 13, harness 7, packed-suite 1, personal 1. `sent-messages.test.mjs` grows 13 → 16 tests: reuse on unchanged inputs (with the copy projection still attached), repaint on width, theme, density and a host relayout that skips `invalidate()`, the sent label crossing a local-day boundary, and a streaming reply never being reused.
+- **Measured (synthetic transcript, this checkout, this machine):** a real `TuiMainScreen` over a fake 120×40 terminal, with only the Composer invalidated between frames — the idle energy tick's shape. Per frame, undecorated → before → after: 40 messages 0.28 → 37.6 → 0.86 ms; 120 messages 0.75 → 117.6 → 2.4 ms; 240 messages 0.59 → 221.7 → 3.6 ms; 480 messages 1.56 → 384.3 → 6.4 ms. A V8 CPU profile of the uncached path attributed `sliceWithWidth` 18.4% and `truncateToWidth` 12.6% of samples, all inside `frameRows`, `composerSurface` and `projectFrameCopy`. Cache hit rate measured 120/120 on a 120-message tree; the hit path costs ~5 µs per message against ~0.5 µs for a bare native render, which is the remaining linear term.
+- **Not measured:** a live long Pi session. Pi loads the deployed release and a running process does not adopt source edits, so the before/after above is a harness measurement of the same render path, not a hands-on session observation.
+- **Measured and left alone:** the energy tick cadence (66 ms while the lap turns), the streaming sweep (40 ms), Tasks' panel paint (~1.5 ms/frame), the per-paint branch scan (0.86 ms at 3000 entries) and the transcript sync walk (0.75 ms at 240 messages). With the cache, the first three no longer multiply by transcript length.
+- **Pre-existing environment gap:** `test:contracts` fails in this checkout because `packages/pi-agent-contracts/test/copy.test.mjs` imports `../src/copy.ts` with no `.ts` loader (`ERR_UNKNOWN_FILE_EXTENSION`). It fails identically on pristine `HEAD` (checked by stashing this change), so it is unrelated and it breaks the `&&` chain in `npm test`; the suites above were run individually instead.
+
 ## NativeHost and semantic clean copy (2026-11-24)
 
 Implemented in the isolated `/Users/jordan/code/pi-egregore-redesign` worktree on `redesign/calm-core`, based on `7987863`. Existing worktrees, live Pi settings, sessions and deployment were not changed.

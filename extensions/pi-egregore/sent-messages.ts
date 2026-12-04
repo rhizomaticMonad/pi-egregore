@@ -26,6 +26,14 @@ export function terminalBackground(text: string): string {
   });
 }
 
+/** Whether two rendered row lists are identical. Native rows arrive as fresh arrays whose
+ * strings are shared with the Markdown cache, so this is a scan of references, not content. */
+function sameRows(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 /** Instance-only decoration of Pi's exported native user/assistant message components.
  * No message rewriting, duplicate transcript entries, core edits or global patch.
  */
@@ -76,8 +84,19 @@ export class SentMessageFrames {
         return originalMouse.call(node, { ...event, x: event.x - 1, y: event.y - 1 - padding + removedTop,
           width: painted - 2, height: event.height - 2 - 2 * padding + removedTop + removedBottom });
       };
+      // An unchanged message is not re-framed. Pi's Container walks every child on every
+      // animated tick, so without this the decoration cost grows with the transcript forever
+      // (measured: 0.8 ms per message pair, linear, ~200 ms/frame at 240 messages). A hit
+      // skips the frame paint AND the copy projection; it is validated against the native
+      // rows it was drawn from, so any host content change — including the thinking-block
+      // toggle, which repaints without invalidating — is caught.
+      let cache: {
+        box: number; theme: Theme; density: string; assistantLabel: string; showSent: boolean;
+        sentPosition: string; label: string; timestamp: number | undefined; day: string;
+        fullDate: boolean; gap: number | undefined; native: readonly string[];
+        rows: string[]; framedWidth: number; removedTop: number; removedBottom: number; padding: number;
+      } | undefined;
       const render = (width: number) => {
-        forgetCopyProjection(node);
         // Draw inside the place: the rightmost column stays free for the host's scrollbar.
         // `box` stays the message's own width: framing thresholds and the copy projection
         // key on it, while drawing narrows by the rail.
@@ -86,10 +105,37 @@ export class SentMessageFrames {
         framedWidth = -1;
         removedTop = 0; removedBottom = 0; padding = 0;
         const facts = nativeMessageFacts(node);
-        if (!active || box < 12 || !facts) return railRows(original.call(node, width), box);
+        if (!active || box < 12 || !facts) { forgetCopyProjection(node); return railRows(original.call(node, width), box); }
         const nativeLines = original.call(node, width - 2);
-        if (!nativeLines.length) return nativeLines;
+        if (!nativeLines.length) { forgetCopyProjection(node); return nativeLines; }
         const density = this.presentation?.prefs?.density ?? "spaced";
+        const streaming = facts.kind === "assistant" && facts.streaming;
+        const t = theme(), assistant = node instanceof AssistantMessageComponent;
+        const options = this.presentation, style = activeTranscript(options?.prefs);
+        const label = fitLabel(assistant ? clean(modelName()) || "Assistant" : clean(options?.prefs?.displayName ?? "jordan") || "jordan", box - 6);
+        // A reply's time is when it finished (its recorded session entry), never its start; none while streaming.
+        const timestamp = facts.kind === "assistant"
+          ? facts.streaming || facts.timestamp === undefined ? undefined : options?.replies?.get(facts.timestamp)
+          : this.timestamps.get(node);
+        const now = Date.now();
+        // The sent label is the only part of a still frame that moves on its own, and
+        // formatting it costs ~150 us. `sentTime` uses the clock only to decide whether a
+        // moment is today (time alone) or another day (date and time), so the calendar day
+        // is the exact input — not the minute, which would repaint every still frame 60
+        // times an hour for an unchanged label.
+        const day = calendarDay(now);
+        const fullDate = !!options?.chronomancerDay && options.chronomancerDay !== day;
+        const gap = this.gaps.get(node);
+        // A streaming reply carries the moving sweep and must never be reused.
+        if (!streaming && cache && cache.box === box && cache.theme === t && cache.density === density
+          && cache.assistantLabel === style.chat.assistantLabel && cache.showSent === style.chat.showSent
+          && cache.sentPosition === style.chat.sentPosition && cache.label === label
+          && cache.timestamp === timestamp && cache.day === day && cache.fullDate === fullDate
+          && cache.gap === gap && sameRows(cache.native, nativeLines)) {
+          framedWidth = cache.framedWidth;
+          removedTop = cache.removedTop; removedBottom = cache.removedBottom; padding = cache.padding;
+          return cache.rows;
+        }
         const lines = [...nativeLines];
         // Pi anchors prompt zones to the first and last row of a message and strips
         // them only at column 0. Keep that contract when trimming: a marker left in
@@ -108,26 +154,20 @@ export class SentMessageFrames {
           removedBottom++;
         }
         // Image placement is protocol-specific: never prefix graphics payloads.
-        if (lines.some(line => /\x1b(?:_G|\]1337;File=|P)/.test(line)) || lines.some(line => visibleWidth(line) > width - 2)) return railRows(original.call(node, width), box);
+        if (lines.some(line => /\x1b(?:_G|\]1337;File=|P)/.test(line)) || lines.some(line => visibleWidth(line) > width - 2)) {
+          forgetCopyProjection(node);
+          return railRows(original.call(node, width), box);
+        }
         framedWidth = width;
         padding = density === "compact" ? 0 : 1;
-        const t = theme(), assistant = node instanceof AssistantMessageComponent;
         // Streaming motion sweeps a soft shadow along the plain frame (a text-toward-text shimmer would be invisible).
         const color = assistant ? assistantFrameColor(t) : userFrameColor(t);
-        const options = this.presentation, style = activeTranscript(options?.prefs);
-        const label = fitLabel(assistant ? clean(modelName()) || "Assistant" : clean(options?.prefs?.displayName ?? "jordan") || "jordan", box - 6);
-        // A reply's time is when it finished (its recorded session entry), never its start; none while streaming.
-        const timestamp = facts.kind === "assistant"
-          ? facts.streaming || facts.timestamp === undefined ? undefined : options?.replies?.get(facts.timestamp)
-          : this.timestamps.get(node);
-        const now = Date.now();
-        const time = style.chat.showSent ? sentTime(timestamp, options?.prefs, now,
-          !!options?.chronomancerDay && options.chronomancerDay !== calendarDay(now)) : "";
+        const time = style.chat.showSent ? sentTime(timestamp, options?.prefs, now, fullDate) : "";
         const motion = facts.kind === "assistant" && facts.streaming
           ? thinkingMotion?.() : undefined;
         const framed = frameRows({ theme: t, width, rows: messageBodyRows(lines.map(terminalBackground), density), color,
           corners: { topLeft: assistant ? assistantIdentity(t, ` ${label} `, color, style) : t.style(` ${label} `, { fg: color, bold: true }),
-            ...(!assistant && this.gaps.has(node) && box >= 40 ? { topCenter: t.fg("dim", ` ${gapLabel(this.gaps.get(node)!)} `) } : {}),
+            ...(!assistant && gap !== undefined && box >= 40 ? { topCenter: t.fg("dim", ` ${gapLabel(gap)} `) } : {}),
             [style.chat.sentPosition]: styledSentLabel(t, time, color, assistant ? "matched" : "user") },
           surface: (text, cells) => composerSurface(t, text, cells),
           motion: motion ? { ...motion, accent: mixColors(color, t.colors.dim, .6), labels: true } : undefined });
@@ -137,8 +177,13 @@ export class SentMessageFrames {
         if (zoneStart.length) framed[0] = zoneStart.join("") + framed[0];
         if (zoneEnd.length) framed[framed.length - 1] = zoneEnd.join("") + framed[framed.length - 1];
         const painted = railRows(framed, box);
-        return rememberCopyProjection(node, box, painted,
+        const rows = rememberCopyProjection(node, box, painted,
           projectFrameCopy("pi-egregore:chat", box, painted, ++copyRevision, { padding, rail: RAIL }));
+        // Only a still frame is reusable; it is keyed on every input the paint read.
+        if (!streaming) cache = { box, theme: t, density, assistantLabel: style.chat.assistantLabel,
+          showSent: style.chat.showSent, sentPosition: style.chat.sentPosition, label, timestamp, day,
+          fullDate, gap, native: nativeLines, rows, framedWidth, removedTop, removedBottom, padding };
+        return rows;
       };
       node.render = render; node.handleMouse = mouse; node.invalidate();
       this.mounted.set(node, () => {

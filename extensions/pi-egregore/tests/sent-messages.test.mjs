@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { jiti, source, root, theme, plain, visibleWidth } from "./host.mjs";
 const { SentMessageFrames, terminalBackground } = await jiti.import(join(source, "sent-messages.ts"));
+const { copyProjectionOf } = await jiti.import(join(source, "native/copy-projection.ts"));
 const { placeWidth, railRows } = await jiti.import(join(source, "../../lib/frame.ts"));
 const { assistantFrameColor, composerBorder, userFrameColor } = await jiti.import(join(source, "composer-style.ts"));
 const { taskFrameColor } = await jiti.import(join(source, "../../lib/task-frame.ts"));
@@ -293,5 +294,81 @@ test("a reply without a recorded finish shows no time rather than its start", ()
   try {
     frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs, users: [], replies: new Map() }));
     assert.doesNotMatch(plain(assistant.render(70).at(-1)), /\d{2}:\d{2}/, 'no invented minute-precision time either');
+  } finally { frames.dispose(); }
+});
+
+test("a still message is re-framed only when something its paint reads changes", () => {
+  // Pi's Container re-renders every child on every frame, so an uncached decorator makes
+  // each animated tick cost the whole transcript (measured ~0.8 ms per message pair).
+  const root = new Container(), frames = new SentMessageFrames(), user = new UserMessageComponent("steady words");
+  root.addChild(user);
+  try {
+    frames.sync(root, () => theme);
+    const first = user.render(80);
+    assert.equal(user.render(80), first, "unchanged content and width reuse the painted rows");
+    assert.ok(copyProjectionOf(user), "a reused frame keeps the copy projection selection reads");
+    assert.notEqual(user.render(60), first, "a width change repaints");
+    user.text = "latent words";
+    user.rebuild();
+    const relaid = user.render(80);
+    assert.notEqual(relaid, first, "a host relayout repaints even without invalidate()");
+    assert.match(plain(relaid.join("\n")), /latent words/);
+  } finally { frames.dispose(); }
+});
+
+test("a theme or density change repaints a still message; a streaming reply is never reused", () => {
+  const root = new Container(), frames = new SentMessageFrames(), user = new UserMessageComponent("steady words");
+  const assistant = new AssistantMessageComponent({ role: "assistant", content: [{ type: "text", text: "Reply" }],
+    stopReason: "stop", model: "test", provider: "test", timestamp: 1 });
+  root.addChild(user); root.addChild(assistant);
+  const prefs = { density: "spaced", messageTime: "off", timestamps: "24h", displayName: "jordan" };
+  let current = theme, now = 100;
+  const worn = accent => ({ ...theme, colors: { ...theme.colors, accent }, style: theme.style.bind(theme),
+    getColorMode: theme.getColorMode.bind(theme) });
+  try {
+    frames.sync(root, () => current, () => "Assistant", () => ({ active: true, now, startAt: 0 }), () => ({ prefs }));
+    const spaced = user.render(70);
+    prefs.density = "compact";
+    assert.equal(user.render(70).length, spaced.length - 2, "density repaints the interior padding");
+    prefs.density = "spaced";
+    const accent = parseColor("#ff0000"), other = worn(accent);
+    current = other;
+    const repainted = user.render(70);
+    assert.notEqual(repainted, spaced, "a theme change repaints");
+    assert.ok(repainted[0].includes(other.style("┏", { fg: accent })), "the repaint uses the new accent, not the cached one");
+    current = theme;
+    assistant.updateContent({ role: "assistant", content: [{ type: "text", text: "Streaming" }], stopReason: "stop",
+      model: "test", provider: "test", timestamp: 1 }, true);
+    const sweep = assistant.render(70);
+    now = 1700;
+    assert.notEqual(assistant.render(70)[0], sweep[0], "the streaming sweep still moves on every frame");
+  } finally { frames.dispose(); }
+});
+
+test("a still frame's sent time follows the clock rather than staying cached", (t) => {
+  // `sentTime` uses the clock only to decide "today, so time alone" versus another
+  // day, which also carries its date. That is a local-day boundary, not a tick.
+  const sent = new Date(2024, 0, 2, 9, 58).getTime();
+  const sameDay = new Date(2024, 0, 2, 18, 0).getTime();
+  const nextDay = new Date(2024, 0, 3, 0, 0, 10).getTime();
+  t.mock.timers.enable({ apis: ["Date"] });
+  t.mock.timers.setTime(sameDay);
+  const root = new Container(), frames = new SentMessageFrames(), user = new UserMessageComponent("timed");
+  root.addChild(user);
+  const prefs = { messageTime: "on", timestamps: "24h" };
+  try {
+    frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs, users: [{ text: "timed", timestamp: sent }] }));
+    const today = sentTime(sent, prefs, sameDay);
+    const dated = new Date(sent).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    const first = user.render(70);
+    assert.ok(plain(first.at(-1)).includes(today), "the same day shows the time alone");
+    assert.ok(!plain(first.at(-1)).includes(dated), "no date while the message is from today");
+    assert.equal(calendarDay(sent), calendarDay(sameDay), "fixture: the message is from today");
+    t.mock.timers.setTime(nextDay);
+    const later = user.render(70);
+    assert.notEqual(sentTime(sent, prefs, nextDay), today, "fixture: the label changes across the day");
+    assert.ok(plain(later.at(-1)).includes(sentTime(sent, prefs, nextDay)), "the day rolls over into the dated label");
+    assert.ok(plain(later.at(-1)).includes(dated), "another day carries its date");
+    assert.notDeepEqual(later.map(plain), first.map(plain), "the still frame is repainted, not reused");
   } finally { frames.dispose(); }
 });
