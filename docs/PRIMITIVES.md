@@ -72,6 +72,16 @@ is what distinguishes a fresh submission from an already-delivered one.
 `pi-ask:posted-v1` entries persist the question book; `pi-ask:posted-context-v1`
 is hidden context, never a user message.
 
+### Paused questions
+
+**Pause and ask** and **rework** reach the agent as a custom **message**,
+`customType: "pi-ask:pause-v1"`, with `{ triggerTurn: true, deliverAs: "steer" }`,
+`display: true`, and `details: { version: 1, kind: "ask" | "rework", question?, activeId?, questions }`.
+The questions stay in `awaiting`; drafts are persisted before the message and no
+`PostedResponse` is created. This is an explicit non-answer: the agent answers the
+person's question or reworks the set, then uses `question_queue replace/withdraw`
+with the current revisions. Only the person can answer or skip.
+
 ### Stage machine
 
 `awaiting → submitted → delivered → applied`, with `withdrawn` and `replaced`

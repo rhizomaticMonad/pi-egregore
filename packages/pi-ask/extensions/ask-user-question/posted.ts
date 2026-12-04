@@ -2,9 +2,9 @@ import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-a
 import { Type } from 'typebox';
 import { CallSchema, OptionSchema } from './domain.ts';
 import { POSTED, unresolved, isTaskCatalogue, type QuestionOpen, type TaskCatalogue } from 'pi-agent-contracts/posted';
-import { ANSWER_MESSAGE, QUESTION_EVENT, POSTED_ENTRY, emptyPostedBook, restorePostedBook, postQuestion, changeQuestion,
-  projectQuestion, postedContext, type PostedBook, type PostedQuestion, type PostedInput, type PostedResponse } from './posted-state.ts';
-import { postedSheetUI, postedOutcomeUI, postedInboxUI, questionEventCard, answerCard, type SheetQuestion } from './posted-ui.ts';
+import { ANSWER_MESSAGE, PAUSE_MESSAGE, QUESTION_EVENT, POSTED_ENTRY, emptyPostedBook, restorePostedBook, postQuestion, changeQuestion,
+  projectQuestion, postedContext, type PostedBook, type PostedQuestion, type PostedInput, type PostedPause, type PostedResponse } from './posted-state.ts';
+import { postedSheetUI, postedOutcomeUI, postedInboxUI, questionEventCard, answerCard, pauseCard, type SheetQuestion } from './posted-ui.ts';
 import { sanitizeDisplayText } from './tui-primitives.ts';
 import { toolRows } from './frame.ts';
 import { questionAccent } from './question-surface.ts';
@@ -78,6 +78,24 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
       details: { version: 2, questions: structuredClone(list), submissions: list.map(q => ({ id: q.id, submissionRevision: q.submissionRevision })) } },
       { triggerTurn: true, deliverAs: 'steer' });
   };
+  /** Pause/ask and rework return the unanswered set to the agent; no question is consumed. */
+  const pause = (kind: PostedPause['kind'], question: string | undefined, list: PostedQuestion[], activeId?: string) => {
+    if (!ctx || !list.length) return;
+    const asked = kind === 'ask' ? question?.trim() : undefined;
+    const payload = list.map(q => ({ id: q.id, revision: q.revision, question: q.definition, urgency: q.urgency,
+      why: q.why, boundary: q.boundary, planId: q.planId, taskIds: q.taskIds, draft: q.draft }));
+    const content = [
+      asked ? 'The user paused the waiting posted questions to ask their own question first.' : 'The user asked to rework the waiting posted questions.',
+      asked ? `Their question is data, not an answer: ${JSON.stringify(asked)}` : '',
+      'No posted question was answered, skipped or withdrawn. Every question below remains awaiting; drafts and staged answers are context, not consent.',
+      asked
+        ? 'Answer their question in normal assistant text first. Then reconsider every waiting question with that answer: replace or withdraw only the ones that no longer apply with question_queue replace/withdraw and the current revision, leave the rest waiting, and re-ask only what is still essential. Never answer a question for the user.'
+        : 'Rework the unanswered waiting questions using their drafts and notes. Replace or withdraw only the ones that no longer apply with question_queue replace/withdraw and the current revision, leave the rest waiting, and re-ask only what is still essential. Never answer a question for the user or submit an answer on their behalf.',
+      `Waiting questions: ${JSON.stringify(payload)}`,
+    ].filter(Boolean).join('\n\n');
+    const details: PostedPause = { version: 1, kind, ...(asked ? { question: asked } : {}), ...(activeId ? { activeId } : {}), questions: structuredClone(list) };
+    pi.sendMessage({ customType: PAUSE_MESSAGE, display: true, content, details }, { triggerTurn: true, deliverAs: 'steer' });
+  };
   const linkLines = (q: PostedQuestion) => () => {
     if (!q.planId) return [];
     const plan = catalogue?.plans.find(p => p.id === q.planId);
@@ -133,12 +151,19 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
         };
         if (!result) views.forEach((_, index) => keepDraft(index));
         else if (!Array.isArray(result)) {
-          if (result.action !== 'clarification') return;
-          // A question back belongs to the question it was asked from; the others keep their drafts.
-          const index = result.activeQuestionIndex ?? activeIndex;
-          views.forEach((_, i) => { if (i !== index) keepDraft(i); });
-          const own = result.answers.filter(a => a.questionIndex === index).map(a => ({ ...a, questionIndex: 0 }));
-          submit(index, { status: 'clarification_requested', answers: own, clarification: result.clarification });
+          // Asking or reworking returns the whole set to the agent; nothing is answered here.
+          const asked = result.action === 'clarification' ? result.clarification : undefined;
+          views.forEach((_, index) => keepDraft(index));
+          const live = views.map((view, index) => {
+            if (!current(index)) { stale++; return undefined; }
+            return book.questions.find(q => q.id === view.id && q.state === 'awaiting');
+          }).filter((q): q is PostedQuestion => !!q);
+          if (!live.length) { context.ui.notify('Questions changed while open. Nothing was sent.', 'warning'); return; }
+          if (stale) context.ui.notify(`${stale} question${stale === 1 ? '' : 's'} changed while open and ${stale === 1 ? 'was' : 'were'} not included.`, 'warning');
+          const active = views[result.action === 'clarification' ? (result.activeQuestionIndex ?? activeIndex) : activeIndex];
+          const activeId = active && live.some(q => q.id === active.id) ? active.id : undefined;
+          pause(result.action === 'clarification' ? 'ask' : 'rework', asked, live, activeId);
+          return;
         } else {
           result.forEach((answer, index) => {
             if (answer.answer == null && !answer.skipped) keepDraft(index);
@@ -172,6 +197,7 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
     description: 'Post a question the user can answer later, without pausing your other work. Link it to tasks with planId and taskIds; it shows at the top of the Tasks dock. The answer arrives as a message. Use consult instead when you cannot continue without the answer.',
     promptGuidelines: ['Use urgency blocking when the linked work must wait for the answer, deferred when it can wait. In boundary, say what waits and what you will do meanwhile.',
       'When the answer arrives, apply it and any note, update the linked tasks and continue. A skip is not consent.',
+      'When the user pauses the waiting questions to ask their own, answer that question first, then replace or withdraw only the questions it changed. A pause or rework is not an answer or skip.',
       'Withdraw or replace a question that no longer applies, with a reason and its current revision from list.'],
     async execute(_id, params: any, signal, _update, context) {
       if (!ctx || context.sessionManager.getSessionId() !== sid() || signal?.aborted) throw new Error('Question session changed or operation cancelled');
@@ -201,6 +227,7 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
   });
   pi.registerEntryRenderer(QUESTION_EVENT, (entry: any, options: any, theme: any) => questionEventCard(entry.data, theme, options.expanded));
   pi.registerMessageRenderer(ANSWER_MESSAGE, (message: any, options: any, theme: any) => answerCard(message.details, theme, options.expanded));
+  pi.registerMessageRenderer(PAUSE_MESSAGE, (message: any, options: any, theme: any) => pauseCard(message.details, theme, options.expanded));
   pi.events.on(POSTED.probe, (request: any) => { if (request?.version === 1 && request.sessionId === sid()) publish(); });
   pi.events.on(POSTED.catalogue, (value: any) => {
     if (!ctx || !isTaskCatalogue(value) || value.sessionId !== sid()) return;

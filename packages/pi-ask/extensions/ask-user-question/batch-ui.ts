@@ -28,6 +28,8 @@ export interface TabbedQuestionsOptions {
 	initialTab?: number;
 	/** Per-question drafts, by index. */
 	drafts?: (QuestionDraft | undefined)[];
+	/** Wording for the ask-back editor. The host decides whether the result pauses, clarifies or closes. */
+	ask?: { label: string; prompt: string };
 }
 
 export class TabbedQuestions {
@@ -661,7 +663,13 @@ export class TabbedQuestions {
 			} else if (isSubmitEnter(data)) {
 				const clarification = this.clarificationEditor.getExpandedText().trim();
 				if (!clarification) this.feedback = "Question required.";
-				else return this.done({ action: "clarification", clarification, answers: this.clarificationSnapshot(), activeQuestionIndex: this.activeTab });
+				else {
+					// The question travels in the result; reopening must not restore a sent ask as a draft.
+					this.clarificationMode = false;
+					this.clarificationEditor.setText("");
+					this.clarificationEditor.focused = false;
+					return this.done({ action: "clarification", clarification, answers: this.clarificationSnapshot(), activeQuestionIndex: this.activeTab });
+				}
 			} else {
 				this.clarificationEditor.handleInput(data);
 				this.feedback = "";
@@ -1060,7 +1068,7 @@ export class TabbedQuestions {
 		const actions: MoreAction[] = [
 			{ label: this.noteFocused ? "Save note and return to answer" : this.noteActionFocused ? "Back to answer" : "Add or edit note", run: () => this.noteFocused || this.noteActionFocused ? this.focusAnswer() : (this.focusNote(), this.openNote()) },
 			{ label: tab.skipped ? "Restore question" : "Skip question (keep draft)", key: "\x13", hint: "Ctrl+S" },
-			{ label: "Ask for clarification", key: "\x1b[47;5u", hint: "Ctrl+?" },
+			{ label: this.options.ask?.label ?? "Ask for clarification", key: "\x1b[47;5u", hint: "Ctrl+?" },
 			{ label: "Review answers", key: "\x1b[13;5u", hint: "Ctrl/Alt+Enter" },
 			{ label: "Previous question", run: () => this.selectTab(Math.max(0, this.activeTab - 1)) },
 			{ label: "Next question", run: () => this.selectTab(Math.min(this.tabs.length - 1, this.activeTab + 1)) },
@@ -1197,7 +1205,7 @@ export class TabbedQuestions {
 
 		if (this.clarificationMode) {
 			if (!compactHeight) blank();
-			addWrapped(lines, th.fg("text", th.bold("What are you wondering about?")), width);
+			addWrapped(lines, th.fg("text", th.bold(this.options.ask?.prompt ?? "What are you wondering about?")), width);
 			blank();
 			appendCopyLines(lines, this.clarificationEditor.render(Math.max(1, width - 2)), line => ` ${sanitizeEditorFrame(th, line, Math.max(1, width - 2))}`, 1);
 			if (this.feedback) add(th.fg("warning", ` ${this.feedback}`));

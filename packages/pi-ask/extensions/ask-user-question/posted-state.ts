@@ -3,7 +3,7 @@ import { normalizeCall, normalizeOptions, type QuestionCall, type QuestionDef, t
 import { STAGE_LABELS, unresolved, type QuestionProjection, type QuestionStage } from 'pi-agent-contracts/posted';
 import type { QuestionDraft } from './batch-ui.ts';
 
-export const POSTED_ENTRY = 'pi-ask:posted-v1', ANSWER_MESSAGE = 'pi-ask:answer-v1', QUESTION_EVENT = 'pi-ask:event-v1';
+export const POSTED_ENTRY = 'pi-ask:posted-v1', ANSWER_MESSAGE = 'pi-ask:answer-v1', PAUSE_MESSAGE = 'pi-ask:pause-v1', QUESTION_EVENT = 'pi-ask:event-v1';
 export interface PostedInput { question: string; details?: string; options?: any[]; call?: QuestionCall; multiSelect?: boolean; urgency: 'blocking' | 'deferred'; why: string; boundary: string; planId?: string; taskIds?: string[] }
 export interface PostedResponse { status: 'answered' | 'skipped' | 'clarification_requested'; answers: TabAnswer[]; clarification?: string }
 export interface PostedQuestion {
@@ -12,6 +12,8 @@ export interface PostedQuestion {
   consequence?: string; replacementId?: string; neededNow?: string; createdAt: number; updatedAt: number;
 }
 export interface PostedBook { version: 1; revision: string; nextId: number; questions: PostedQuestion[] }
+/** A pause/ask or rework request. It is not a response: every question stays awaiting. */
+export interface PostedPause { version: 1; kind: 'ask' | 'rework'; question?: string; activeId?: string; questions: PostedQuestion[] }
 export const emptyPostedBook = (): PostedBook => ({ version: 1, revision: randomUUID(), nextId: 1, questions: [] });
 const text = (value: unknown, field: string, limit: number, optional = false): string => {
   if (optional && value === undefined) return '';

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getKeybindings, visibleWidth, parseColor, CURSOR_MARKER } from '@earendil-works/pi-tui';
-import { emptyPostedBook, postQuestion, changeQuestion, restorePostedBook, POSTED_ENTRY, ANSWER_MESSAGE, QUESTION_EVENT, postedContext, type PostedInput } from '../extensions/ask-user-question/posted-state.ts';
+import { emptyPostedBook, postQuestion, changeQuestion, restorePostedBook, POSTED_ENTRY, ANSWER_MESSAGE, PAUSE_MESSAGE, QUESTION_EVENT, postedContext, type PostedInput } from '../extensions/ask-user-question/posted-state.ts';
 import { registerPostedQuestions } from '../extensions/ask-user-question/posted.ts';
 import { TabbedQuestions } from '../extensions/ask-user-question/batch-ui.ts';
 import { POSTED, isTaskCatalogue } from 'pi-agent-contracts/posted';
-import { questionEventCard, answerCard } from '../extensions/ask-user-question/posted-ui.ts';
+import { questionEventCard, answerCard, pauseCard } from '../extensions/ask-user-question/posted-ui.ts';
 import { sanitizeDisplayText } from '../extensions/ask-user-question/tui-primitives.ts';
 
 const input: PostedInput = { question: 'Keep this local?', urgency: 'blocking', why: 'Release scope belongs to you.', boundary: 'Publishing waits. Local checks can continue.' };
@@ -167,6 +167,76 @@ test('posted Escape respects note mode and clarification survives leaving/reopen
   f.handleInput('\x1b[47;5u'); assert.match(sanitizeDisplayText(f.render(90).join('\n')), /Clarify the scope/);
   f.handleInput('\x1b'); f.handleInput('\x1b'); f.handleInput('\x1b'); await opening;
   assert.equal(h.messages.length, 0);
+});
+
+test('pause and ask keeps every posted question awaiting, saves drafts and steers one ask-first message', async () => {
+  const h = harness(); await h.emit('session_start');
+  await h.call({ op: 'post', question: { ...input, question: 'First boundary?' } });
+  await h.call({ op: 'post', question: { ...input, question: 'Second boundary?', urgency: 'deferred' } });
+  const opening = h.commands.get('questions').handler('q1', h.ctx); await tick();
+  const f = h.forms.at(-1).component;
+  f.handleInput('A draft before asking');
+  f.handleInput('\x1b[47;5u');
+  f.handleInput('Which boundary changed?');
+  f.handleInput('\r');
+  await opening;
+  const book = h.entries.filter(e => e.customType === POSTED_ENTRY).at(-1).data;
+  assert.deepEqual(book.questions.map((q: any) => q.state), ['awaiting', 'awaiting']);
+  assert.equal(book.questions[0].draft.textBuffer, 'A draft before asking');
+  assert.equal(book.questions[0].draft.clarificationText, undefined, 'a sent ask is not restored as a draft');
+  assert.equal(book.questions[0].response, undefined);
+  assert.equal(h.messages.length, 1);
+  assert.equal(h.messages[0].customType, PAUSE_MESSAGE);
+  assert.equal(h.messages[0].details.kind, 'ask');
+  assert.equal(h.messages[0].details.activeId, 'q1');
+  assert.match(h.messages[0].content, /Which boundary changed\?/);
+  assert.match(h.messages[0].content, /Never answer a question for the user/);
+  assert.equal(h.messages[0].opts.triggerTurn, true);
+  assert.deepEqual(h.notices, []);
+});
+
+test('rework asks the agent to revise the waiting set without submitting anything', async () => {
+  const h = harness(); await h.emit('session_start');
+  await h.call({ op: 'post', question: input });
+  const opening = h.commands.get('questions').handler('q1', h.ctx); await tick();
+  const f = h.forms.at(-1).component;
+  f.handleInput('A draft to keep');
+  f.handleInput('\x12');
+  await opening;
+  const book = h.entries.filter(e => e.customType === POSTED_ENTRY).at(-1).data;
+  assert.equal(book.questions[0].state, 'awaiting');
+  assert.equal(book.questions[0].draft.textBuffer, 'A draft to keep');
+  assert.equal(h.messages.length, 1);
+  assert.equal(h.messages[0].customType, PAUSE_MESSAGE);
+  assert.equal(h.messages[0].details.kind, 'rework');
+  assert.match(h.messages[0].content, /Rework the unanswered waiting questions/);
+  assert.equal(h.messages[0].details.question, undefined);
+});
+
+test('a pause excludes questions that changed while open and says so', async () => {
+  const h = harness(); await h.emit('session_start');
+  await h.call({ op: 'post', question: { ...input, question: 'First?' } });
+  await h.call({ op: 'post', question: { ...input, question: 'Second?', urgency: 'deferred' } });
+  const opening = h.commands.get('questions').handler('q1', h.ctx); await tick();
+  const f = h.forms.at(-1).component;
+  await h.call({ op: 'withdraw', id: 'q1', revision: 1, reason: 'No longer needs your answer.' });
+  f.handleInput('\x1b[47;5u');
+  f.handleInput('Ask about the second');
+  f.handleInput('\r');
+  await opening;
+  assert.ok(h.notices.some(n => /1 question changed while open/.test(n)));
+  assert.equal(h.messages.length, 1);
+  assert.deepEqual(h.messages[0].details.questions.map((q: any) => q.id), ['q2']);
+  assert.equal(h.messages[0].details.activeId, undefined);
+});
+
+test('pause card shows the question and the set that stayed waiting', () => {
+  const b = postQuestion(emptyPostedBook(), input);
+  const view = sanitizeDisplayText(pauseCard({ version: 1, kind: 'ask', question: 'What changed?', questions: [b.questions[0]] }, plainTheme).render(80).join('\n'));
+  assert.match(view, /You asked before answering/);
+  assert.match(view, /What changed\?/);
+  assert.match(view, /1 question still waiting/);
+  assert.match(view, /Keep this local\?/);
 });
 
 test('answered/skipped/clarification labels preserve response kind without granting approval', () => {

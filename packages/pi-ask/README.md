@@ -6,6 +6,7 @@ call out the unknown!
 **TLDR:** (yes the juice is worth the squeeze)
 
 - ask for more questions and you shall receive!
+- pause every waiting question to ask your own; no draft or decision is spent
 - regenerate remaining questions based on answers and notes (if q1 changes direction, that context carries forward)
 - ask for clarity between questions (never answer a question you don't understand!)
 - stop anytime and submit only what you've answered (you're free!)
@@ -32,6 +33,8 @@ Ask lets the agent bring you into a decision: a focused question when it can't c
 - **Choosing is answering.** Enter or a number on an option answers and moves to the next waiting question. A lone question sends immediately; with several, Review appears when they are all answered, or on `Ctrl+Enter`.
 - **Send what you have.** Review sends the answered and skipped questions; the rest stay open with their drafts. Closing the sheet keeps every draft and sends nothing.
 - **Choices first.** Under the question is one line saying what it is for and what waits. F2 → *Why this is asked* shows the reason, boundary and linked work.
+- **Pause and ask first.** `Ctrl+?` (or F2 → *Pause and ask first*) closes the sheet without answering or skipping anything. Your question reaches the agent with the whole waiting set and your drafts; the agent answers, then replaces or withdraws only the questions it changed. Reopen with `Alt+A` and everything is still waiting.
+- **Rework the set.** `Ctrl+R` (F2 → *Regenerate unanswered questions*) asks the agent to revise the waiting questions using your drafts and notes, without submitting an answer.
 - **It comes to you when it must.** When the agent stops with a new blocking question, the sheet opens on it once, unless you are typing a draft or another panel is open; then a notice points at `Alt+A`. Deferred questions wait in the dock.
 - **One record.** The transcript shows a single *Your answer(s)* card: each question, a purple **Answer** label and what you chose. Delivery status lives in `/questions`.
 - **How often the agent asks** is yours to set: `/egregore` → Ask → Question frame → **How often to ask**. *Only when needed* asks when it is blocked or before something hard to undo. *Balanced* (the default) also asks at real forks and on taste, naming or scope. *Curious* also checks in at milestones.
@@ -41,9 +44,9 @@ Ask lets the agent bring you into a decision: a focused question when it can't c
 - **One Enter answers** a single-choice question. In a multi-question form, Enter picks an answer and Enter again moves on; Review confirms the whole form.
 - **Something else…** opens a box for your own answer.
 - **+ Note** adds context to an answer: press `+` on a choice, or Tab from a written answer.
-- **Ask back** with Ctrl+? when you don't understand the question. The agent answers, then asks again only if it still matters.
+- **Ask back** with Ctrl+? when you don't understand the question. In a consult, the agent answers and asks again only if it still matters. In a posted sheet, the whole set stays waiting and nothing is answered or skipped.
 - **Skip** with Ctrl+S. A skip is never taken as consent.
-- **Regenerate** (in F2 More, or Ctrl+R) asks the agent to rewrite the questions you haven't answered, using the answers and notes you have given.
+- **Regenerate or rework** (in F2 More, or Ctrl+R) asks the agent to rewrite the questions you haven't answered, using the answers and notes you have given. Posted questions use the same path as a rework request.
 - **Submit what you have.** In Review you can send the answered questions and leave the rest.
 
 Every decision question opens with **My call**: the option the agent would pick, why it wins now, what it buys later, and the bet (reversible, confidence, what would flip it). The cursor starts on that option, so Enter takes the call and one arrow disagrees. Alternatives carry a one-line **tradeoff** instead of their own endorsement. **My call: none** is allowed when nothing genuinely wins, but it must bring the cheap test that would settle the choice. Old transcripts keep their earlier suggestion lines; new questions never offer the four-kind badge.
@@ -69,8 +72,8 @@ The footer shows the keys that apply right now; F2 More lists everything else.
 | Shift+Enter | New line in a text box |
 | Ctrl+Enter | Open Review (multi-question) or submit while editing a note |
 | Ctrl+S | Skip this question (or restore it) |
-| Ctrl+? | Ask the agent what it means |
-| Ctrl+R | Regenerate unanswered questions |
+| Ctrl+? | Pause and ask first (posted), or ask the agent what it means (consult) |
+| Ctrl+R | Regenerate or rework unanswered questions |
 | Ctrl+C | Clear the answer or selection; in a note, discard the edit |
 | Esc | Go back one level; at the top, close (asks first if you've entered anything) |
 | F2 | More actions, including collapse, clear and discard |

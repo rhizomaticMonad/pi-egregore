@@ -91,8 +91,9 @@ export async function postedSheetUI(ctx: ExtensionContext, sheet: SheetQuestion[
     const finish = (result: BatchUIResult) => { if (settled) return; settled = true; drafts = form.captureDrafts(); activeIndex = form.activeIndex; done(result); };
     const palette = questionTheme(theme, savedAskAppearance());
     const form = new TabbedQuestions(sheet.map((item, index) => ({ ...item.question.definition, details: details(index) })),
-      questionViewport(tui, overlayRows(tui)), palette, kb, finish, ctx.cwd, undefined, false,
-      { quick: true, keepUnansweredOpen: true, initialTab, drafts: sheet.map(item => item.question.draft) });
+      questionViewport(tui, overlayRows(tui)), palette, kb, finish, ctx.cwd, undefined, true,
+      { quick: true, keepUnansweredOpen: true, initialTab, drafts: sheet.map(item => item.question.draft),
+        ask: { label: 'Pause and ask first', prompt: 'What do you want to ask before answering?' } });
     // Closing a sheet is not a submission: every question keeps its draft.
     form.preserveDraftOnDismiss = true;
     bindClose(() => finish(null));
@@ -201,6 +202,49 @@ export function questionEventCard(details: any, theme: any, expanded = false) {
 /** Questions carried by an answer message: a sheet's batch, or one question from older sessions. */
 export function answeredQuestions(details: any): PostedQuestion[] {
   return Array.isArray(details?.questions) ? details.questions : details?.question ? [details.question] : [];
+}
+
+/** A pause or rework request: the person's question, and the set that stayed waiting. */
+export function pauseCard(details: any, theme: any, expanded = false) {
+  let revision = 0;
+  const card = { invalidate() {}, render(width: number) {
+    if (width <= 0) { forgetCopyProjection(card); return []; }
+    const box = width;
+    width = placeWidth(width);
+    const questions: PostedQuestion[] = Array.isArray(details?.questions) ? details.questions : [];
+    const inner = Math.max(1, width - (width >= 10 ? 4 : 0));
+    const out: string[] = [];
+    const wrap = (text: string, paint: (line: string) => string) => {
+      for (const line of sanitizeDisplayText(text).split('\n')) out.push(...wrapTextWithAnsi(paint(line), inner));
+    };
+    const asked = details?.kind === 'ask';
+    out.push(theme.fg('accent', asked ? 'You asked before answering' : 'You asked to rework the waiting questions'));
+    if (asked && details?.question) {
+      out.push('');
+      wrap('You asked', line => theme.fg('accent', line));
+      wrap(details.question, line => theme.fg('text', line));
+    }
+    out.push('');
+    const kept = questions.filter(q => q.draft).length;
+    wrap(`${questions.length} question${questions.length === 1 ? '' : 's'} still waiting${kept ? ` · ${kept} draft${kept === 1 ? '' : 's'} kept` : ''}`, line => theme.fg('muted', line));
+    for (const q of questions.slice(0, 6)) wrap(`${q.id} · ${q.definition.question}`, line => theme.fg('muted', line));
+    if (questions.length > 6) wrap(`+ ${questions.length - 6} more · /questions`, line => theme.fg('dim', line));
+    if (expanded) {
+      out.push('');
+      wrap(asked
+        ? 'Nothing was answered, skipped or withdrawn. The agent was asked to answer your question, then replace or withdraw only what changed.'
+        : 'Nothing was answered, skipped or withdrawn. The agent was asked to rework the waiting questions, then replace or withdraw only what changed.', line => theme.fg('dim', line));
+      for (const q of questions) if (q.draft) wrap(`Draft on ${q.id} kept for later.`, line => theme.fg('dim', line));
+    }
+    const content = out.map(line => truncateToWidth(line, inner, ''));
+    if (width < 10) { forgetCopyProjection(card); return railRows(content, box); }
+    const rendered = frameRows({ theme, width, rows: content, inset: 1, color: questionAccent(theme) });
+    const regions = [];
+    for (let row = 2; row < rendered.length - 1; row++) regions.push({ row, start: 2, end: width - 2 });
+    const painted = railRows(rendered, box);
+    return rememberCopyProjection(card, box, painted, projectCopyRows('pi-ask:pause-card', box, painted, ++revision, regions));
+  } };
+  return card;
 }
 
 /** The transcript record of what you sent: each question, then a purple "Answer" label and your answer.

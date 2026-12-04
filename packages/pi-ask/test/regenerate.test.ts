@@ -36,7 +36,7 @@ for (const mode of ["text", "single-select", "multi-select"]) {
   });
 }
 
-test("fresh batch can regenerate without answering; posted forms cannot silently regenerate", () => {
+test("fresh batch can regenerate without answering; posted forms use the same control", () => {
   const questions = [{ question: "Why?", mode: "text" as const, options: [] }];
   let result: any;
   const c = new TabbedQuestions(questions, tui, theme, getKeybindings(), value => { result = value; });
@@ -46,8 +46,21 @@ test("fresh batch can regenerate without answering; posted forms cannot silently
   assert.equal(result.action, "regenerate");
   assert.equal(result.answers[0].answer, null);
   result = undefined;
-  const posted = new TabbedQuestions(questions, tui, theme, getKeybindings(), value => { result = value; }, process.cwd(), undefined, false);
-  assert.doesNotMatch(posted.render(80).join("\n"), /Regenerate/);
+  const posted = new TabbedQuestions(questions, tui, theme, getKeybindings(), value => { result = value; }, process.cwd(), undefined, true,
+    { quick: true, keepUnansweredOpen: true, ask: { label: "Pause and ask first", prompt: "What do you want to ask before answering?" } });
+  assert.ok(posted.getMoreActions().some(action => "hint" in action && action.hint === "Ctrl+R"));
+  assert.ok(posted.getMoreActions().some(action => "label" in action && action.label === "Pause and ask first"));
   posted.handleInput("\x12");
-  assert.equal(result, undefined);
+  assert.equal(result.action, "regenerate");
+  assert.equal(result.answers[0].answer, null);
+
+  result = undefined;
+  const asking = new TabbedQuestions(questions, tui, theme, getKeybindings(), value => { result = value; }, process.cwd(), undefined, true,
+    { quick: true, keepUnansweredOpen: true, ask: { label: "Pause and ask first", prompt: "What do you want to ask before answering?" } });
+  asking.handleInput("\x1b[47;5u");
+  assert.match(asking.render(80).join("\n"), /What do you want to ask before answering\?/);
+  asking.handleInput("Which boundary changed?");
+  asking.handleInput("\r");
+  assert.equal(result.action, "clarification");
+  assert.equal(result.clarification, "Which boundary changed?");
 });
