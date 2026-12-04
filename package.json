@@ -46,6 +46,7 @@
     "CONTRIBUTING.md",
     "CHANGELOG.md",
     "docs/ARCHITECTURE.md",
+    "ops/dev/README.md",
     "ops/sync/README.md",
     "docs/ACCEPTANCE.md",
     "docs/MIGRATION.md",
