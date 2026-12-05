@@ -6,6 +6,8 @@ This file records source-workspace increments. It is not a published-release ann
 
 ### Current pending source work
 
+- Removed `@tintinweb/pi-subagents` from the shared package list, together with its `workflow-authoring` skill. Every synced machine stops loading the package's `Agent`, `SubagentWorkflow`, steering and scheduled-run tools on its next fresh Pi process; the machine's managed npm dependency and the package's extension-changelog record are removed too. The old `-extensions/subagent/index.ts` filter stays, so a machine that still has the retired agent-directory copy cannot end up loading two subagent implementations. This clears the ground for a first-party subagents plugin.
+
 - Text-me joins the personal package. `/textme on` registers a session with the Photon gateway; done and blocking-question events arrive as iMessage with a stable reply code, replies become real user messages or answers, and only the configured owner phone is accepted. The gateway runs on the VPS and holds the Photon secret; Mac and PC clients connect outbound. `test:text-me` covers routing and the fake sender.
 
 - Text-me can now send an agent-initiated message with an optional screenshot. The `text_me` tool is gated on `/textme on`, accepts a caption plus a PNG/JPEG/WebP path, and sends both through Photon. The agent captures an exact window with cua-driver (`get_window_state` + `screenshot_out_file`) or macOS `screencapture`; the tool does not capture. Images are capped at 8 MB, are never logged, and only the configured owner receives them; a reply routes back as chat even while a question waits. The attention contract keeps portal `ATTENTION` and question/transport `QUESTION_ATTENTION` events separate so both surfaces load together.

@@ -26,8 +26,7 @@
         "+dist/index.js"
       ]
     },
-    "../../code/pi-update-impact",
-    "npm:@tintinweb/pi-subagents"
+    "../../code/pi-update-impact"
   ],
   "extensions": [
     "-extensions/pi-tasks/index.ts",
