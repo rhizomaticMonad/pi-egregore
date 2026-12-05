@@ -6,30 +6,87 @@
  * back above whatever draft is already in the editor, the same way Pi joins
  * queued messages with the current draft. It never modifies the transcript.
  *
- * It does not intercept Escape: the abort happens first, then this reacts to
- * `agent_settled`. Egregore's double-Escape and pi-vim's modes keep their own
- * behavior. A steer sent mid-run is left to Pi's native queue restoration; the
- * run's starting prompt is the one returned.
+ * The prompt first crosses a one-row ghost band above the Composer; the exact
+ * text is set when the band finishes. It does not intercept Escape: the abort
+ * happens first, then this reacts to `agent_settled`. Egregore's double-Escape
+ * and pi-vim's modes keep their own behavior. A steer sent mid-run is left to
+ * Pi's native queue restoration; the run's starting prompt is the one returned.
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-
-function restore(prompt: string, ctx: ExtensionContext): void {
-	if (!prompt.trim() || ctx.mode !== "tui") return;
-	const draft = ctx.ui.getEditorText();
-	if (draft.trim() === prompt.trim()) return;
-	ctx.ui.setEditorText([prompt, draft].filter((text) => text.trim()).join("\n\n"));
-}
+import {
+	compactPrompt,
+	GHOST_MAX_DRAFT_LINES,
+	motionOff,
+	startGhost,
+	type GhostController,
+	type GhostHost,
+} from "./ghost.ts";
 
 export default function recall(pi: ExtensionAPI): void {
 	// Raw interactive input, before skill/template expansion. Steers are not run
 	// starters; Pi already returns queued ones to the editor on abort.
 	let pending: string[] = [];
 	let runPrompt: string | undefined;
+	let active: GhostController | undefined;
+	// Incrementing the epoch makes a late animation callback powerless after a
+	// new run, session switch or shutdown has already taken the editor over.
+	let epoch = 0;
+
+	const apply = (prompt: string, ctx: ExtensionContext): void => {
+		if (!prompt.trim() || ctx.mode !== "tui") return;
+		const draft = ctx.ui.getEditorText();
+		if (draft.trim() === prompt.trim()) return;
+		ctx.ui.setEditorText([prompt, draft].filter((text) => text.trim()).join("\n\n"));
+	};
+
+	const cancelActive = (): void => {
+		epoch += 1;
+		active?.cancel();
+		active = undefined;
+	};
 
 	const reset = (): void => {
+		cancelActive();
 		pending = [];
 		runPrompt = undefined;
+	};
+
+	const restore = (prompt: string, ctx: ExtensionContext): void => {
+		// A second abort finishes the first restore before carrying the new one.
+		active?.finish();
+		active = undefined;
+		const mine = ++epoch;
+
+		if (!prompt.trim() || ctx.mode !== "tui") return;
+		const draft = ctx.ui.getEditorText();
+		if (draft.trim() === prompt.trim()) return;
+
+		const custom = (ctx.ui as { custom?: unknown }).custom;
+		const lineCount = draft.length === 0 ? 1 : draft.split(/\r?\n/).length;
+		if (!compactPrompt(prompt) || lineCount > GHOST_MAX_DRAFT_LINES || typeof custom !== "function") {
+			apply(prompt, ctx);
+			return;
+		}
+
+		let skip = false;
+		try {
+			skip = motionOff();
+		} catch {
+			skip = true;
+		}
+		if (skip) {
+			apply(prompt, ctx);
+			return;
+		}
+
+		const controller = startGhost(ctx.ui as unknown as GhostHost, draft, prompt, () => {
+			if (mine !== epoch) return;
+			active = undefined;
+			apply(prompt, ctx);
+		});
+		if (controller) active = controller;
+		else apply(prompt, ctx);
 	};
 
 	pi.on("input", (event) => {
@@ -44,6 +101,12 @@ export default function recall(pi: ExtensionAPI): void {
 		const exact = pending.findLastIndex((text) => text === event.prompt);
 		runPrompt = exact >= 0 ? pending[exact] : pending[pending.length - 1];
 		pending = [];
+	});
+
+	pi.on("agent_start", () => {
+		// If the person has already started the next run, the previous prompt is
+		// theirs to resend from the transcript, not to place under the new one.
+		cancelActive();
 	});
 
 	pi.on("agent_settled", (event, ctx) => {

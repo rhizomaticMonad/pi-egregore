@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import recall from "../index.ts";
+import { GHOST_DURATION_MS } from "../ghost.ts";
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
+type Custom = (factory: (...args: any[]) => any) => Promise<unknown>;
 
-function harness(mode = "tui") {
+function harness(mode = "tui", custom?: Custom) {
 	const handlers = new Map<string, Handler>();
 	const pi = {
 		on(event: string, handler: Handler) {
@@ -22,6 +27,7 @@ function harness(mode = "tui") {
 		setEditorText(text: string) {
 			this.text = text;
 		},
+		...(custom ? { custom } : {}),
 	};
 	const ctx = { mode, ui };
 
@@ -38,6 +44,22 @@ async function start(h: ReturnType<typeof harness>, text: string) {
 	await h.emit("input", { source: "interactive", text });
 	await h.emit("before_agent_start", { messageType: "user", prompt: text });
 }
+
+async function withMotion(value: string, run: () => Promise<void>) {
+	const dir = mkdtempSync(join(tmpdir(), "recall-motion-"));
+	const previous = process.env.PI_CODING_AGENT_DIR;
+	process.env.PI_CODING_AGENT_DIR = dir;
+	try {
+		writeFileSync(join(dir, "pi-composer.json"), value);
+		await run();
+	} finally {
+		if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+		else process.env.PI_CODING_AGENT_DIR = previous;
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+const WAIT = () => new Promise((resolve) => setTimeout(resolve, GHOST_DURATION_MS + 80));
 
 test("an aborted run puts its prompt back in an empty Composer", async () => {
 	const h = harness();
@@ -127,4 +149,59 @@ test("session shutdown drops pending work", async () => {
 	await h.emit("session_shutdown");
 	await h.emit("agent_settled", { aborted: true });
 	assert.equal(h.ui.text, "");
+});
+
+test("motion off restores immediately and opens no overlay", async () => {
+	await withMotion(JSON.stringify({ motion: "off" }), async () => {
+		let customCalls = 0;
+		const h = harness("tui", () => {
+			customCalls += 1;
+			return new Promise(() => {});
+		});
+		await start(h, "prompt");
+		await h.emit("agent_settled", { aborted: true });
+		assert.equal(h.ui.text, "prompt");
+		assert.equal(customCalls, 0);
+	});
+});
+
+test("motion work crosses the ghost band before restoring", async () => {
+	await withMotion(JSON.stringify({ motion: "work" }), async () => {
+		let customCalls = 0;
+		const h = harness("tui", (factory) => {
+			customCalls += 1;
+			factory(
+				{ terminal: { columns: 80, rows: 24 }, requestRender() {} },
+				{ fg: (_color: string, text: string) => text },
+				undefined,
+				() => {},
+			);
+			return new Promise(() => {});
+		});
+		await start(h, "prompt");
+		await h.emit("agent_settled", { aborted: true });
+		assert.equal(customCalls, 1);
+		assert.equal(h.ui.text, "", "the text waits for the band to finish");
+		await WAIT();
+		assert.equal(h.ui.text, "prompt");
+	});
+});
+
+test("a new run cancels the ghost restore", async () => {
+	await withMotion(JSON.stringify({ motion: "work" }), async () => {
+		const h = harness("tui", (factory) => {
+			factory(
+				{ terminal: { columns: 80, rows: 24 }, requestRender() {} },
+				{ fg: (_color: string, text: string) => text },
+				undefined,
+				() => {},
+			);
+			return new Promise(() => {});
+		});
+		await start(h, "prompt");
+		await h.emit("agent_settled", { aborted: true });
+		await h.emit("agent_start");
+		await WAIT();
+		assert.equal(h.ui.text, "", "the next run owns the editor, not the old prompt");
+	});
 });

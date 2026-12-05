@@ -17,6 +17,12 @@ pi-vim's insert-to-normal `Escape` behave as before. A steer sent mid-run is
 left to Pi's own queue restoration; the run's starting prompt is the one that
 comes back.
 
+The prompt does not appear all at once. A one-row ghost compresses inside the
+Composer's input row and drops away, then the exact text lands. The band is a
+non-capturing overlay, so input and pi-vim stay live. It is skipped when the
+Composer's saved `motion` is `off`, the terminal is too small, or the draft is
+taller than four lines; the restore is then instant.
+
 The aborted turn stays in the transcript. Recall never rewinds, removes or edits
 the conversation. If the prompt was an image-only message there is no text to
 restore, and Recall stays quiet. A prompt that another extension transformed is
