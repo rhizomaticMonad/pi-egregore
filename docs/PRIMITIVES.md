@@ -160,6 +160,37 @@ The wire IDs keep the historical `pi-home:dock:v1` prefix; the owner is now
 Egregore. A provider that receives no `DOCK.host` must render its own fallback —
 `mounted` starts `false` and only a host `DockAck` sets it.
 
+## Attention contract
+
+`/portal` owns Rex reads and the per-session/block visit book; Egregore owns only
+the Composer wording. The snapshot is data, not a second roster: names and counts,
+never prompts or model output.
+
+| Key | ID | Direction |
+| --- | --- | --- |
+| `ATTENTION.request` | `pi-portal:attention:v1:request` | consumer → portal: `AttentionRequest` |
+| `ATTENTION.update` | `pi-portal:attention:v1:update` | portal → consumers: `AttentionSnapshot` |
+
+```ts
+AttentionSnapshot = { version: 1; sessionId: string; available: boolean; at: number;
+  agents: AttentionAgent[]; counts: AttentionCounts; fault?: string }
+AttentionAgent = { blockId: string; name: string;
+  state: "blocked" | "error" | "done" | "working" | "idle" | "unknown";
+  attention: "waiting" | "unread" | "read" | "working" | "idle" | "unknown";
+  kind?: "question" | "permission" | "auth"; message?: string; tabLabel: string;
+  current: boolean; updatedAt: number }
+AttentionCounts = { waiting: number; unread: number; read: number; working: number;
+  failed: number; idle: number }
+```
+
+`waiting` is blocked on the person; `unread` is a finished or failed report newer
+than its recorded visit; `read` is the same report already seen. Consumers call
+`isAttentionSnapshot`, filter on `sessionId`, and keep their local state when
+`available` is false or no snapshot arrives. `attentionSummary` is the compact
+Composer wording; the caller owns colour and placement. A portal writes the visit
+book atomically per block and ignores a malformed visit: the safe side is unread,
+never a claimed read.
+
 ## Compatibility rules
 
 1. **IDs carry `:vN`.** An ID is never reused for a different payload shape.

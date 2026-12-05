@@ -16,6 +16,7 @@ const { RunClock, DEFAULTS } = await jiti.import(join(source, "state.ts"));
 import { egregore } from "./egregore-harness.mjs";
 const { createEventBus } = await import(pathToFileURL(join(root, "@earendil-works/pi-coding-agent/dist/core/event-bus.js")));
 const { DOCK } = await jiti.import("pi-agent-contracts/dock");
+const { ATTENTION } = await jiti.import("pi-agent-contracts/attention");
 const data = { cwd: "/very/long/界面/project/with/é/and/many/components", model: "Model Name v2", thinking: "high", session: "Website redesign 界面", usage: { tokens: 84000, contextWindow: 200000, percent: 42 }, git: { branch: "feature/very-long-branch", staged: 2, changed: 3, untracked: 1, conflicts: 1, ahead: 2, behind: 1 } };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -433,4 +434,27 @@ test("footer shows commits origin/main has that the branch lacks, and says when 
     const aged = await shown(/⇣2 ·3d/);
     assert.match(aged, /⇣2 ·3d/, `an old ref carries its age: ${aged}`);
   } finally { await h.close(); }
+});
+
+test("attention is keyed by the Rex session and malformed snapshots are ignored", async () => {
+  const previous = process.env.REX_SESSION;
+  process.env.REX_SESSION = "session:rex";
+  const h = await harness();
+  try {
+    await h.emit("session_start");
+    const snapshot = { version: 1, sessionId: "session:rex", available: true, at: 10, agents: [],
+      counts: { waiting: 0, unread: 1, read: 0, working: 0, failed: 0, idle: 0 } };
+    h.events.emit(ATTENTION.update, snapshot);
+    await wait(0);
+    assert.deepEqual(h.egregore.attention, snapshot);
+    h.events.emit(ATTENTION.update, { ...snapshot, sessionId: "test" });
+    await wait(0);
+    assert.deepEqual(h.egregore.attention, snapshot, "Pi's own session id is not the Rex id");
+    h.events.emit(ATTENTION.update, { ...snapshot, counts: { ...snapshot.counts, unread: -1 } });
+    await wait(0);
+    assert.deepEqual(h.egregore.attention, snapshot, "a malformed snapshot never replaces the last good one");
+  } finally {
+    await h.close();
+    if (previous === undefined) delete process.env.REX_SESSION; else process.env.REX_SESSION = previous;
+  }
 });

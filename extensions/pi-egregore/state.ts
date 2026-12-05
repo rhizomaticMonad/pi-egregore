@@ -119,6 +119,7 @@ export class RunClock {
   }
 }
 
+import type { AttentionSnapshot } from "pi-agent-contracts/attention";
 import type { NativeCapabilityReport } from "./native/capabilities.ts";
 
 export interface EgregoreState {
@@ -128,6 +129,8 @@ export interface EgregoreState {
   footerManaged?: boolean;
   activityRows?: (width: number) => string[];
   statusRows?: (width: number) => string[];
+  /** Portal-owned cross-agent attention; absent outside Rex or without the personal package. */
+  attention?: AttentionSnapshot;
   railStatus?: () => { state?: AppearanceState; text: string; tone: "success" | "warning" | "error" | "toolTitle" | "muted" };
   railRunElapsed?: (now: number) => number | undefined;
   nextHint?: () => string;

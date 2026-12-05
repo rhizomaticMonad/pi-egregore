@@ -7,13 +7,16 @@
  * queued messages with the current draft. It never modifies the transcript.
  *
  * The prompt first crosses a one-row ghost band above the Composer; the exact
- * text is set when the band finishes. It does not intercept Escape: the abort
- * happens first, then this reacts to `agent_settled`. Egregore's double-Escape
- * and pi-vim's modes keep their own behavior. A steer sent mid-run is left to
- * Pi's native queue restoration; the run's starting prompt is the one returned.
+ * text is set when the band finishes. Plain Escape stays Pi's interrupt: the
+ * abort happens first, then this reacts to `agent_settled`, so Egregore's
+ * double-Escape and pi-vim's modes keep their own behavior. Shift+Escape is
+ * the explicit stop: it goes through Pi's own abort handler but deliberately
+ * skips that restore. A steer sent mid-run is left to Pi's native queue
+ * restoration; the run's starting prompt is the one returned.
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { isKeyRelease, parseKey } from "@earendil-works/pi-tui";
 import {
 	compactPrompt,
 	GHOST_MAX_DRAFT_LINES,
@@ -23,12 +26,20 @@ import {
 	type GhostHost,
 } from "./ghost.ts";
 
+/** Shift+Escape is a distinct key only on terminals that report modifiers. */
+function isPlainStop(data: string): boolean {
+	return !isKeyRelease(data) && parseKey(data) === "shift+escape";
+}
+
 export default function recall(pi: ExtensionAPI): void {
 	// Raw interactive input, before skill/template expansion. Steers are not run
 	// starters; Pi already returns queued ones to the editor on abort.
 	let pending: string[] = [];
 	let runPrompt: string | undefined;
 	let active: GhostController | undefined;
+	// The next aborted settle came from Shift+Escape, so skip the recall.
+	let plainStop = false;
+	let unlisten: (() => void) | undefined;
 	// Incrementing the epoch makes a late animation callback powerless after a
 	// new run, session switch or shutdown has already taken the editor over.
 	let epoch = 0;
@@ -50,6 +61,7 @@ export default function recall(pi: ExtensionAPI): void {
 		cancelActive();
 		pending = [];
 		runPrompt = undefined;
+		plainStop = false;
 	};
 
 	const restore = (prompt: string, ctx: ExtensionContext): void => {
@@ -111,11 +123,29 @@ export default function recall(pi: ExtensionAPI): void {
 
 	pi.on("agent_settled", (event, ctx) => {
 		const prompt = runPrompt;
+		const stop = plainStop;
 		runPrompt = undefined;
-		if (!event.aborted || prompt === undefined) return;
+		plainStop = false;
+		if (!event.aborted || prompt === undefined || stop) return;
 		restore(prompt, ctx);
 	});
 
-	pi.on("session_start", reset);
-	pi.on("session_shutdown", reset);
+	pi.on("session_start", (_event, ctx) => {
+		reset();
+		unlisten?.();
+		// Raw input runs before the focused editor, so this also stops a run while
+		// pi-vim is in insert mode, where plain Escape only changes mode.
+		unlisten = ctx.mode === "tui" ? ctx.ui.onTerminalInput((data) => {
+			if (!isPlainStop(data) || ctx.isIdle()) return;
+			plainStop = true;
+			ctx.abort();
+			return { consume: true };
+		}) : undefined;
+	});
+
+	pi.on("session_shutdown", () => {
+		reset();
+		unlisten?.();
+		unlisten = undefined;
+	});
 }

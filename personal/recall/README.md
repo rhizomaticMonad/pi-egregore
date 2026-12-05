@@ -4,6 +4,14 @@ One press of `Escape` interrupts a run. Recall puts the prompt that started that
 run back into the Composer, above whatever you typed while the agent was
 working. Edit it, resend it, or leave it there.
 
+`Shift+Escape` is the plain stop. It aborts through Pi's own handler — queued
+messages still come back — and leaves the Composer draft alone. It listens to
+raw terminal input before the editor, so it also stops a run while pi-vim is in
+insert mode, where plain `Escape` only leaves insert mode. The two keys are
+distinct only on terminals that report the modifier (Kitty keyboard protocol or
+xterm `modifyOtherKeys`); a terminal that sends a plain Escape for `Shift+Escape`
+gives it Escape's recall behavior.
+
 ```text
   ✻ working …  (Esc to interrupt)
   ┏━ Composer ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
@@ -11,8 +19,9 @@ working. Edit it, resend it, or leave it there.
   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
-Recall only reacts after the abort. It does not replace the editor or intercept
-keys, so Egregore's double-`Escape` (`/paths`), Pi's `doubleEscapeAction` and
+Recall never handles plain `Escape`: the abort happens first, then it reacts to
+`agent_settled`. It only watches the raw `Shift+Escape` sequence for the plain
+stop, so Egregore's double-`Escape` (`/paths`), Pi's `doubleEscapeAction` and
 pi-vim's insert-to-normal `Escape` behave as before. A steer sent mid-run is
 left to Pi's own queue restoration; the run's starting prompt is the one that
 comes back.

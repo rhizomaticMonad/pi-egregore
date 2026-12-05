@@ -66,26 +66,28 @@ function errorMessage(error: unknown): string {
 	return sanitizeDisplayText(error instanceof Error ? error.message : String(error)) || "Rex could not complete that call.";
 }
 
-function glyph(state: PortalTarget["state"]): string {
-	if (state === "blocked") return "!";
-	if (state === "error") return "×";
-	if (state === "done") return "✓";
-	if (state === "working") return "◉";
+function glyph(target: PortalTarget): string {
+	if (target.attention === "unread" && target.state === "done") return "●";
+	if (target.state === "blocked") return "!";
+	if (target.state === "error") return "×";
+	if (target.state === "done") return "✓";
+	if (target.state === "working") return "◉";
 	return "·";
 }
 
-function tone(state: PortalTarget["state"]): "warning" | "error" | "success" | "mdLink" | "muted" {
-	if (state === "blocked") return "warning";
-	if (state === "error") return "error";
-	if (state === "done") return "success";
-	if (state === "working") return "mdLink";
+function tone(target: PortalTarget): "warning" | "error" | "success" | "mdLink" | "muted" {
+	if (target.state === "blocked") return "warning";
+	if (target.state === "error") return "error";
+	if (target.attention === "unread") return "success";
+	if (target.state === "done") return "muted";
+	if (target.state === "working") return "mdLink";
 	return "muted";
 }
 
 function stateLabel(target: PortalTarget): string {
 	if (target.state === "blocked") return target.kind ?? "waiting";
-	if (target.state === "error") return "failed";
-	if (target.state === "done") return "finished";
+	if (target.state === "error") return target.attention === "read" ? "failed · read" : "failed";
+	if (target.state === "done") return target.attention === "read" ? "read" : "unread";
 	if (target.state === "working") return "working";
 	if (target.state === "idle") return "idle";
 	return "not reporting";
@@ -400,7 +402,7 @@ export class PortalSurface {
 	private row(target: PortalTarget, inner: number, isSelected: boolean, expanded: boolean): BodyEntry[] {
 		const entries: BodyEntry[] = [];
 		const marker = isSelected ? this.bold(this.border("›")) : " ";
-		const mark = this.fg(tone(target.state), glyph(target.state));
+		const mark = this.fg(tone(target), glyph(target));
 		const prefix = `${marker} ${mark}  `;
 		const push = (text: string) => {
 			const padded = padToWidth(text, inner);
@@ -428,7 +430,7 @@ export class PortalSurface {
 		} else {
 			const note = target.message && target.state !== "blocked" && target.state !== "error" ? this.fg("muted", target.message) : "";
 			const metaStyled = [
-				this.fg(tone(target.state), state),
+				this.fg(tone(target), state),
 				note,
 				age ? this.fg("muted", age) : "",
 				tail ? this.fg("muted", tail) : "",
@@ -442,7 +444,7 @@ export class PortalSurface {
 			if (visibleWidth(line) <= inner) {
 				push(line);
 			} else {
-				const head = [this.fg(tone(target.state), state), age ? this.fg("muted", age) : ""].filter(Boolean).join(this.fg("muted", " · "));
+				const head = [this.fg(tone(target), state), age ? this.fg("muted", age) : ""].filter(Boolean).join(this.fg("muted", " · "));
 				const headWidth = Math.max(4, inner - visibleWidth(prefix) - (head ? visibleWidth(head) + 3 : 0));
 				const shortName = this.fg("text", fitLabel(target.name, headWidth));
 				push(`${prefix}${isSelected ? this.bold(shortName) : shortName}${head ? ` · ${head}` : ""}`);
@@ -487,7 +489,7 @@ export class PortalSurface {
 				if (!query && !snapshot.statusAvailable) {
 					this.addWrapped(entries, "Pi is not reporting its state to Rex. Panes are still reachable.", inner);
 				}
-				if (!query && snapshot.waiting.length === 0 && snapshot.statusAvailable) {
+				if (!query && snapshot.waiting.length === 0 && snapshot.unread.length === 0 && snapshot.statusAvailable) {
 					entries.push({
 						text: padToWidth(`${this.fg("success", "✓")} ${this.fg("muted", "Nothing is waiting on you.")}`, inner),
 					});
@@ -542,6 +544,10 @@ export class PortalSurface {
 		const parts: string[] = [];
 		if (snapshot.waitingCount > 0) parts.push(this.bold(this.fg("warning", `${snapshot.waitingCount} waiting`)));
 		if (snapshot.failedCount > 0) parts.push(this.fg("error", `${snapshot.failedCount} failed`));
+		if (snapshot.unreadCount > 0) parts.push(this.fg("success", `${snapshot.unreadCount} unread`));
+		// A read result stays in the body and section count; the narrow top-right keeps
+		// only the two most urgent facts so waiting/unread never clip into an ellipsis.
+		if (!parts.length && snapshot.readCount > 0) parts.push(this.fg("muted", `${snapshot.readCount} read`));
 		if (!parts.length) parts.push(this.fg("success", "all clear"));
 		return ` ${parts.join(this.fg("muted", " · "))} `;
 	}

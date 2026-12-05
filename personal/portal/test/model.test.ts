@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { buildPortalSnapshot, nameFromTitle } from "../model.ts";
+import { buildPortalSnapshot, nameFromTitle, toAttentionSnapshot } from "../model.ts";
 import type { PortalData, RexBlock, RexBlockFacts, RexProgramRecord } from "../rex.ts";
+import type { Visit } from "../visits.ts";
 
 const NOW = Date.parse("2026-12-04T13:10:00.000Z");
 
@@ -74,20 +75,65 @@ describe("portal model", () => {
 		assert.equal(snapshot.working[0].name, "docs-pass");
 		assert.equal(snapshot.working[0].isCurrent, true);
 		assert.deepEqual(
-			snapshot.finished.map((item) => item.state),
+			snapshot.unread.map((item) => item.state),
 			["error", "done"],
 		);
-		assert.equal(snapshot.finished[0].name, "broken-build");
-		assert.equal(snapshot.finished[0].message, "connection reset");
-		assert.equal(snapshot.finished[1].name, "release-notes");
+		assert.equal(snapshot.unread[0].name, "broken-build");
+		assert.equal(snapshot.unread[0].message, "connection reset");
+		assert.equal(snapshot.unread[1].name, "release-notes");
+		assert.deepEqual(snapshot.read, []);
 		assert.deepEqual(
 			snapshot.sections.map((section) => section.key),
-			["waiting", "working", "finished", "idle"],
+			["waiting", "unread", "working", "idle"],
 		);
 		assert.equal(snapshot.waitingCount, 2);
+		assert.equal(snapshot.unreadCount, 2);
+		assert.equal(snapshot.readCount, 0);
 		assert.equal(snapshot.failedCount, 1);
 		assert.equal(snapshot.statusAvailable, true);
 		assert.equal(snapshot.selectionBlockId, "block:b2", "the oldest non-current waiting row is the first action");
+	});
+
+	test("separates a seen result from an unread one at the same status time", () => {
+		const seenAt = NOW - 360_000;
+		const visits = new Map<string, Visit>([
+			[
+				"block:b5",
+				{
+					version: 1,
+					sessionId: "session:s",
+					blockId: "block:b5",
+					seenAt,
+					seenStatus: new Date(seenAt).toISOString(),
+					visitedAt: NOW - 300_000,
+				},
+			],
+		]);
+		const target = data(
+			[block("b5", 1), block("b4", 2)],
+			{
+				"block:b5": { record: record("done", "release-notes", { updated_at: new Date(seenAt).toISOString() }) },
+				"block:b4": {
+					record: record("error", "connection reset", { updated_at: new Date(NOW - 60_000).toISOString() }),
+					title: "π - broken-build - repo",
+					process: { foreground: { cwd: "/code/repo", argv0: "pi" } },
+				},
+			},
+		);
+		const snapshot = buildPortalSnapshot(target, undefined, visits);
+		assert.deepEqual(snapshot.unread.map((item) => item.name), ["broken-build"]);
+		assert.deepEqual(snapshot.read.map((item) => item.attention), ["read"]);
+		assert.equal(snapshot.read[0].name, "release-notes");
+		assert.equal(snapshot.unreadCount, 1);
+		assert.equal(snapshot.readCount, 1);
+		assert.deepEqual(snapshot.sections.map((section) => section.key), ["unread", "read"]);
+		assert.equal(snapshot.selectionBlockId, "block:b4", "an unread result outranks a read one");
+
+		// A newer status than the visit makes the same agent unread again.
+		const newer = data([block("b5", 1)], {
+			"block:b5": { record: record("done", "release-notes", { updated_at: new Date(NOW - 30_000).toISOString() }) },
+		});
+		assert.equal(buildPortalSnapshot(newer, undefined, visits).unread.length, 1);
 	});
 
 	test("keeps the current pane selectable when it is the only waiting row", () => {
@@ -134,6 +180,25 @@ describe("portal model", () => {
 		const snapshot = buildPortalSnapshot(target, "block:current");
 		assert.equal(snapshot.idle.length, 1);
 		assert.equal(snapshot.idle[0].state, "idle");
+	});
+
+	test("publishes counts and names for the Composer without prompts or a second roster", () => {
+		const target = data(
+			[block("b1", 1), block("b2", 2), block("b3", 3)],
+			{
+				"block:b1": { record: record("blocked", "Which database?", { kind: "question" }) },
+				"block:b2": { record: record("done", "release-notes") },
+				"block:b3": { record: record("done", "docs-pass") },
+			},
+		);
+		const snapshot = buildPortalSnapshot(target, "block:b2");
+		const attention = toAttentionSnapshot(snapshot, "session:s", NOW);
+		assert.equal(attention.version, 1);
+		assert.equal(attention.available, true);
+		assert.deepEqual(attention.counts, { waiting: 1, unread: 2, read: 0, working: 0, failed: 0, idle: 0 });
+		assert.equal(attention.agents.length, 3);
+		assert.equal(attention.agents.find((agent) => agent.blockId === "block:b1")?.message, "Which database?");
+		assert.equal(attention.agents.find((agent) => agent.blockId === "block:b2")?.current, true);
 	});
 
 	test("names a blocked agent from the terminal title, not from the dialog message", () => {

@@ -13,6 +13,7 @@ import { appearanceBorder, appearanceRow, currentAppearanceState } from "./appea
 import { emberStatus, statusWithTools } from "./composer-ember.ts";
 import { energizeRow, sharedGyre } from "./energy.ts";
 import { sessionBadge } from "./composer-title.ts";
+import { attentionSummary } from "pi-agent-contracts/attention";
 
 /** Padding yields in short/narrow panes; no animation changes geometry. */
 export function composerPadding(width: number, rows: number, density: "spaced" | "compact" = "spaced"): number { return density === "spaced" && width >= 44 && rows >= 34 ? 1 : 0; }
@@ -44,9 +45,11 @@ export function composerMessageRail(theme: Theme, width: number, egregore: Egreg
   const next = !busy && egregore.layout?.railHint !== "off" ? clean(egregore.nextHint?.() ?? "") : "";
   const sentAt = egregore.lastUserSentAt?.();
   const sent = sentTime(sentAt, egregore.layout, now, !!egregore.chronomancerDay && egregore.chronomancerDay !== calendarDay(now));
-  // The native scroll indicator wins. A real user-send time takes priority over
-  // the optional task hint; the hint can return before the first recorded send.
+  const attention = egregore.attention ? attentionSummary(egregore.attention) : undefined;
+  // The native scroll indicator wins. Cross-agent attention is the next promise:
+  // it is the reason to look away, so it outranks the round's own send time.
   const right = hint ? quietFrameLabel(theme, ` ${hint} `, border)
+    : attention && width >= 28 ? theme.fg(attention.tone, ` ${attention.text} `)
     : width >= 42 && sent ? styledSentLabel(theme, sent, userFrameColor(theme), "user")
     : width >= 66 && next ? quietFrameLabel(theme, ` Next: ${next} `, border) : "";
   // Center stays cell-centered. Reserve the status and a modest right slot first;

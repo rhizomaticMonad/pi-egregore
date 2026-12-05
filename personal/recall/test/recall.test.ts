@@ -8,6 +8,8 @@ import { GHOST_DURATION_MS } from "../ghost.ts";
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
 type Custom = (factory: (...args: any[]) => any) => Promise<unknown>;
+type InputResult = { consume?: boolean; data?: string } | undefined;
+type InputListener = (data: string) => InputResult;
 
 function harness(mode = "tui", custom?: Custom) {
 	const handlers = new Map<string, Handler>();
@@ -19,6 +21,9 @@ function harness(mode = "tui", custom?: Custom) {
 	};
 	recall(pi as unknown as Parameters<typeof recall>[0]);
 
+	const listeners = new Set<InputListener>();
+	let aborts = 0;
+	let idle = true;
 	const ui = {
 		text: "",
 		getEditorText() {
@@ -27,9 +32,20 @@ function harness(mode = "tui", custom?: Custom) {
 		setEditorText(text: string) {
 			this.text = text;
 		},
+		onTerminalInput(handler: InputListener) {
+			listeners.add(handler);
+			return () => listeners.delete(handler);
+		},
 		...(custom ? { custom } : {}),
 	};
-	const ctx = { mode, ui };
+	const ctx = {
+		mode,
+		ui,
+		isIdle: () => idle,
+		abort: () => {
+			aborts += 1;
+		},
+	};
 
 	const emit = async (type: string, payload: Record<string, unknown> = {}) => {
 		const handler = handlers.get(type);
@@ -37,7 +53,28 @@ function harness(mode = "tui", custom?: Custom) {
 		return handler({ type, ...payload }, ctx);
 	};
 
-	return { emit, ui };
+	const send = (data: string): InputResult => {
+		for (const listener of [...listeners]) {
+			const result = listener(data);
+			if (result?.consume) return result;
+		}
+		return undefined;
+	};
+
+	return {
+		emit,
+		ui,
+		send,
+		setIdle(value: boolean) {
+			idle = value;
+		},
+		get aborts() {
+			return aborts;
+		},
+		get listenerCount() {
+			return listeners.size;
+		},
+	};
 }
 
 async function start(h: ReturnType<typeof harness>, text: string) {
@@ -204,4 +241,91 @@ test("a new run cancels the ghost restore", async () => {
 		await WAIT();
 		assert.equal(h.ui.text, "", "the next run owns the editor, not the old prompt");
 	});
+});
+
+test("Shift+Escape stops an active run through Pi's abort handler", async () => {
+	const h = harness();
+	await h.emit("session_start");
+	await start(h, "long task");
+	h.setIdle(false);
+	assert.deepEqual(h.send("\x1b[27;2u"), { consume: true });
+	assert.equal(h.aborts, 1);
+});
+
+test("both xterm and Kitty Shift+Escape encodings stop the run", async () => {
+	for (const sequence of ["\x1b[27;2u", "\x1b[27;2;27~"]) {
+		const h = harness();
+		await h.emit("session_start");
+		h.setIdle(false);
+		assert.deepEqual(h.send(sequence), { consume: true }, JSON.stringify(sequence));
+		assert.equal(h.aborts, 1);
+	}
+});
+
+test("a Shift+Escape stop leaves the draft and does not return the prompt", async () => {
+	const h = harness();
+	await h.emit("session_start");
+	await start(h, "the interrupted request");
+	h.ui.text = "what I typed while it ran";
+	h.setIdle(false);
+	h.send("\x1b[27;2u");
+	h.setIdle(true);
+	await h.emit("agent_settled", { aborted: true });
+	assert.equal(h.ui.text, "what I typed while it ran");
+});
+
+test("Shift+Escape while idle keeps its native meaning", async () => {
+	const h = harness();
+	await h.emit("session_start");
+	assert.equal(h.send("\x1b[27;2u"), undefined);
+	assert.equal(h.aborts, 0);
+});
+
+test("plain Escape is left to Pi and still returns the prompt", async () => {
+	const h = harness();
+	await h.emit("session_start");
+	await start(h, "original");
+	h.setIdle(false);
+	assert.equal(h.send("\x1b"), undefined);
+	assert.equal(h.aborts, 0);
+	await h.emit("agent_settled", { aborted: true });
+	assert.equal(h.ui.text, "original");
+});
+
+test("a Shift+Escape key release is not a stop", async () => {
+	const h = harness();
+	await h.emit("session_start");
+	await start(h, "running");
+	h.setIdle(false);
+	assert.equal(h.send("\x1b[27;2:3u"), undefined);
+	assert.equal(h.aborts, 0);
+});
+
+test("a Shift+Escape stop does not leak into the next run's recall", async () => {
+	const h = harness();
+	await h.emit("session_start");
+	await start(h, "first");
+	h.setIdle(false);
+	h.send("\x1b[27;2u");
+	h.setIdle(true);
+	await h.emit("agent_settled", { aborted: true });
+	assert.equal(h.ui.text, "");
+	await start(h, "second");
+	await h.emit("agent_settled", { aborted: true });
+	assert.equal(h.ui.text, "second");
+});
+
+test("session start replaces the terminal listener and shutdown removes it", async () => {
+	const h = harness();
+	await h.emit("session_start");
+	await h.emit("session_start");
+	assert.equal(h.listenerCount, 1);
+	await h.emit("session_shutdown");
+	assert.equal(h.listenerCount, 0);
+});
+
+test("non-TUI sessions do not listen for raw input", async () => {
+	const h = harness("rpc");
+	await h.emit("session_start");
+	assert.equal(h.listenerCount, 0);
 });

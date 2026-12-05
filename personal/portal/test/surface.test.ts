@@ -200,7 +200,7 @@ describe("portal surface", () => {
 		assert.match(text, /…/);
 	});
 
-	test("says all clear when nothing is blocked", async () => {
+	test("does not call an unread result read or all clear", async () => {
 		const quiet = data(
 			[block("b1", 1), block("b2", 2)],
 			{
@@ -211,9 +211,43 @@ describe("portal surface", () => {
 		const { surface } = harness(buildPortalSnapshot(quiet, "block:b1"));
 		await tick();
 		const text = surface.render(80).join("\n");
-		assert.match(text, /Nothing is waiting on you\./);
-		assert.match(text, /all clear/);
+		assert.doesNotMatch(text, /Nothing is waiting on you\./);
+		assert.doesNotMatch(text, /all clear/);
+		assert.match(text, /1 unread/);
+		assert.match(text, /Unread/);
+		assert.match(text, /●  release-notes/);
 		assert.doesNotMatch(text, /Waiting for you/);
+	});
+
+	test("says nothing is waiting when every finished result has been read", async () => {
+		const quiet = data(
+			[block("b1", 1), block("b2", 2)],
+			{
+				"block:b1": { record: record("working", "docs-pass") },
+				"block:b2": { record: record("done", "release-notes", { updated_at: new Date(NOW - 360_000).toISOString() }) },
+			},
+		);
+		const seen = new Map([
+			[
+				"block:b2",
+				{
+					version: 1 as const,
+					sessionId: "session:s",
+					blockId: "block:b2",
+					seenAt: Date.parse(new Date(NOW - 360_000).toISOString()),
+					seenStatus: new Date(NOW - 360_000).toISOString(),
+					visitedAt: NOW - 300_000,
+				},
+			],
+		]);
+		const { surface } = harness(buildPortalSnapshot(quiet, "block:b1", seen));
+		await tick();
+		const text = surface.render(80).join("\n");
+		assert.match(text, /Nothing is waiting on you\./);
+		assert.match(text, /1 read/);
+		assert.match(text, /Read · still open/);
+		assert.match(text, /✓  release-notes/);
+		assert.doesNotMatch(text, /1 unread/);
 	});
 
 	test("uses a quiet empty state when the current pane is the only agent", async () => {

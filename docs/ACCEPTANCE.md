@@ -1,5 +1,14 @@
 # Isolated workspace acceptance (Pi 1.0.0)
 
+## Portal visit state, Composer attention and Shift+Escape (2026-12-05)
+
+Changed in this checkout, uncommitted at the time of writing, and reconciled onto upstream `c736152` ("Animate the interrupted prompt into the Composer"). That upstream commit rewrote Recall with the ghost band; this checkout keeps the ghost restore for plain Escape and ports Shift+Escape onto it as the plain stop. No live Pi preferences, model turns or deployment were changed. A dev Pi preview was opened in a new Rex tab; it started no model turn and wrote no portal visit.
+
+- **Automated:** `npm run typecheck` exits 0. `npm run test:portal` passes 49 tests; `npm run test:recall` passes 31 (the upstream 22 plus 9 Shift+Escape tests). Egregore 345 (342 passed, 3 platform skips), contracts 9, Frame 22, Tasks 61, examples 10, host-shape 13, harness 7, packed-suite 1, ledger 146, dev 1, personal 17. `npm run pack:check` and `git diff --check` pass.
+- **Pre-existing Ask boundary:** `npm run test:ask` has 4 failures in the native posted/question cursor tests (expected `!Underlying`, actual `Underlying!`). A detached worktree at `c736152` reproduces the same 4 failures, so they are unrelated to this change and stop the `npm test` chain at Ask. All other suites were run individually.
+- **Hands-on:** the sample `ops/dev/preview/portal.ts` shows Waiting / Unread / Working / Read · still open, and the Composer's Agent attention element renders `2 unread` in a fresh dev Pi. The live `/portal` in a Rex tab shows the real session: two unread finished agents, two working, one idle. The real visit book was left empty (no Enter on a live row), so the live roster shows no read row; the read split is exercised by the sample preview and the 49 portal tests. A live visit was not written to avoid changing the person's read state.
+- **Not measured:** pressing Enter on a live unread row and observing the target pane plus the Composer after the focus; the sample preview, `visits.test.ts`, and the surface focus test cover the pieces, but not that combined live transition. The Shift+Escape port was verified by the 31 recall tests and `tsc`, not by a hands-on terminal run.
+
 ## Message frames stop scaling with transcript length (2026-12-04)
 
 Changed in this checkout on `main`, uncommitted at the time of writing. No live Pi settings, sessions, preferences or deployment were touched.

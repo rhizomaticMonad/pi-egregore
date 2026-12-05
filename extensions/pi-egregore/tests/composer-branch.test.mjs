@@ -48,7 +48,11 @@ test("Composer shows a white branch icon and name beside Vim, not Git status cou
 test("enabling the Git branch in appearance settings persists independently of Git status", async () => {
   const h = egregore({ ...FOOTER_DEFAULTS, git: "off" });
   h.data.git = parseGit("# branch.head main\0");
-  h.click("Git branch"); h.click("Show this element");
+  // The Input room now has more parts than one page at this height; scroll the
+  // list to Git branch instead of assuming it is visible without moving.
+  for (let i = 0; i < 20 && !h.rows().some((line) => line.includes("Selected: Git branch")); i++) h.panel.handleInput("\x1b[B");
+  assert.ok(h.rows().some((line) => line.includes("Selected: Git branch")), "Git branch is reachable by scrolling");
+  h.click("Show this element");
   h.click("Text color"); h.pick("More color options"); h.text("#ffffff");
   h.click("[Save]");
   const saved = footerPrefs(JSON.parse(JSON.stringify(await h.pending)));

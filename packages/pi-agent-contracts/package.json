@@ -29,6 +29,10 @@
     "./copy": {
       "types": "./src/copy.ts",
       "default": "./src/copy.ts"
+    },
+    "./attention": {
+      "types": "./src/attention.ts",
+      "default": "./src/attention.ts"
     }
   },
   "files": ["src", "README.md"],

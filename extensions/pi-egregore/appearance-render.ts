@@ -12,6 +12,7 @@ import type { EgregoreState } from "./state.ts";
 import { selectionHighlight } from "./footer-selection.ts";
 import { emberStatus, statusWithTools } from "./composer-ember.ts";
 import { sessionBadge } from "./composer-title.ts";
+import { attentionSummary } from "pi-agent-contracts/attention";
 import { hue, identityColor, isHue } from "./theme-hues.ts";
 
 export function currentAppearanceState(egregore: EgregoreState): AppearanceState {
@@ -45,8 +46,10 @@ export function appearanceValues(egregore: EgregoreState, width: number, now: nu
   if (!simulated && state === "tools") status = statusWithTools(status, egregore);
   const sent = egregore.lastUserSentAt?.();
   const lastSendTime = sentTime(sent, p, now, !!egregore.chronomancerDay && egregore.chronomancerDay !== calendarDay(now));
+  const attention = egregore.attention ? attentionSummary(egregore.attention) : undefined;
   return {
     status: !simulated && egregore.chronomancerDay ? "" : status, // The path marker leads, so a long title truncates before it.
+    attention: attention?.text ?? "",
     session: (egregore.pathLabel?.() ? `⑂ ${egregore.pathLabel()} · ` : "") + (data?.session || "Untitled session"), sentTime: lastSendTime,
     directory: p.directory === "folder" ? basename(data?.cwd ?? "") : homePath(data?.cwd ?? ""),
     vim: egregore.appearanceMode ?? "", model: data?.model ?? "", thinking: egregore.thinkingLevel?.() ?? data?.thinking ?? "",
@@ -64,6 +67,7 @@ export function appearanceRow(theme: Theme, width: number, egregore: EgregoreSta
   const inner = Math.max(0, width - (framed ? 2 : 0));
   const values = appearanceValues(egregore, width, now), state = currentAppearanceState(egregore);
   const data = egregore.appearanceData?.(), stateStyle = design.states[state];
+  const attentionTone = egregore.attention ? attentionSummary(egregore.attention)?.tone : undefined;
   const positions = ["Left", "Center", "Right"].map(side => `${row}${side}` as Position);
   egregore.appearanceHits = (egregore.appearanceHits ?? []).filter(hit => !positions.includes(hit.position));
   const pieces = (position: Position): Piece[] => (Object.keys(ELEMENTS) as ElementId[])
@@ -72,6 +76,7 @@ export function appearanceRow(theme: Theme, width: number, egregore: EgregoreSta
     .map((id, index) => {
       const e = design.elements[id];
       const automatic = id === "status" ? theme.colors[state === "error" ? "error" : ["waiting", "stopped", "interrupted"].includes(state) ? "warning" : state === "done" ? "success" : "accent"]
+        : id === "attention" ? theme.colors[attentionTone === "warning" ? "warning" : attentionTone === "error" ? "error" : attentionTone === "success" ? "success" : "muted"]
         : id === "context" && (data?.usage?.percent ?? 0) >= 75 ? theme.colors[(data?.usage?.percent ?? 0) >= 90 ? "error" : "warning"]
         : id === "git" ? theme.colors[data?.git?.conflicts ? "error" : data?.git && data.git.staged + data.git.changed + data.git.untracked ? "warning" : "success"] : border;
       const owner = IDENTITY[id];

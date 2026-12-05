@@ -12,7 +12,7 @@ const { DEFAULTS, RunClock } = await jiti.import(join(source, "state.ts"));
 const { FOOTER_DEFAULTS, ActivityClock } = await jiti.import(join(source, "footer-state.ts"));
 const { composerStatus, composerStatusRows } = await jiti.import(join(source, "composer-live.ts"));
 const { createDock } = await jiti.import(join(source, "dock.ts"));
-const { appearanceBorder, appearanceColor } = await jiti.import(join(source, "appearance-render.ts"));
+const { appearanceBorder, appearanceColor, appearanceRow } = await jiti.import(join(source, "appearance-render.ts"));
 const { appearanceDefaults } = await jiti.import(join(source, "appearance.ts"));
 const { energyAt } = await jiti.import(join(source, "energy.ts"));
 const { TuiMainScreen, TuiAltScreen, colorToHex, parseColor } = await import(pathToFileURL(join(root, "@earendil-works/pi-tui/dist/index.js")));
@@ -280,6 +280,39 @@ test("composer top-right shows only a recorded user-send time in user red, with 
   assert.doesNotMatch(plain(composerMessageRail(theme, 38, egregore, now, "Alchemy")), /Sent/);
   egregore.lastUserSentAt = () => undefined;
   assert.doesNotMatch(plain(composerMessageRail(theme, 100, egregore, now, "Alchemy")), /Sent/);
+});
+
+test("cross-agent attention takes the top-right while the local status keeps its word", () => {
+  const at = new Date(2025, 4, 8, 12, 30).getTime();
+  const egregore = state(); egregore.railStatus = () => ({ text: "your turn", tone: "success" });
+  egregore.lastUserSentAt = () => at;
+  egregore.attention = { version: 1, sessionId: "a real session", available: true, at,
+    agents: [], counts: { waiting: 0, unread: 2, read: 0, working: 0, failed: 0, idle: 0 } };
+  const rail = plain(composerMessageRail(theme, 100, egregore, at, "Alchemy"));
+  assert.match(rail, /your turn/);
+  assert.match(rail, /2 unread/);
+  assert.match(rail, /Alchemy/);
+  assert.doesNotMatch(rail, /Sent/, "attention outranks the round's own send time");
+
+  egregore.attention = { ...egregore.attention, counts: { ...egregore.attention.counts, waiting: 1, unread: 0 } };
+  assert.match(plain(composerMessageRail(theme, 100, egregore, at, "Alchemy")), /1 waiting/);
+  assert.doesNotMatch(plain(composerMessageRail(theme, 100, egregore, at, "Alchemy")), /unread/);
+
+  egregore.attention = { ...egregore.attention, available: false };
+  assert.doesNotMatch(plain(composerMessageRail(theme, 100, egregore, at, "Alchemy")), /waiting|unread/);
+});
+
+test("appearance layout can show Agent attention without inventing it", () => {
+  const at = new Date(2025, 4, 8, 12, 30).getTime();
+  const egregore = state(); egregore.prefs.motion = "off";
+  egregore.layout = { ...FOOTER_DEFAULTS, appearance: appearanceDefaults(FOOTER_DEFAULTS) };
+  const empty = plain(appearanceRow(theme, 100, egregore, "top", at));
+  assert.doesNotMatch(empty, /unread|waiting|read/);
+  egregore.attention = { version: 1, sessionId: "a real session", available: true, at,
+    agents: [], counts: { waiting: 0, unread: 1, read: 0, working: 0, failed: 0, idle: 0 } };
+  const shown = plain(appearanceRow(theme, 100, egregore, "top", at));
+  assert.match(shown, /1 unread/);
+  assert.ok(egregore.appearanceHits.some(hit => hit.id === "attention"), "the label has a selectable hit rectangle");
 });
 
 test("Chronomancer hides run-state rail without hiding session title or changing normal mode", () => {

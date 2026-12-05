@@ -16,7 +16,7 @@ An *egregore* is a thought-form that grows from shared attention and intention. 
 
 Pi stays the host. It owns sessions, the model and tool loop, and the native editor. The root package loads Egregore, Tasks and Ask once and bundles Frame and Contracts as libraries.
 
-Beside the suite, the checkout ships `personal/`, a private second package for portable extensions used on every synced machine: `/sid`, the context meter, `/diff`, the scoped `@` path navigator, Plan Ledger (`/plan`), `/portal` and Recall. `/portal` lists the Pi agents in the current Rex session, waiting first, and jumps to the chosen pane. Recall puts the prompt that started an interrupted run back in the Composer, above any draft, without rewinding the transcript. The shared settings load it separately from the suite, and its declared commands join the sync's activation check.
+Beside the suite, the checkout ships `personal/`, a private second package for portable extensions used on every synced machine: `/sid`, the context meter, `/diff`, the scoped `@` path navigator, Plan Ledger (`/plan`), `/portal` and Recall. `/portal` lists the Pi agents in the current Rex session, waiting first, separates unread results from read-but-still-open ones, and jumps to the chosen pane. Its compact attention summary also appears in the Composer. Recall puts the prompt that started an interrupted run back in the Composer, above any draft, without rewinding the transcript; `Shift+Escape` stops a run without that restore. The shared settings load it separately from the suite, and its declared commands join the sync's activation check.
 
 ## Find your way
 

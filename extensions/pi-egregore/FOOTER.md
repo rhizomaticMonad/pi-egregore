@@ -47,7 +47,9 @@ This effect belongs only to `/egregore`, independently of agent-work motion. It 
 
 ## Elements and positions
 
-Elements include assistant status, chat title, latest recorded send time, directory, native Vim mode, model, thinking level, context usage, Git status, Git branch and the next-step hint. The input box border has its own color inspector.
+Elements include assistant status, chat title, agent attention, latest recorded send time, directory, native Vim mode, model, thinking level, context usage, Git status, Git branch and the next-step hint. The input box border has its own color inspector.
+
+**Agent attention** is the one cross-agent element. It reads `/portal`'s validated snapshot and shows a compact `N waiting`, `N failed`, `N unread` or `N read` in the chosen rail position (top-right by default). Waiting outranks failure, unread and read. The element is blank outside Rex, without the personal package, or when Rex cannot answer; Egregore never reads Rex or the visit book itself and keeps its normal local status. The label names counts, not prompts or model output. Selecting it in the room explains the source; it is a display element, not a second roster.
 
 - Choose any of the six input-border positions: top/bottom × left/center/right.
 - Or use left/center/right in either of the two existing footer rows.

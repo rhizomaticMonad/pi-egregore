@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { wrapTextWithAnsi, type TUI } from "@earendil-works/pi-tui";
 import { DOCK } from "pi-agent-contracts/dock";
+import { ATTENTION, isAttentionSnapshot } from "pi-agent-contracts/attention";
 import { shouldAnimate, type EgregoreState } from "./state.ts";
 import { composerStatus } from "./composer-live.ts";
 import { composerInset, composerPadding, composerSurface } from "./composer-style.ts";
@@ -52,6 +53,25 @@ export function registerEgregoreAppearance(pi: ExtensionAPI, egregore: EgregoreS
   const path = join(getAgentDir(), EGREGORE_SETTINGS);
   let unreadableSettings = false, loadedSnapshot: string | undefined;
   const refresh = () => tui?.requestRender();
+  let attentionSession = "";
+  // The attention contract is keyed by the Rex session, not Pi's own session id.
+  // The portal and this process share REX_SESSION, so the first publish is usable
+  // even before the footer context exists; do not wait for mount to accept it.
+  const rexSession = () => process.env.REX_SESSION?.trim() || undefined;
+  const requestAttention = () => {
+    const id = rexSession();
+    if (!id || attentionSession === id) return;
+    attentionSession = id;
+    pi.events?.emit?.(ATTENTION.request, { version: 1, sessionId: id });
+  };
+  const rememberAttention = (value: unknown) => {
+    if (!isAttentionSnapshot(value)) return;
+    const id = rexSession();
+    if (!id || value.sessionId !== id) return;
+    egregore.attention = value;
+    refresh();
+  };
+  pi.events?.on?.(ATTENTION.update, rememberAttention);
   const persist = () => { if (ctx?.mode === "tui") pi.appendEntry(FOOTER_ENTRY, clock.snapshot(Date.now())); };
   const composer = () => egregore.footerPickerOpen || egregore.prefs.enabled;
   let renderFooter: ((width: number) => string[]) | undefined;
@@ -83,6 +103,7 @@ export function registerEgregoreAppearance(pi: ExtensionAPI, egregore: EgregoreS
   function wake() { if (timer) clearTimeout(timer); timer = undefined; if (ctx) tick(); }
   function mountActivity() {
     if (!ctx || ctx.mode !== "tui") return;
+    requestAttention();
     egregore.layout = prefs;
     egregore.railStatus = composer() ? () => composerStatus(egregore, clock) : undefined;
     egregore.railRunElapsed = composer() ? now => clock.runElapsed(now) : undefined;
@@ -244,6 +265,8 @@ export function registerEgregoreAppearance(pi: ExtensionAPI, egregore: EgregoreS
     egregore.railStatus = undefined;
     egregore.railRunElapsed = undefined;
     egregore.lastUserSentAt = undefined;
+    egregore.attention = undefined;
+    attentionSession = "";
     egregore.layout = undefined;
     egregore.appearancePreview = undefined;
     egregore.appearanceHits = undefined;
@@ -264,6 +287,7 @@ export function registerEgregoreAppearance(pi: ExtensionAPI, egregore: EgregoreS
     promptPauses.length = 0;
     restore(context); git = undefined; gitUnavailable = false; lastGitAt = 0; gitRoots = { cwd: "" };
     install(context); pollGit(true);
+    requestAttention();
     wake();
   });
   pi.on("session_shutdown", async () => {

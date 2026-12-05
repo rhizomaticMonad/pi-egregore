@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import type { FooterPrefs } from "./footer-state.ts";
 
 export const ELEMENTS = {
-  status: "Assistant status", session: "Chat title", sentTime: "Sent time · latest user message", directory: "Directory",
+  status: "Assistant status", session: "Chat title", attention: "Agent attention", sentTime: "Sent time · latest user message", directory: "Directory",
   vim: "Vim mode", model: "Model name", thinking: "Thinking level", context: "Context usage", git: "Git status", hint: "Next-step hint", branch: "Git branch",
 } as const;
 export type ElementId = keyof typeof ELEMENTS;
@@ -49,7 +49,7 @@ export interface Appearance {
 export interface AppearancePreview { selected?: ElementId | "frame"; state?: AppearanceState; shimmer?: number }
 export interface AppearanceHit { id: ElementId | "frame"; x: number; width: number; position: Position }
 const DEFAULT_POSITIONS: Record<ElementId, Position> = {
-  status: "topLeft", session: "topCenter", sentTime: "topRight", directory: "bottomLeft", vim: "bottomCenter",
+  status: "topLeft", session: "topCenter", attention: "topRight", sentTime: "topRight", directory: "bottomLeft", vim: "bottomCenter",
   model: "bottomRight", thinking: "bottomRight", context: "footer2Left", git: "footer1Center", hint: "topRight", branch: "bottomCenter",
 };
 export function safeText(value: string, max = 120): string {
@@ -68,8 +68,8 @@ export function appearanceDefaults(p: FooterPrefs): Appearance {
       : id === "hint" ? p.railHint !== "off" : id !== "branch";
     elements[id] = { visible, position: DEFAULT_POSITIONS[id], order,
       text: id === "sentTime" ? "Sent {value}" : id === "hint" ? "Next: {value}" : "{value}",
-      color: IDENTITY[id] === "user" ? "accent" : IDENTITY[id] === "assistant" ? "text" : ["session", "vim"].includes(id) ? "frame" : id === "status" || id === "context" || id === "git" ? "auto" : id === "branch" ? "text" : "quiet",
-      bold: id === "session" || id === "vim" || id === "status", priority: ["status", "vim", "thinking"].includes(id) ? "high" : id === "hint" || id === "model" || id === "branch" ? "low" : "normal" };
+      color: IDENTITY[id] === "user" ? "accent" : IDENTITY[id] === "assistant" ? "text" : ["session", "vim"].includes(id) ? "frame" : id === "status" || id === "attention" || id === "context" || id === "git" ? "auto" : id === "branch" ? "text" : "quiet",
+      bold: id === "session" || id === "vim" || id === "status", priority: ["status", "attention", "vim", "thinking"].includes(id) ? "high" : id === "hint" || id === "model" || id === "branch" ? "low" : "normal" };
   }
   // Preserve fields deliberately kept in the legacy footer rather than the input border.
   if (p.railTitle === "off" && p.session === "on") Object.assign(elements.session, { visible: true, position: "footer1Left" });
