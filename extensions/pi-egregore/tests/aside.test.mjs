@@ -51,10 +51,10 @@ test("/btw passes the active Pi session ID to the direct model request", async (
   const commands = new Map(), requests = [];
   const { promise: saved, resolve: save } = Promise.withResolvers();
   registerAside({ on() {}, registerCommand(name, spec) { commands.set(name, spec); }, appendEntry: (_type, data) => save(data), sendUserMessage() {} });
-  const ctx = { ...ctxFor([]), mode: "tui", model: { id: "m" }, isIdle: () => true,
+  const ctx = { ...ctxFor([]), cwd: process.cwd(), mode: "tui", model: { id: "m" }, isIdle: () => true,
     modelRegistry: { streamSimple: (_model, _request, options) => {
       requests.push(options.sessionId);
-      return { async *[Symbol.asyncIterator]() { yield { type: "text_delta", delta: "An answer." }; }, result: async () => ({ stopReason: "stop" }) };
+      return { async *[Symbol.asyncIterator]() { yield { type: "text_delta", delta: "An answer." }; }, result: async () => ({ stopReason: "stop", content: [] }) };
     } },
     ui: { notify() {}, custom: async () => ({ action: "close" }) } };
   await commands.get("btw").handler("Side question?", ctx);
@@ -88,12 +88,16 @@ function panelHarness(threads = [{ id: "a", exchanges: [{ question: "Q?", answer
   const log = [], index = { value: 0 }, list = { threads }, running = new Set();
   const tui = { terminal: { rows }, requestRender() {} };
   const pending = thread => thread.exchanges.some(e => running.has(e));
-  const panel = new AsidePanel(tui, theme, () => list.threads, index, pending, () => "m", q => log.push(["ask", q]), {
-    copy: async e => { log.push(["copy", e.question]); return "Copied"; }, send: e => { log.push(["send", e.question]); return "Sent"; },
+  const choices = () => [{ provider: "p", id: "m", name: "M", label: "M · p" }, { provider: "q", id: "n", name: "N", label: "N · q" }];
+  const panel = new AsidePanel(tui, theme, () => list.threads, index, pending, () => "m", q => log.push(["ask", q]), choices, {
+    copy: async e => { log.push(["copy", e.question]); return "Copied"; },
+    send: (_thread, exchanges) => { log.push(["send", exchanges.map(e => e.question)]); return "Sent"; },
     fork: e => log.push(["fork", e.question]), close: () => log.push(["close"]),
     stop: thread => { const hit = thread.exchanges.filter(e => running.has(e)); hit.forEach(e => running.delete(e)); log.push(["stop", hit.length]); return hit.length > 0; },
     rename: name => { list.threads[index.value].name = name || undefined; log.push(["rename", name]); },
     create: () => { list.threads.push({ id: "new", exchanges: [] }); index.value = list.threads.length - 1; log.push(["create"]); },
+    retry: e => log.push(["retry", e.question]),
+    chooseModel: c => { list.threads[index.value].model = { provider: c.provider, id: c.id }; log.push(["model", c.id]); },
   });
   panel.focused = true;
   const type = text => { for (const ch of text) panel.handleInput(ch); };
@@ -110,8 +114,8 @@ test("typing always reaches the question: letters that are actions elsewhere are
 test("Tab or Up opens actions; letters act there, and any other key returns to the question with that key", () => {
   const h = panelHarness();
   h.panel.handleInput(KEY.tab); assert.equal(h.panel.focus, "read");
-  assert.match(h.view(), /c copy · i send to chat · f fork · r rename · n new/);
-  h.panel.handleInput("i"); assert.deepEqual(h.log.at(-1), ["send", "Q?"]);
+  assert.match(h.view(), /i insert · I thread · t retry · m model/);
+  h.panel.handleInput("i"); assert.deepEqual(h.log.at(-1), ["send", ["Q?"]]);
   h.panel.handleInput("w"); assert.equal(h.panel.focus, "ask");
   h.type("hy"); h.panel.handleInput(KEY.enter); assert.deepEqual(h.log.at(-1), ["ask", "why"]);
   h.panel.handleInput(KEY.up); assert.equal(h.panel.focus, "read");
@@ -230,4 +234,42 @@ test("an answer still arriving when you change branch is stopped and not saved o
   release();
   await new Promise(r => setTimeout(r, 10));
   assert.deepEqual(saved, [], "nothing lands on the branch you moved to");
+});
+
+test("m chooses a model for this aside, saves it on the thread, and returns to reading", () => {
+  const h = panelHarness();
+  h.panel.handleInput(KEY.tab); h.panel.handleInput("m");
+  assert.equal(h.panel.focus, "model");
+  assert.match(h.view(), /M · p/); assert.match(h.view(), /N · q/);
+  h.panel.handleInput(KEY.down); h.panel.handleInput(KEY.enter);
+  assert.equal(h.panel.focus, "read");
+  assert.deepEqual(h.log.at(-1), ["model", "n"]);
+  assert.deepEqual(h.list.threads[0].model, { provider: "q", id: "n" });
+  assert.match(h.view(), /Model: N · q/);
+  h.panel.handleInput("m"); h.panel.handleInput(KEY.esc);
+  assert.equal(h.panel.focus, "read", "Esc leaves the model list without changing it");
+});
+
+test("t retries the answer in view, I inserts the whole thread, and i stays one exchange", () => {
+  const h = panelHarness([{ id: "a", exchanges: [
+    { id: "1", question: "First?", answer: "A.", at: 1 }, { id: "2", question: "Second?", answer: "B.", at: 2 }] }]);
+  h.view(); h.panel.handleInput(KEY.tab);
+  h.panel.handleInput("t"); assert.deepEqual(h.log.at(-1), ["retry", "Second?"]);
+  h.panel.handleInput("I"); assert.deepEqual(h.log.at(-1), ["send", ["First?", "Second?"]]);
+  h.panel.handleInput("i"); assert.deepEqual(h.log.at(-1), ["send", ["Second?"]]);
+});
+
+test("live tool activity, sources and a no-prose note are visible without becoming the answer", () => {
+  const exchange = { id: "1", question: "Why?", answer: "", at: 1, activity: "read lib/frame.ts", sources: ["lib/frame.ts"], note: "The model returned no text (stop: stop). Press t to try again." };
+  const h = panelHarness([{ id: "a", exchanges: [exchange] }]);
+  h.running.add(exchange);
+  assert.match(h.view(), /⟡ read lib\/frame\.ts/);
+  assert.match(h.view(), /↳ lib\/frame\.ts/);
+  assert.match(h.view(), /Press t to try again/);
+});
+
+test("a failed answer shows its reason and the retry key instead of a dead end", () => {
+  const h = panelHarness([{ id: "a", exchanges: [{ id: "1", question: "Q?", answer: "", at: 1, error: "Rate limited" }] }]);
+  assert.match(h.view(), /Rate limited/);
+  assert.match(h.view(), /t retry/);
 });

@@ -58,7 +58,7 @@
     { "id": "egregore.web-messages", "owner": "egregore", "placement": "transcript", "mount": "extensions/pi-egregore/web-message-frames.ts", "fallback": "Pi's native custom message" },
     { "id": "egregore.sent-messages", "owner": "egregore", "placement": "transcript", "mount": "extensions/pi-egregore/sent-messages.ts", "fallback": "Pi's native user message" },
     { "id": "egregore.paths", "owner": "egregore", "placement": "input", "mount": "extensions/pi-egregore/paths.ts", "fallback": "command notification" },
-    { "id": "egregore.aside", "owner": "egregore", "placement": "input", "mount": "extensions/pi-egregore/aside.ts", "fallback": "command notification" },
+    { "id": "egregore.aside", "owner": "egregore", "placement": "input", "mount": "extensions/pi-egregore/aside.ts", "fallback": "command notification; the host keeps its own tool set", "test": "extensions/pi-egregore/tests/aside.test.mjs" },
     { "id": "egregore.settings", "owner": "egregore", "placement": "panel", "mount": "extensions/pi-egregore/footer-settings.ts", "fallback": "/composer controls and native Pi dialogs", "settings": ["pi-egregore.json"] },
     { "id": "egregore.recap", "owner": "egregore", "placement": "transcript", "mount": "extensions/pi-egregore/recaps.ts", "fallback": "no recap row", "settings": ["pi-recaps.json"] },
     { "id": "tasks.tool", "owner": "tasks", "placement": "transcript", "mount": "extensions/pi-tasks/transcript.ts", "fallback": "Pi's native tool row" },
