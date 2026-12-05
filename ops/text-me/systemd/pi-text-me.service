@@ -1,0 +1,17 @@
+[Unit]
+Description=Pi text-me gateway (Photon iMessage)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/pi-egregore-sync/current/ops/text-me
+ExecStart=/usr/bin/env node gateway.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=default.target

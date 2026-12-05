@@ -15,6 +15,11 @@ function semanticForm(width: number) {
 	return { lines, add, rule, blank };
 }
 
+/** The consult bridge registers the active form's finish function here. */
+type FinishSink = (finish: (value: any) => void) => void;
+let finishSink: FinishSink | undefined;
+export function setFinishSink(sink?: FinishSink): void { finishSink = sink; }
+
 export function customWithAbort<T>(ctx: ExtensionContext, signal: AbortSignal | undefined, factory: (tui: any, theme: any, keybindings: KeybindingsManager, done: (value: T) => void) => any): Promise<T> {
 	let removeAbort = () => {};
 	return ctx.ui.custom<T>((tui: any, theme: any, keybindings: KeybindingsManager, done) => {
@@ -25,6 +30,7 @@ export function customWithAbort<T>(ctx: ExtensionContext, signal: AbortSignal | 
 			removeAbort();
 			done(value);
 		};
+		finishSink?.(finish);
 		const abort = () => finish(null as T);
 		removeAbort = () => signal?.removeEventListener("abort", abort);
 		signal?.addEventListener("abort", abort, { once: true });

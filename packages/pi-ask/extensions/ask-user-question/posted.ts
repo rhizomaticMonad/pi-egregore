@@ -2,6 +2,8 @@ import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-a
 import { Type } from 'typebox';
 import { CallSchema, OptionSchema } from './domain.ts';
 import { POSTED, unresolved, isTaskCatalogue, type QuestionOpen, type TaskCatalogue } from 'pi-agent-contracts/posted';
+import { QUESTION_ATTENTION, isAttentionReply, type AttentionAck, type AttentionUpdate } from 'pi-agent-contracts/attention';
+import { attentionQuestionFromDef, parseSingleRemote } from './remote-answer.ts';
 import { ANSWER_MESSAGE, PAUSE_MESSAGE, QUESTION_EVENT, POSTED_ENTRY, emptyPostedBook, restorePostedBook, postQuestion, changeQuestion,
   projectQuestion, postedContext, type PostedBook, type PostedQuestion, type PostedInput, type PostedPause, type PostedResponse } from './posted-state.ts';
 import { postedSheetUI, postedOutcomeUI, postedInboxUI, questionEventCard, answerCard, pauseCard, type SheetQuestion } from './posted-ui.ts';
@@ -36,6 +38,10 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
   const otherInteractions = new Set<string>();
   /** Blocking questions already opened once on their own; closing one never re-pops it. */
   const offered = new Set<string>();
+  /** Blocking questions announced to remote transports, keyed by the definition the user saw. */
+  const announced = new Map<string, { revision: number; definition: string }>();
+  const definitionKey = (q: PostedQuestion) => JSON.stringify([q.definition.question, q.definition.details, q.definition.mode,
+    q.definition.options, q.urgency, q.boundary, q.planId, q.taskIds]);
   const sid = () => ctx?.sessionManager.getSessionId();
   const fallback = () => {
     if (ctx?.mode !== 'tui') return;
@@ -47,14 +53,37 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
   };
   const publish = () => {
     if (!ctx) return;
-    pi.events.emit(POSTED.update, { version: 1, sessionId: sid(), available: true, questions: fault ? [] : book.questions.map(projectQuestion), fault });
+    const sessionId = sid();
+    pi.events.emit(POSTED.update, { version: 1, sessionId, available: true, questions: fault ? [] : book.questions.map(projectQuestion), fault });
+    if (sessionId) {
+      const blocking = new Map<string, PostedQuestion>();
+      if (!fault) for (const q of book.questions) {
+        if (q.urgency === 'blocking' && q.state === 'awaiting') blocking.set(q.id, q);
+      }
+      for (const [id, q] of blocking) {
+        const definition = definitionKey(q);
+        const previous = announced.get(id);
+        if (previous?.definition === definition) { previous.revision = q.revision; continue; }
+        announced.set(id, { revision: q.revision, definition });
+        const update: AttentionUpdate = { version: 1, sessionId, status: 'open', id, source: 'posted',
+          question: attentionQuestionFromDef(q.definition, { id, source: 'posted', revision: q.revision, urgency: q.urgency, boundary: q.boundary }) };
+        pi.events.emit(QUESTION_ATTENTION.update, update);
+      }
+      for (const id of [...announced.keys()]) {
+        if (blocking.has(id)) continue;
+        announced.delete(id);
+        const q = book.questions.find(item => item.id === id);
+        const reason = q && ['submitted', 'delivered', 'applied'].includes(q.state) ? 'answered' : 'cancelled';
+        pi.events.emit(QUESTION_ATTENTION.update, { version: 1, sessionId, status: 'closed', id, source: 'posted', reason } as AttentionUpdate);
+      }
+    }
     fallback();
   };
   const commit = (next: PostedBook) => { if (fault) throw new Error(`Question history unreadable: ${fault}`); pi.appendEntry(POSTED_ENTRY, structuredClone(next)); book = next; publish(); };
   const recordEvent = (label: string, q: PostedQuestion) => pi.appendEntry(QUESTION_EVENT, { label, question: structuredClone(q) });
   const bindClose = (close?: () => void) => { closeUI = close; };
   const restore = (context: ExtensionContext) => {
-    closeUI?.(); epoch++; ctx = context; fault = undefined; catalogue = undefined;
+    closeUI?.(); epoch++; ctx = context; fault = undefined; catalogue = undefined; announced.clear();
     try {
       const entries = context.sessionManager.getBranch().filter((e: any) => e.type === 'custom' && e.customType === POSTED_ENTRY);
       book = entries.length ? restorePostedBook((entries.at(-1) as any).data) : emptyPostedBook();
@@ -250,6 +279,34 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
       recordEvent('Question needed now · linked work waits', book.questions.find(x => x.id === q.id)!);
     } catch (error) { ctx.ui.notify(`Ask: could not record question urgency: ${String(error)}`, 'warning'); }
   });
+  // A remote transport (text-me) submits the same answer the sheet would. The
+  // question record and its delivery path remain the authority.
+  pi.events.on(QUESTION_ATTENTION.reply, (value: unknown) => {
+    if (!ctx || !isAttentionReply(value) || value.source !== 'posted') return;
+    const sessionId = sid();
+    if (!sessionId || value.sessionId !== sessionId) return;
+    const ack = (status: AttentionAck['status'], message?: string) => pi.events.emit(QUESTION_ATTENTION.ack,
+      { version: 1, sessionId, replyId: value.replyId, status, ...(message ? { message } : {}) } as AttentionAck);
+    const q = book.questions.find(item => item.id === value.id);
+    const seen = announced.get(value.id);
+    if (!q || q.state !== 'awaiting' || !seen || seen.definition !== definitionKey(q)) {
+      ack('rejected', 'That question changed or is no longer waiting. Use /questions.'); return;
+    }
+    if (value.action === 'chat' || value.action === 'cancel') { ack('delivered'); return; }
+    const parsed = parseSingleRemote(q.definition, value.text ?? '');
+    if (parsed.kind === 'error') { ack('rejected', parsed.message); return; }
+    if (parsed.kind === 'regenerate') { ack('rejected', 'Reply with an answer, skip, or ask: …'); return; }
+    const response: PostedResponse = parsed.kind === 'skip'
+      ? { status: 'skipped', answers: [{ questionIndex: 0, answer: null, skipped: true }] }
+      : parsed.kind === 'clarification'
+        ? { status: 'clarification_requested', answers: [{ questionIndex: 0, answer: null }], clarification: parsed.text }
+        : { status: 'answered', answers: [{ questionIndex: 0, answer: parsed.answer, ...(parsed.note ? { note: parsed.note } : {}) }] };
+    try { commit(changeQuestion(book, q.id, q.revision, { op: 'submit', response })); }
+    catch (error) { ack('rejected', String(error)); return; }
+    const submitted = book.questions.find(item => item.id === q.id);
+    try { if (submitted) deliver([submitted]); ack('delivered'); }
+    catch (error) { ack('unknown', `Answer saved, but delivery to the agent failed. Use /questions retry. ${String(error)}`); }
+  });
   pi.on('session_start', (_event, context) => restore(context));
   pi.on('session_tree', (_event, context) => restore(context));
   pi.on('session_compact', (_event, context) => restore(context));
@@ -270,7 +327,7 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
     return { messages: [...messages, { role: 'custom' as const, customType: MEMORY, content: postedContext(book), display: false, timestamp: 0 }] };
   });
   pi.on('session_shutdown', () => {
-    closeUI?.(); epoch++;
+    closeUI?.(); epoch++; announced.clear();
     if (ctx) { pi.events.emit(POSTED.update, { version: 1, sessionId: sid(), available: false, questions: [] }); if (ctx.mode === 'tui') ctx.ui.setWidget('pi-ask:posted', undefined); }
     ctx = undefined; catalogue = undefined;
   });

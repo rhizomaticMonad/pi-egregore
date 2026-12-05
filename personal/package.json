@@ -12,10 +12,11 @@
       "./plan-ledger/index.ts",
       "./portal/index.ts",
       "./recall/index.ts",
-      "./at-path-navigation/index.ts"
+      "./at-path-navigation/index.ts",
+      "./text-me/index.ts"
     ]
   },
   "egregoreSync": {
-    "requiredCommands": ["sid", "context", "diff", "plan", "portal"]
+    "requiredCommands": ["sid", "context", "diff", "plan", "portal", "textme"]
   }
 }

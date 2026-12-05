@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ATTENTION, attentionSummary, isAttentionSnapshot } from "../src/attention.ts";
+import {
+  ATTENTION, QUESTION_ATTENTION, attentionReplyHint, attentionSummary, isAttentionAck, isAttentionQuestion, isAttentionReply, isAttentionSnapshot, isAttentionUpdate,
+} from "../src/attention.ts";
 
 const counts = { waiting: 0, unread: 0, read: 0, working: 0, failed: 0, idle: 0 };
 
@@ -55,4 +57,51 @@ test("the summary prioritizes what waits on the person, then failure, unread and
   assert.equal(attentionSummary(snapshot({ counts })), undefined);
   assert.equal(attentionSummary(snapshot({ available: false, counts: { ...counts, waiting: 1 } })), undefined,
     "an unavailable Rex read never leaves stale attention on screen");
+});
+
+const question = {
+  id: "call-1", source: "consult", mode: "single-select", question: "Which storage?",
+  options: [{ label: "SQLite", value: "sqlite" }, { label: "JSON file", value: "json" }],
+  urgency: "blocking",
+};
+
+test("attention question accepts the three modes with consistent options", () => {
+  assert.equal(isAttentionQuestion(question), true);
+  assert.equal(isAttentionQuestion({ ...question, mode: "multi-select", multiSelect: true }), true);
+  assert.equal(isAttentionQuestion({ ...question, mode: "text", options: [] }), true);
+  assert.equal(isAttentionQuestion({ ...question, options: [] }), false, "single-select needs choices");
+  assert.equal(isAttentionQuestion({ ...question, multiSelect: true }), false, "single-select is not multi");
+  assert.equal(isAttentionQuestion({ ...question, mode: "text", options: [] , multiSelect: true }), false);
+  assert.equal(isAttentionQuestion({ ...question, options: Array.from({ length: 21 }, (_, i) => ({ label: `o${i}`, value: `o${i}` })) }), false);
+});
+
+test("attention update carries one consult question, a batch, or a posted question", () => {
+  const base = { version: 1, sessionId: "s1", status: "open", id: "call-1", source: "consult" };
+  assert.equal(isAttentionUpdate({ ...base, question }), true);
+  assert.equal(isAttentionUpdate({ ...base, questions: [question, { ...question, id: "call-2" }] }), true);
+  assert.equal(isAttentionUpdate({ ...base, question, questions: [question] }), false);
+  assert.equal(isAttentionUpdate({ ...base, source: "posted", question: { ...question, source: "posted", id: "q1", revision: 1 } }), true);
+  assert.equal(isAttentionUpdate({ ...base, status: "closed", reason: "answered" }), true);
+  assert.equal(isAttentionUpdate({ ...base, status: "closed", reason: "other" }), false);
+});
+
+test("attention reply distinguishes answer, chat and cancel", () => {
+  const base = { version: 1, sessionId: "s1", replyId: "r1", id: "call-1", source: "consult" };
+  assert.equal(isAttentionReply({ ...base, action: "answer", text: "1" }), true);
+  assert.equal(isAttentionReply({ ...base, action: "answer", lines: [{ index: 0, text: "1" }] }), true);
+  assert.equal(isAttentionReply({ ...base, action: "chat", text: "why?" }), true);
+  assert.equal(isAttentionReply({ ...base, action: "chat" }), false);
+  assert.equal(isAttentionReply({ ...base, action: "cancel" }), true);
+  assert.equal(isAttentionReply({ ...base, action: "answer" }), false);
+  assert.equal(isAttentionReply({ ...base, action: "answer", text: "x".repeat(4001) }), false);
+});
+
+test("ack and hint are bounded and stable", () => {
+  assert.equal(isAttentionAck({ version: 1, sessionId: "s1", replyId: "r1", status: "delivered" }), true);
+  assert.equal(isAttentionAck({ version: 1, sessionId: "s1", replyId: "r1", status: "rejected", message: "Choose one." }), true);
+  assert.equal(isAttentionAck({ version: 1, sessionId: "s1", replyId: "r1", status: "maybe" }), false);
+  assert.match(attentionReplyHint("text"), /answer/i);
+  assert.match(attentionReplyHint("multi-select"), /comma/i);
+  assert.match(attentionReplyHint("single-select"), /number/i);
+  assert.equal(QUESTION_ATTENTION.update, "pi-agent-contracts:attention:v1:update");
 });

@@ -18,6 +18,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./attention": {
+      "types": "./src/attention.ts",
+      "default": "./src/attention.ts"
+    },
     "./dock": {
       "types": "./src/dock.ts",
       "default": "./src/dock.ts"
