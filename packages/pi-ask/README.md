@@ -48,6 +48,7 @@ Ask lets the agent bring you into a decision: a focused question when it can't c
 - **Skip** with Ctrl+S. A skip is never taken as consent.
 - **Regenerate or rework** (in F2 More, or Ctrl+R) asks the agent to rewrite the questions you haven't answered, using the answers and notes you have given. Posted questions use the same path as a rework request.
 - **Submit what you have.** In Review you can send the answered questions and leave the rest.
+- **On a phone or a short terminal** the sheet folds into one scrolling column: the question, its details, the call and every choice share one window, with `+ Note` and the footer pinned. The counted `↑/↓ N more` rows page the sheet when tapped, and so do a swipe, the wheel, `PgUp`/`PgDn` or `Alt+↑`/`Alt+↓`. Tapping a choice answers it — the same rule as Enter — and tapping a multi-choice row toggles it.
 
 Every decision question opens with **My call**: the option the agent would pick, why it wins now, what it buys later, and the bet (reversible, confidence, what would flip it). The cursor starts on that option, so Enter takes the call and one arrow disagrees. Alternatives carry a one-line **tradeoff** instead of their own endorsement. **My call: none** is allowed when nothing genuinely wins, but it must bring the cheap test that would settle the choice. Old transcripts keep their earlier suggestion lines; new questions never offer the four-kind badge.
 
@@ -64,6 +65,8 @@ The footer shows the keys that apply right now; F2 More lists everything else.
 | Key | Does |
 | --- | --- |
 | Up/Down | Move through choices |
+| PgUp/PgDn | Read a clipped question, or page the whole sheet on a short terminal |
+| Alt+Up/Down | Read one more line of a clipped question |
 | Enter | Answer, confirm, save, continue or submit, as the footer says |
 | Space | Toggle an option in a multiple-choice question |
 | Left/Right | Previous or next question (inside text, move the cursor) |
@@ -77,6 +80,8 @@ The footer shows the keys that apply right now; F2 More lists everything else.
 | Ctrl+C | Clear the answer or selection; in a note, discard the edit |
 | Esc | Go back one level; at the top, close (asks first if you've entered anything) |
 | F2 | More actions, including collapse, clear and discard |
+
+**Pointer.** A click on a choice answers it (single-select) or toggles it (multi-select); a click on `+ Note` opens the note, and a click on a counted `N more` row pages the sheet. The wheel scrolls the region under the pointer: the whole sheet on a phone-sized terminal, the question or the choices on a roomy one.
 
 **Collapse.** The top-right **Collapse** label shrinks the panel to a small frame holding only its controls, centered in the panel's column so you can read the transcript; the frame's own **Expand** corner, a click anywhere on it, or Enter brings the panel back. The frame carries the question set's progress and never holds an editor, so it cannot answer for you. Collapsing is remembered until you expand, and expanding keeps later questions in the set open. One short transition marks the change; motion-off settings leave it still.
 

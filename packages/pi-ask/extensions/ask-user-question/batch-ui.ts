@@ -2,13 +2,19 @@ import { Key, type KeybindingsManager, matchesKey, truncateToWidth, visibleWidth
 import type { AskAnswer, OtherAnswer, OptionAnswer, QuestionDef, TabAnswer, TabState } from "./domain.ts";
 import { getOtherLabel } from "./domain.ts";
 import type { MoreAction } from "./question-surface.ts";
-import { addActionBar, addCallBlock, countSummary, renderDismissBanner, handleFileCompletion, addWrapped, addWrappedWithPrefix, constrainFrameHeight, createNoteEditor, createQuestionEditor, fitLineWindow, hintRowWidth, isAskAgentKey, isSubmitEnter, normalizeFocusCycleKey, renderOptionalNote, sanitizeDisplayText, sanitizeEditorFrame, WrappedChoiceList, type ActionBarState, type HintToken, type WrappedChoiceItem } from "./tui-primitives.ts";
+import { addActionBar, addCallBlock, countSummary, renderDismissBanner, handleFileCompletion, addWrapped, addWrappedWithPrefix, constrainFrameHeight, createNoteEditor, createQuestionEditor, fitLineWindow, hintRowWidth, isAskAgentKey, isSubmitEnter, normalizeFocusCycleKey, renderOptionalNote, renderSheetWindow, sanitizeDisplayText, sanitizeEditorFrame, WrappedChoiceList, type ActionBarState, type ChoiceListLayout, type HintToken, type WrappedChoiceItem } from "./tui-primitives.ts";
 import { CopyLines, appendCopyLines, isCopyLines } from "./copy.ts";
 
 /** The longest top-level hint set for a free answer; it sets the action bar's
  * height for every control, so moving focus cannot change the panel's height. */
 const CONTROL_HINTS: HintToken[] = ["Enter Continue", { label: "Tab Note", tone: "accent" }, "Ctrl+S Skip",
 	"Ctrl+Enter Review", "Ctrl+←/→ Questions", { label: "Esc Close", tone: "error" }, "F2 More"];
+
+/** What a pointer on one form row does: answer, page or open the note. */
+type AskTap =
+	| { kind: "choice"; item: number }
+	| { kind: "more"; region: "prompt" | "options" | "sheet"; direction: -1 | 1 }
+	| { kind: "note" };
 
 export type BatchUIResult = TabAnswer[] | { action: "regenerate"; answers: TabAnswer[] } | { action: "clarification"; clarification: string; answers: TabAnswer[]; activeQuestionIndex: number } | null;
 
@@ -69,6 +75,18 @@ export class TabbedQuestions {
 	private promptScroll = 0;
 	/** Rows the prompt can still reveal below its window; zero means Alt+↑/↓ do nothing. */
 	private promptMaxScroll = 0;
+	/** Content rows the mobile sheet showed last render; paging this count never skips a row. */
+	private sheetVisible = 1;
+	/** One-column mobile sheet: the whole question and its choices share one window. */
+	private sheetScroll = 0;
+	private sheetMaxScroll = 0;
+	/** Follow the choice cursor until the person scrolls the sheet themselves. */
+	private sheetFollow = false;
+	/** Pointer target per rendered row, rebuilt with every render. */
+	private taps = new Map<number, AskTap>();
+	/** Rendered rows of the two desktop regions, so a wheel knows what it is over. */
+	private promptRegion: [number, number] = [0, 0];
+	private optionRegion: [number, number] = [0, 0];
 	private reviewEditDigits: string;
 	private feedback: string;
 	private clarificationEditor: ReturnType<typeof createQuestionEditor>;
@@ -809,6 +827,15 @@ export class TabbedQuestions {
 			return;
 		}
 
+		// Page keys read the clipped question (or the whole mobile sheet); the phone's
+		// key bar can send them, and the transcript behind the panel is out of view.
+		if (matchesKey(data, Key.pageUp) || matchesKey(data, Key.pageDown)) {
+			const step = (matchesKey(data, Key.pageUp) ? -1 : 1) * this.pageRows;
+			if (this.mobileSheet) this.scrollSheet(step);
+			else this.scrollPrompt(step);
+			return;
+		}
+
 		// A clipped question is the only Alt+↑/↓ target outside the custom-answer editor:
 		// the choices below keep their own cursor keys.
 		if (this.promptMaxScroll > 0 && (matchesKey(data, Key.alt("up")) || matchesKey(data, Key.alt("down")))) {
@@ -935,6 +962,7 @@ export class TabbedQuestions {
 
 		const action = choiceList.handleInput(data);
 		if (action === "changed") {
+			this.sheetFollow = true;
 			this.invalidate();
 			this.tui.requestRender();
 			return;
@@ -1086,7 +1114,7 @@ export class TabbedQuestions {
 		return actions;
 	}
 
-	private renderActionBar(width: number): string[] {
+	private renderActionBar(width: number, singleRow = false): string[] {
 		const lines = new CopyLines();
 		// The confirmation replaces the hint row: one banner, one obvious pair of answers.
 		if (this.dismissConfirm) {
@@ -1096,7 +1124,8 @@ export class TabbedQuestions {
 		const th = this.theme;
 		// The bar's height belongs to the panel, not to the focused control: its
 		// longest top-level state decides whether every state draws one row or two.
-		const twoRows = hintRowWidth(CONTROL_HINTS) > width;
+		// The mobile sheet keeps one hint row: its rows are the document's.
+		const twoRows = !singleRow && hintRowWidth(CONTROL_HINTS) > width;
 		let state: ActionBarState;
 		if (this.clarificationMode) state = { primary: ["Enter Ask", "Esc Back"], secondary: ["F2 More"] };
 		else if (this.reviewing) {
@@ -1139,6 +1168,11 @@ export class TabbedQuestions {
 
 	render(width: number): string[] {
 		// Completion results arrive asynchronously; render the live editor state.
+		// Pointer targets and regions describe these rows only; a stale row must
+		// never answer a choice after the layout moved.
+		this.taps.clear();
+		this.promptRegion = [0, 0];
+		this.optionRegion = [0, 0];
 
 		const lines = new CopyLines();
 		const th = this.theme;
@@ -1235,7 +1269,17 @@ export class TabbedQuestions {
 		// A native one-line note action, not a second bordered editor panel.
 		const noteLines = new CopyLines();
 		renderOptionalNote(noteLines, width, th, this.noteEditor, this.noteFocused, tab.mode === "multi-select" ? 9 : tab.mode === "single-select" ? 10 : 2, this.noteActionFocused);
-		const actionLines = this.renderActionBar(width);
+		// A keyboard-shrunk phone cannot keep the question and the choices readable
+		// side by side; below sixteen rows they share one scrolling column.
+		const mobile = this.mobileSheet && tab.mode !== "text";
+		const actionLines = this.renderActionBar(width, mobile);
+		if (mobile) {
+			const sheet = this.renderMobileSheet(width, promptLines, statusLines, noteLines, actionLines);
+			this.cachedWidth = width;
+			this.cachedRows = this.tui.terminal?.rows;
+			this.cachedLines = sheet;
+			return sheet;
+		}
 
 		// Text answers hold a fixed editor region instead of a measured choice list.
 		const choiceList = tab.mode === "text" ? null : this.getOrCreateChoiceList(q);
@@ -1278,7 +1322,13 @@ export class TabbedQuestions {
 			} else {
 				spaced = false;
 				windowed = true;
-				optionRows = Math.min(compressedNeed, Math.max(0, tightContent - Math.min(promptLines.length, 2)));
+				// Both regions scroll, so split the tight budget instead of stranding the
+				// question on two rows while the choices take everything else. An open
+				// custom-answer editor is pinned chrome: the list must still afford it
+				// plus one choice, or the options vanish behind their own editor.
+				const pinnedOptions = (measured?.tail ?? 0) + 2;
+				const share = Math.min(promptLines.length, Math.max(Math.min(promptLines.length, 2), Math.floor(tightContent * 0.45)));
+				optionRows = Math.min(compressedNeed, Math.max(Math.min(pinnedOptions, tightContent), tightContent - share));
 			}
 		}
 		const promptRows = windowed ? Math.max(0, tightContent - optionRows) : promptLines.length;
@@ -1292,9 +1342,19 @@ export class TabbedQuestions {
 		// No row to scroll into means no scroll: the keys stay inert rather than move
 		// an offset nothing can show.
 		this.promptMaxScroll = promptWindow.count === 0 ? 0 : Math.max(0, promptLines.length - promptWindow.count);
-		if (promptWindow.above) { add(th.fg("dim", `↑ ${promptWindow.start} more lines · Alt+↑`)); lines.mark(lines.length - 1, lines.length, "decoration"); }
+		const promptStart = lines.length;
+		if (promptWindow.above) {
+			add(th.fg("dim", `↑ ${promptWindow.start} more lines · Alt+↑`));
+			lines.mark(lines.length - 1, lines.length, "decoration");
+			this.taps.set(lines.length - 1, { kind: "more", region: "prompt", direction: -1 });
+		}
 		appendCopyLines(lines, promptLines.slice(promptWindow.start, promptWindow.start + promptWindow.count));
-		if (promptWindow.below) { add(th.fg("dim", `↓ ${promptLines.length - promptWindow.start - promptWindow.count} more lines · Alt+↓`)); lines.mark(lines.length - 1, lines.length, "decoration"); }
+		if (promptWindow.below) {
+			add(th.fg("dim", `↓ ${promptLines.length - promptWindow.start - promptWindow.count} more lines · Alt+↓`));
+			lines.mark(lines.length - 1, lines.length, "decoration");
+			this.taps.set(lines.length - 1, { kind: "more", region: "prompt", direction: 1 });
+		}
+		this.promptRegion = [promptStart, lines.length];
 
 		if (!compactHeight) blank();
 
@@ -1328,6 +1388,182 @@ export class TabbedQuestions {
 		return lines;
 	}
 
+	/** The form's own rows; Pi's chrome and the frame border live outside it. */
+	private get formRows(): number {
+		return this.tui.terminal?.rows ?? Number.POSITIVE_INFINITY;
+	}
+
+	/** A phone keyboard leaves fewer than sixteen rows; one column beats two. */
+	private get mobileSheet(): boolean {
+		return this.formRows < 16;
+	}
+
+	/** Wheels and page keys move by a screenful, never more than the sheet shows. */
+	private get pageRows(): number {
+		const room = this.mobileSheet ? Math.min(this.sheetVisible, Math.floor(this.formRows / 2)) : Math.floor(this.formRows / 2);
+		return Math.max(1, room);
+	}
+
+	/**
+	 * One scrolling column: question, details, call and every choice. The note action
+	 * and the hint row stay pinned, so a tap target and the way out are never scrolled
+	 * away. The cursor follows only while the person uses the cursor keys; scrolling
+	 * takes the wheel and leaves the reading where they put it.
+	 */
+	private renderMobileSheet(width: number, promptLines: string[], statusLines: CopyLines, noteLines: CopyLines, hintLines: string[]): string[] {
+		const th = this.theme;
+		const tab = this.getActiveTab();
+		const list = this.getOrCreateChoiceList(this.questions[this.activeTab]);
+		const choices = {
+			selectedAnswers: tab.mode === "multi-select" ? this.selected : tab.selected,
+			inlineOtherEditor: this.editMode ? this.otherEditor : undefined,
+			showRadio: tab.mode === "single-select",
+		};
+		const choiceWidth = Math.max(1, tab.mode === "single-select" ? width - 1 : width);
+		// The document scrolls, so render every choice whole: a list window would hide
+		// rows the sheet itself can reveal.
+		const layout = list.renderLayout(choiceWidth, { ...choices, availableLines: list.measure(choiceWidth, choices).full });
+
+		const doc: Array<{ row: string; tap?: AskTap }> = [];
+		for (const row of promptLines) doc.push({ row });
+		if (tab.mode === "multi-select") {
+			doc.push({ row: "" });
+			doc.push({ row: this.selected.size > 0 ? th.fg("success", ` ✓ ${this.selected.size} selected`) : th.fg("dim", " ○ Select options below") });
+		}
+		doc.push({ row: "" });
+		layout.hits.forEach((hit, offset) => {
+			doc.push({
+				row: tab.mode === "single-select" ? ` ${layout.lines[offset]}` : layout.lines[offset],
+				tap: hit?.kind === "item" ? { kind: "choice", item: hit.item }
+					: hit?.kind === "more" ? { kind: "more", region: "sheet", direction: hit.direction } : undefined,
+			});
+		});
+		for (const row of statusLines) doc.push({ row });
+
+		const pinned = noteLines.length + hintLines.length;
+		const budget = Math.max(1, this.formRows - pinned);
+		const markerLabel = (hidden: number, direction: -1 | 1) =>
+			`${direction < 0 ? "↑" : "↓"} ${hidden} more · tap/${direction < 0 ? "PgUp" : "PgDn"}`;
+		// The cursor follows only while the person uses the cursor keys; scrolling
+		// takes the wheel and leaves the reading where they put it.
+		if (this.sheetFollow) {
+			const first = doc.findIndex(entry => entry.tap?.kind === "choice" && entry.tap.item === list.cursor);
+			let last = -1;
+			for (let index = doc.length - 1; index >= 0; index--) {
+				const tap = doc[index].tap;
+				if (tap?.kind === "choice" && tap.item === list.cursor) { last = index; break; }
+			}
+			if (first >= 0) {
+				const window = fitLineWindow(doc.length, budget, this.sheetScroll);
+				const wanted = first < window.start ? first
+					: last >= window.start + window.count ? last - window.count + 1 : window.start;
+				if (wanted !== window.start) this.sheetScroll = Math.max(0, wanted);
+			}
+		}
+		const sheet = renderSheetWindow(
+			doc.map(entry => ({ text: entry.row, tap: entry.tap })),
+			budget,
+			this.sheetScroll,
+			th,
+			width,
+			markerLabel,
+		);
+		this.sheetScroll = sheet.start;
+		this.sheetVisible = Math.max(1, sheet.count);
+		this.sheetMaxScroll = sheet.maxScroll;
+		for (const [line, tap] of sheet.taps) {
+			this.taps.set(line, tap.kind === "more"
+				? { kind: "more", region: "sheet", direction: tap.direction }
+				: tap.tap as AskTap);
+		}
+		const out = new CopyLines();
+		appendCopyLines(out, sheet.lines);
+		// The + Note row is pinned below the reading, and tapping it opens the note.
+		const noteStart = out.length;
+		appendCopyLines(out, noteLines);
+		if (!this.noteFocused) this.taps.set(noteStart, { kind: "note" });
+		appendCopyLines(out, hintLines);
+		return out;
+	}
+
+	private scrollSheet(lines: number): void {
+		const next = Math.max(0, Math.min(this.sheetMaxScroll, this.sheetScroll + lines));
+		this.sheetFollow = false;
+		if (next === this.sheetScroll) return;
+		this.sheetScroll = next;
+		this.invalidate();
+		this.tui.requestRender();
+	}
+
+	private scrollPrompt(lines: number): void {
+		const next = Math.max(0, Math.min(this.promptMaxScroll, this.promptScroll + lines));
+		if (next === this.promptScroll) return;
+		this.promptScroll = next;
+		this.invalidate();
+		this.tui.requestRender();
+	}
+
+	/** A wheel or a marker over the choices moves the cursor; lists stay cursor-anchored. */
+	private stepChoice(direction: -1 | 1): void {
+		const tab = this.getActiveTab();
+		if (!tab || tab.mode === "text") return;
+		this.getOrCreateChoiceList(this.questions[this.activeTab]).stepSelection(direction);
+		this.sheetFollow = true;
+		this.invalidate();
+		this.tui.requestRender();
+	}
+
+	/** A tap on a choice is choosing, exactly as Enter on that row is. */
+	private tapChoice(item: number): void {
+		const tab = this.getActiveTab();
+		if (!tab || tab.mode === "text" || tab.skipped) return;
+		const list = this.getOrCreateChoiceList(this.questions[this.activeTab]);
+		list.setSelectedIndex(item);
+		this.sheetFollow = true;
+		if (tab.mode === "multi-select") {
+			this.toggleMultiChoice(list.selectedItem);
+			this.invalidate();
+			this.tui.requestRender();
+			return;
+		}
+		const choice = list.selectedItem;
+		if (choice.isOther) {
+			if (tab.selected.has("other")) this.advance();
+			else this.openOtherEditor();
+			return;
+		}
+		if (tab.selected.has(choice.id)) this.advance();
+		else this.chooseOption(tab, choice);
+	}
+
+	/** Wheel scrolls the region under the pointer; a click acts on the row it lands. */
+	handleMouse(event: any): any {
+		if (event.type === "wheel") {
+			const delta = Number(event.wheelDelta ?? 0);
+			if (!delta) return undefined;
+			const step = delta > 0 ? 1 : -1;
+			if (this.mobileSheet && this.getActiveTab()?.mode !== "text") this.scrollSheet(step);
+			else if (event.y >= this.optionRegion[0] && event.y < this.optionRegion[1]) this.stepChoice(step);
+			else this.scrollPrompt(step);
+			return { handled: true };
+		}
+		if (event.type !== "click" || event.button !== "left") return undefined;
+		const tap = this.taps.get(event.y);
+		if (!tap) return undefined;
+		if (tap.kind === "note") {
+			if (!this.noteFocused) { this.focusNote(); this.openNote(); }
+			return { handled: true, focus: true };
+		}
+		if (tap.kind === "more") {
+			if (tap.region === "sheet") this.scrollSheet(tap.direction * this.pageRows);
+			else if (tap.region === "options") this.stepChoice(tap.direction);
+			else this.scrollPrompt(tap.direction * this.pageRows);
+			return { handled: true, focus: true };
+		}
+		this.tapChoice(tap.item);
+		return { handled: true, focus: true };
+	}
+
 	private renderTextTab(width: number, lines: string[], add: (text: string) => void, th: any): void {
 		const editorPadding = width > 2 ? 1 : 0;
 		const editorIndent = " ".repeat(editorPadding);
@@ -1357,12 +1593,27 @@ export class TabbedQuestions {
 
 	private renderSingleSelectTab(width: number, lines: string[], add: (text: string) => void, _th: any, tab: TabState, q: QuestionDef, availableLines: number): void {
 		const choiceList = this.getOrCreateChoiceList(q);
-		appendCopyLines(lines, choiceList.render(Math.max(1, width - 1), {
+		const layout = choiceList.renderLayout(Math.max(1, width - 1), {
 			selectedAnswers: tab.selected,
 			inlineOtherEditor: this.editMode ? this.otherEditor : undefined,
 			showRadio: true,
 			availableLines,
-		}), line => ` ${line}`, 1);
+		});
+		this.appendChoiceLayout(lines, layout, " ");
+	}
+
+	/** Append rendered choices and remember which rows a pointer can act on. */
+	private appendChoiceLayout(lines: string[], layout: ChoiceListLayout, prefix = ""): [number, number] {
+		const start = lines.length;
+		appendCopyLines(lines, layout.lines, line => `${prefix}${line}`, prefix ? 1 : 0);
+		layout.hits.forEach((hit, offset) => {
+			if (!hit) return;
+			const line = start + offset;
+			this.taps.set(line, hit.kind === "item"
+				? { kind: "choice", item: hit.item }
+				: { kind: "more", region: "options", direction: hit.direction });
+		});
+		return [start, lines.length];
 	}
 
 	private renderMultiSelectTab(width: number, lines: string[], add: (text: string) => void, th: any, q: QuestionDef, availableLines: number): void {
@@ -1376,10 +1627,11 @@ export class TabbedQuestions {
 		}
 		lines.push("");
 		if (isCopyLines(lines)) lines.mark(lines.length - 1, lines.length, "padding");
-		appendCopyLines(lines, choiceList.render(width, {
+		const layout = choiceList.renderLayout(width, {
 			selectedAnswers: this.selected,
 			inlineOtherEditor: this.editMode ? this.otherEditor : undefined,
 			availableLines: choiceBudget,
-		}));
+		});
+		this.optionRegion = this.appendChoiceLayout(lines, layout);
 	}
 }

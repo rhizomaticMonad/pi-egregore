@@ -488,6 +488,16 @@ export interface ChoiceListMeasure {
 	tail: number;
 }
 
+/** What a pointer on one rendered choice line means: a choice, or a direction to page. */
+export type ChoiceLineHit = { kind: "item"; item: number } | { kind: "more"; direction: -1 | 1 };
+
+/** Rendered choice rows and, per row, the pointer target that row carries. */
+export interface ChoiceListLayout {
+	lines: CopyLines;
+	/** Indexed by rendered line; undefined rows (padding, editor) take no pointer. */
+	hits: Array<ChoiceLineHit | undefined>;
+}
+
 /** Tallest "focused in full, everything else one label row" arrangement. */
 function compressedHeight(full: string[][], label: string[][]): number {
 	const labelTotal = label.reduce((sum, rows) => sum + rows.length, 0);
@@ -553,6 +563,18 @@ export class WrappedChoiceList {
 	/** True while the cursor rests on the option the call names. */
 	get selectedCall(): boolean {
 		return this.callIndexes.includes(this.selectedIndex);
+	}
+
+	/** The keyboard cursor's item position; hosts use it to keep that row visible. */
+	get cursor(): number {
+		return this.selectedIndex;
+	}
+
+	/** Move the cursor one row, wrapping like the arrow keys do. */
+	stepSelection(direction: -1 | 1): void {
+		this.selectedIndex = direction < 0
+			? (this.selectedIndex === 0 ? this.items.length - 1 : this.selectedIndex - 1)
+			: (this.selectedIndex === this.items.length - 1 ? 0 : this.selectedIndex + 1);
 	}
 
 	setSelectedIndex(index: number): void {
@@ -715,11 +737,44 @@ export class WrappedChoiceList {
 	 * 4. a line window when the focused item alone exceeds the region.
 	 */
 	render(width: number, options: ChoiceListRenderOptions = {}): string[] {
+		return this.renderLayout(width, options).lines;
+	}
+
+	/**
+	 * The same rows as `render`, with every row's pointer target beside it: the
+	 * choice it belongs to, or the direction a "more" marker pages. A phone answers
+	 * by tapping the row it sees, so rows and targets are built together and cut
+	 * together; a host never has to guess which line is which choice.
+	 */
+	renderLayout(width: number, options: ChoiceListRenderOptions = {}): ChoiceListLayout {
 		const { selectedAnswers, inlineOtherEditor, showRadio = false } = options;
 		const showCheckboxes = selectedAnswers !== undefined && !showRadio;
 		const maxRenderedLines = options.availableLines === undefined
 			? Number.POSITIVE_INFINITY
 			: Math.max(0, Math.floor(options.availableLines));
+
+		const out = new CopyLines();
+		const hits: Array<ChoiceLineHit | undefined> = [];
+		const pushRows = (rows: string[], hit?: ChoiceLineHit) => {
+			for (const row of rows) {
+				out.push(row);
+				hits.push(hit);
+			}
+		};
+		const marker = (text: string, direction: -1 | 1) => {
+			out.push(truncateToWidth(this.theme.fg("dim", text), width));
+			out.mark(out.length - 1, out.length, "decoration");
+			hits.push({ kind: "more", direction });
+		};
+		// The Other row closes the pinned editor tail; only its own label is a target.
+		const otherItem = this.items.length - 1;
+		const pushTail = (tail: readonly string[], width: number) => {
+			const otherRows = this.renderItem(otherItem, width, selectedAnswers, showCheckboxes, showRadio, true).length;
+			for (let row = 0; row < tail.length; row++) {
+				hits.push(row < otherRows ? { kind: "item", item: otherItem } : undefined);
+			}
+			for (const row of tail) out.push(row);
+		};
 
 		// Reserve the Other row and the editor first: a window anchored at the editor
 		// cursor hides the first options exactly when the user needs to reach them.
@@ -727,48 +782,49 @@ export class WrappedChoiceList {
 			const tail = this.renderInlineEditor(inlineOtherEditor, width, showCheckboxes, showRadio, selectedAnswers);
 			const budget = Math.max(0, maxRenderedLines - tail.length);
 			const choices = this.items.slice(0, -1);
-			const full = choices.flatMap((_item, index) => this.renderItem(index, width, selectedAnswers, showCheckboxes, showRadio, false, "full"));
-			const out = new CopyLines();
+			const full = choices.map((_item, index) => this.renderItem(index, width, selectedAnswers, showCheckboxes, showRadio, false, "full"));
 			// Roomy: the options keep their descriptions and rationale above the editor.
-			if (full.length <= budget) {
-				appendCopyLines(out, full);
-				appendCopyLines(out, tail);
-				return out;
+			if (full.reduce((sum, rows) => sum + rows.length, 0) <= budget) {
+				full.forEach((rows, index) => pushRows(rows, { kind: "item", item: index }));
+				pushTail(tail, width);
+				return { lines: out, hits };
 			}
-			const optionLines = choices.flatMap((_item, index) => this.renderItem(index, width, selectedAnswers, showCheckboxes, showRadio, false, "label"));
+			const optionLines: Array<{ row: string; item: number }> = [];
+			choices.forEach((_item, index) => {
+				for (const row of this.renderItem(index, width, selectedAnswers, showCheckboxes, showRadio, false, "label")) {
+					optionLines.push({ row, item: index });
+				}
+			});
 			const window = fitLineWindow(optionLines.length, budget, this.optionScroll);
 			this.optionScroll = window.start;
-			appendCopyLines(out, optionLines.slice(window.start, window.start + window.count));
-			if (window.above) {
-				out.push(truncateToWidth(this.theme.fg("dim", `  ↑ ${window.start} more · Alt+↑`), width));
-				out.mark(out.length - 1, out.length, "decoration");
+			for (const entry of optionLines.slice(window.start, window.start + window.count)) {
+				pushRows([entry.row], { kind: "item", item: entry.item });
 			}
-			if (window.below) {
-				out.push(truncateToWidth(this.theme.fg("dim", `  ↓ ${optionLines.length - window.start - window.count} more · Alt+↓`), width));
-				out.mark(out.length - 1, out.length, "decoration");
-			}
-			appendCopyLines(out, tail);
-			return out;
+			if (window.above) marker(`  ↑ ${window.start} more · Alt+↑`, -1);
+			if (window.below) marker(`  ↓ ${optionLines.length - window.start - window.count} more · Alt+↓`, 1);
+			pushTail(tail, width);
+			return { lines: out, hits };
 		}
 
 		if (maxRenderedLines !== Number.POSITIVE_INFINITY) {
-			if (maxRenderedLines === 0) return [];
+			if (maxRenderedLines === 0) return { lines: out, hits };
 			const { full, label } = this.blocks(width, options);
 			const fullTotal = full.reduce((sum, rows) => sum + rows.length, 0);
-			if (fullTotal <= maxRenderedLines) return full.flat();
+			if (fullTotal <= maxRenderedLines) {
+				full.forEach((rows, index) => pushRows(rows, { kind: "item", item: index }));
+				return { lines: out, hits };
+			}
 			const compressed = compressedHeight(full, label);
-			const rows = compressed <= maxRenderedLines
-				? this.promoteToFull(full, label, maxRenderedLines)
-				: this.windowBlocks(full, label, width, maxRenderedLines);
-			const out = new CopyLines(...rows);
+			if (compressed <= maxRenderedLines) this.promoteToFull(full, label, maxRenderedLines, out, hits);
+			else this.windowBlocks(full, label, width, maxRenderedLines, out, hits);
 			while (out.length < maxRenderedLines) {
 				out.push("");
 				out.mark(out.length - 1, out.length, "padding");
+				hits.push(undefined);
 			}
-			return out;
+			return { lines: out, hits };
 		}
 
-		const lines = new CopyLines();
 		const startIndex = Math.max(
 			0,
 			Math.min(
@@ -779,75 +835,98 @@ export class WrappedChoiceList {
 		const endIndex = Math.min(startIndex + this.maxVisible, this.items.length);
 
 		for (let itemIndex = startIndex; itemIndex < endIndex; itemIndex++) {
-			lines.push(...this.renderItem(itemIndex, width, selectedAnswers, showCheckboxes, showRadio, false));
+			pushRows(this.renderItem(itemIndex, width, selectedAnswers, showCheckboxes, showRadio, false), { kind: "item", item: itemIndex });
 		}
 
 		if (startIndex > 0 || endIndex < this.items.length) {
-			addWrappedWithPrefix(lines, "  ", this.theme.fg("dim", `(${this.selectedIndex + 1}/${this.items.length})`), width);
-			lines.mark(lines.length - 1, lines.length, "decoration");
+			const before = out.length;
+			addWrappedWithPrefix(out, "  ", this.theme.fg("dim", `(${this.selectedIndex + 1}/${this.items.length})`), width);
+			out.mark(before, out.length, "decoration");
+			while (hits.length < out.length) hits.push(undefined);
 		}
 
-		return lines;
+		return { lines: out, hits };
 	}
 
 	/** Focused item in full, the rest as label rows, plus neighbours promoted while they fit. */
-	private promoteToFull(full: string[][], label: string[][], budget: number): string[] {
+	private promoteToFull(full: string[][], label: string[][], budget: number, out: CopyLines, hits: Array<ChoiceLineHit | undefined>): void {
 		const detailed = this.items.map((_item, index) => index === this.selectedIndex);
-		const assemble = () => detailed.flatMap((isFull, index) => (isFull ? full[index] : label[index]));
-		let rows = assemble();
+		const assemble = () => {
+			const rows: string[] = [], owners: number[] = [];
+			detailed.forEach((isFull, index) => {
+				for (const row of isFull ? full[index] : label[index]) {
+					rows.push(row);
+					owners.push(index);
+				}
+			});
+			return { rows, owners };
+		};
+		let assembled = assemble();
 		// Nearest to the cursor first, below before above: the next choice is the likelier target.
 		for (let distance = 1; distance < this.items.length; distance++) {
 			for (const index of [this.selectedIndex + distance, this.selectedIndex - distance]) {
 				if (index < 0 || index >= this.items.length || detailed[index]) continue;
 				const gain = full[index].length - label[index].length;
-				if (gain <= 0 || rows.length + gain > budget) continue;
+				if (gain <= 0 || assembled.rows.length + gain > budget) continue;
 				detailed[index] = true;
-				rows = assemble();
+				assembled = assemble();
 			}
 		}
-		return rows;
+		for (let row = 0; row < assembled.rows.length; row++) {
+			out.push(assembled.rows[row]);
+			hits.push({ kind: "item", item: assembled.owners[row] });
+		}
 	}
 
 	/** Keep the focused block whole; count every hidden item with a marker on its own side. */
-	private windowBlocks(full: string[][], label: string[][], width: number, budget: number): string[] {
-		const marker = (text: string, rows: CopyLines) => {
-			rows.push(truncateToWidth(this.theme.fg("dim", text), width));
-			rows.mark(rows.length - 1, rows.length, "decoration");
+	private windowBlocks(full: string[][], label: string[][], width: number, budget: number, out: CopyLines, hits: Array<ChoiceLineHit | undefined>): void {
+		const marker = (text: string, direction: -1 | 1) => {
+			out.push(truncateToWidth(this.theme.fg("dim", text), width));
+			out.mark(out.length - 1, out.length, "decoration");
+			hits.push({ kind: "more", direction });
+		};
+		const pushBlock = (rows: string[], item: number) => {
+			for (const row of rows) {
+				out.push(row);
+				hits.push({ kind: "item", item });
+			}
 		};
 		for (let markers = 0; markers <= 2; markers++) {
 			const visible = budget - markers;
 			if (visible <= 0) break;
-			let start = this.selectedIndex, end = this.selectedIndex + 1;
+			const start = this.selectedIndex;
+			let end = this.selectedIndex + 1;
 			let used = full[this.selectedIndex].length;
 			if (used > visible) break;
 			while (end < this.items.length && used + full[end].length <= visible) { used += full[end].length; end++; }
-			while (start > 0 && used + full[start - 1].length <= visible) { used += full[start - 1].length; start--; }
-			const fullStart = start, fullEnd = end;
+			let begin = start;
+			while (begin > 0 && used + full[begin - 1].length <= visible) { used += full[begin - 1].length; begin--; }
+			const fullStart = begin, fullEnd = end;
 			// A row a neighbouring full block cannot use still fits that choice's label:
-			// spend it there instead of padding, nearest to the cursor first.
+			// spend it there instead of padding.
 			while (end < this.items.length && used + label[end].length <= visible) { used += label[end].length; end++; }
-			while (start > 0 && used + label[start - 1].length <= visible) { used += label[start - 1].length; start--; }
-			const above = start > 0, below = end < this.items.length;
+			while (begin > 0 && used + label[begin - 1].length <= visible) { used += label[begin - 1].length; begin--; }
+			const above = begin > 0, below = end < this.items.length;
 			if ((above ? 1 : 0) + (below ? 1 : 0) !== markers) continue;
-			const rows = new CopyLines();
-			if (above) marker(`  ↑ ${start} more`, rows);
-			for (let index = start; index < fullStart; index++) rows.push(...label[index]);
-			for (let index = fullStart; index < fullEnd; index++) rows.push(...full[index]);
-			for (let index = fullEnd; index < end; index++) rows.push(...label[index]);
-			if (below) marker(`  ↓ ${this.items.length - end} more`, rows);
-			return rows;
+			if (above) marker(`  ↑ ${begin} more`, -1);
+			for (let index = begin; index < fullStart; index++) pushBlock(label[index], index);
+			for (let index = fullStart; index < fullEnd; index++) pushBlock(full[index], index);
+			for (let index = fullEnd; index < end; index++) pushBlock(label[index], index);
+			if (below) marker(`  ↓ ${this.items.length - end} more`, 1);
+			return;
 		}
 		// One block taller than the region: head the region with the focused block so the
 		// cursor stays readable, and count the lines it cannot show.
-		const ordered = [
-			...full[this.selectedIndex],
-			...this.items.flatMap((_item, index) => (index === this.selectedIndex ? [] : label[index])),
-		];
+		const ordered: Array<{ row: string; item: number }> = [];
+		for (const row of full[this.selectedIndex]) ordered.push({ row, item: this.selectedIndex });
+		this.items.forEach((_item, index) => {
+			if (index === this.selectedIndex) return;
+			for (const row of label[index]) ordered.push({ row, item: index });
+		});
 		const window = fitLineWindow(ordered.length, budget, 0);
-		const rows = new CopyLines(...ordered.slice(window.start, window.start + window.count));
-		if (window.above) marker(`  ↑ ${window.start} more lines`, rows);
-		if (window.below) marker(`  ↓ ${ordered.length - window.start - window.count} more lines`, rows);
-		return rows;
+		if (window.above) marker(`  ↑ ${window.start} more lines`, -1);
+		for (const entry of ordered.slice(window.start, window.start + window.count)) pushBlock([entry.row], entry.item);
+		if (window.below) marker(`  ↓ ${ordered.length - window.start - window.count} more lines`, 1);
 	}
 }
 
@@ -889,6 +968,57 @@ export function fitLineWindow(total: number, rows: number, requested: number): L
 	}
 	const count = Math.min(content, region);
 	return { start: slide(count), count, above: false, below: false };
+}
+
+/** One row of a scrolling sheet, with the pointer target it carries. */
+export interface SheetRow<T> {
+	text: string;
+	/** What a tap on this row does; a marker is added by the window itself. */
+	tap?: T;
+}
+
+/** Rendered sheet rows and the actions a pointer can take on them. */
+export interface SheetWindow<T> {
+	lines: CopyLines;
+	/** Per rendered row: the row's own target, or the direction a marker pages. */
+	taps: Map<number, { kind: "row"; tap: T } | { kind: "more"; direction: -1 | 1 }>;
+	/** First visible content row, so the caller can keep its offset. */
+	start: number;
+	/** Content rows shown; paging by this count never skips a row. */
+	count: number;
+	/** Rows still hidden below the window; zero means nothing pages. */
+	maxScroll: number;
+}
+
+/**
+ * Fit one scrolling document into a region, count what it hides, and name the
+ * marker rows as pointer targets. Ask's question sheets share this so the phone's
+ * mobile layout and a desktop surface cannot drift on where a tap lands.
+ */
+export function renderSheetWindow<T>(
+	rows: readonly SheetRow<T>[],
+	budget: number,
+	requested: number,
+	theme: any,
+	width: number,
+	label: (hidden: number, direction: -1 | 1) => string,
+): SheetWindow<T> {
+	const window = fitLineWindow(rows.length, budget, requested);
+	const lines = new CopyLines();
+	const taps: SheetWindow<T>["taps"] = new Map();
+	const marker = (hidden: number, direction: -1 | 1) => {
+		lines.push(truncateToWidth(theme.fg("dim", label(hidden, direction)), width));
+		lines.mark(lines.length - 1, lines.length, "decoration");
+		taps.set(lines.length - 1, { kind: "more", direction });
+	};
+	if (window.above) marker(window.start, -1);
+	for (const entry of rows.slice(window.start, window.start + window.count)) {
+		const at = lines.length;
+		lines.push(truncateToWidth(entry.text, width));
+		if (entry.tap !== undefined) taps.set(at, { kind: "row", tap: entry.tap });
+	}
+	if (window.below) marker(rows.length - window.start - window.count, 1);
+	return { lines, taps, start: window.start, count: window.count, maxScroll: window.count === 0 ? 0 : Math.max(0, rows.length - window.count) };
 }
 
 export function constrainFrameHeight(lines: string[], terminalRows: number | undefined, tailLines = 2): void {

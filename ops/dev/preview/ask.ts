@@ -12,8 +12,22 @@ import { TabbedQuestions } from "../../../packages/pi-ask/extensions/ask-user-qu
 import { savedAskAppearance } from "../../../packages/pi-ask/extensions/ask-user-question/appearance.ts";
 import { frameQuestion, questionTheme, questionViewport } from "../../../packages/pi-ask/extensions/ask-user-question/question-surface.ts";
 
-/** The reported shape: one free answer, one choice, two tabs. */
+/**
+ * The reported shapes: a long question with its grounds (the phone sheet and the
+ * fair-share question window), a free answer, and a short choice with tabs.
+ */
 const SAMPLE = [
+	{
+		question: "Does the claim as stated need the supporting grounds?",
+		label: "Claim",
+		mode: "single-select" as const,
+		details: "A reviewer asked whether the stated claim as written can stand without the supporting grounds attached to it. The claim bounds what this release may do; the grounds record why that boundary is the right one, and the reviewer read both before answering. Two constraints follow from that: any answer here changes a boundary downstream work already treats as settled, and the reasoning trail is what makes that boundary auditable later.",
+		options: [
+			{ label: "Claim plus grounds", value: "with-grounds", description: "Keep the boundary and the reasoning that produced it." },
+			{ label: "Claim only", value: "claim-only", description: "Carry the boundary on its own." },
+			{ label: "Claim plus the next question it opens", value: "with-next", description: "Carry the boundary and the question it makes askable." },
+		],
+	},
 	{ question: "What should I look for?", label: "Target", mode: "text" as const, options: [] },
 	{
 		question: "Which release boundary?", label: "Boundary", mode: "single-select" as const,

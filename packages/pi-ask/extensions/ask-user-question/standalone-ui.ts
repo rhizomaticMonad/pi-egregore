@@ -4,7 +4,7 @@ import type { AskAnswer, AskOption, AnswerWithNote, ClarificationRequest, Questi
 import { frameQuestion, questionViewport, questionTheme } from "./question-surface.ts";
 import { savedAskAppearance } from "./appearance.ts";
 import { answerSelectionKey, getOtherLabel, sortAnswers } from "./domain.ts";
-import { handleFileCompletion, addActionHints, addCallBlock, countSummary, renderDismissBanner, addWrapped, constrainFrameHeight, createNoteEditor, createQuestionEditor, isAskAgentKey, isSubmitEnter, normalizeFocusCycleKey, renderOptionalNote, sanitizeDisplayText, sanitizeEditorFrame, WrappedChoiceList, type HintToken, type WrappedChoiceItem } from "./tui-primitives.ts";
+import { handleFileCompletion, addActionHints, addCallBlock, countSummary, renderDismissBanner, addWrapped, constrainFrameHeight, createNoteEditor, createQuestionEditor, fitLineWindow, isAskAgentKey, isSubmitEnter, normalizeFocusCycleKey, renderOptionalNote, renderSheetWindow, sanitizeDisplayText, sanitizeEditorFrame, WrappedChoiceList, type ChoiceListLayout, type ChoiceListRenderOptions, type HintToken, type SheetRow, type WrappedChoiceItem } from "./tui-primitives.ts";
 import { CopyLines, appendCopyLines } from "./copy.ts";
 
 function semanticForm(width: number) {
@@ -13,6 +13,208 @@ function semanticForm(width: number) {
 	const rule = (text: string) => { add(text); lines.mark(lines.length - 1, lines.length, "decoration"); };
 	const blank = () => { lines.push(""); lines.mark(lines.length - 1, lines.length, "padding"); };
 	return { lines, add, rule, blank };
+}
+
+/** What a pointer on one consult-sheet row does. */
+type SheetTap =
+	| { kind: "choice"; item: number }
+	| { kind: "more"; direction: -1 | 1 }
+	| { kind: "note" };
+
+/** Scroll offsets that belong to the sheet, not to any one answer. */
+interface SheetState {
+	/** Whole-sheet offset on a short terminal. */
+	scroll: number;
+	/** Content rows the sheet showed last render; paging this count never skips a row. */
+	visible: number;
+	maxScroll: number;
+	/** Follow the choice cursor until the person scrolls the sheet themselves. */
+	follow: boolean;
+	/** Question-only window on a roomy terminal. */
+	promptScroll: number;
+	promptMaxScroll: number;
+}
+
+const newSheetState = (): SheetState => ({ scroll: 0, visible: 1, maxScroll: 0, follow: false, promptScroll: 0, promptMaxScroll: 0 });
+
+const sheetRows = (tui: any) => tui.terminal?.rows ?? Number.POSITIVE_INFINITY;
+
+/** A phone keyboard leaves fewer than sixteen rows; one column beats two. */
+const mobileSheet = (tui: any) => sheetRows(tui) < 16;
+
+const pageRows = (tui: any) => Math.max(1, Math.floor((sheetRows(tui) === Number.POSITIVE_INFINITY ? 24 : sheetRows(tui)) / 2));
+
+const sheetMarker = (hidden: number, direction: -1 | 1) =>
+	`${direction < 0 ? "↑" : "↓"} ${hidden} more · tap/${direction < 0 ? "PgUp" : "PgDn"}`;
+
+function scrollSheet(state: SheetState, lines: number, tui: any): void {
+	const next = Math.max(0, Math.min(state.maxScroll, state.scroll + lines));
+	state.follow = false;
+	if (next === state.scroll) return;
+	state.scroll = next;
+	tui.requestRender();
+}
+
+function scrollPrompt(state: SheetState, lines: number, tui: any): void {
+	const next = Math.max(0, Math.min(state.promptMaxScroll, state.promptScroll + lines));
+	if (next === state.promptScroll) return;
+	state.promptScroll = next;
+	tui.requestRender();
+}
+
+/** Page keys read the clipped question; Alt+arrows stay the one-line gesture. */
+function sheetKey(state: SheetState, tui: any, data: string): boolean {
+	const mobile = mobileSheet(tui);
+	if (matchesKey(data, Key.pageUp) || matchesKey(data, Key.pageDown)) {
+		const page = Math.max(1, Math.min(state.visible, pageRows(tui)));
+		const step = (matchesKey(data, Key.pageUp) ? -1 : 1) * page;
+		if (mobile) scrollSheet(state, step, tui);
+		else scrollPrompt(state, step, tui);
+		return true;
+	}
+	if ((state.promptMaxScroll > 0 || state.maxScroll > 0) && (matchesKey(data, Key.alt("up")) || matchesKey(data, Key.alt("down")))) {
+		const step = matchesKey(data, Key.alt("up")) ? -1 : 1;
+		if (mobile) scrollSheet(state, step, tui);
+		else scrollPrompt(state, step, tui);
+		return true;
+	}
+	return false;
+}
+
+/**
+ * Lay out a consult question and its choices in one component. A roomy terminal
+ * keeps the question as its own window above the choices; a keyboard-shrunk phone
+ * folds both into one scrolling column so neither is stranded in two rows. Each
+ * row's pointer target is returned beside the rows, never guessed from text.
+ */
+function renderQuestionSheet(options: {
+	width: number;
+	tui: any;
+	theme: any;
+	prompt: string[];
+	header?: string[];
+	list: WrappedChoiceList;
+	choices: ChoiceListRenderOptions;
+	state: SheetState;
+	tail: CopyLines;
+	/** Index in `tail` of the + Note row, or -1 when it is not a target. */
+	noteIndex: number;
+}): { lines: CopyLines; taps: Map<number, SheetTap> } {
+	const { width, tui, theme, prompt, header = [], list, choices, state, tail, noteIndex } = options;
+	const lines = new CopyLines();
+	const taps = new Map<number, SheetTap>();
+	const register = (layout: ChoiceListLayout, offset: number) => {
+		layout.hits.forEach((hit, index) => {
+			if (hit?.kind === "item") taps.set(offset + index, { kind: "choice", item: hit.item });
+		});
+	};
+	const marker = (hidden: number, direction: -1 | 1) => {
+		lines.push(truncateToWidth(theme.fg("dim", sheetMarker(hidden, direction)), width));
+		lines.mark(lines.length - 1, lines.length, "decoration");
+		taps.set(lines.length - 1, { kind: "more", direction });
+	};
+	const tailStart = () => {
+		const at = lines.length;
+		appendCopyLines(lines, tail);
+		if (noteIndex >= 0) taps.set(at + noteIndex, { kind: "note" });
+	};
+
+	if (mobileSheet(tui)) {
+		const doc: SheetRow<SheetTap>[] = prompt.map(text => ({ text }));
+		for (const text of header) doc.push({ text });
+		doc.push({ text: "" });
+		const measured = list.measure(width, choices);
+		const layout = list.renderLayout(width, { ...choices, availableLines: measured.full });
+		layout.hits.forEach((hit, index) => doc.push({
+			text: layout.lines[index],
+			tap: hit?.kind === "item" ? { kind: "choice", item: hit.item } : undefined,
+		}));
+		const budget = Math.max(1, sheetRows(tui) - tail.length);
+		if (state.follow) {
+			const first = doc.findIndex(entry => entry.tap?.kind === "choice" && entry.tap.item === list.cursor);
+			let last = -1;
+			for (let index = doc.length - 1; index >= 0; index--) {
+				const tap = doc[index].tap;
+				if (tap?.kind === "choice" && tap.item === list.cursor) { last = index; break; }
+			}
+			if (first >= 0) {
+				const window = fitLineWindow(doc.length, budget, state.scroll);
+				const wanted = first < window.start ? first
+					: last >= window.start + window.count ? last - window.count + 1 : window.start;
+				if (wanted !== window.start) state.scroll = Math.max(0, wanted);
+			}
+		}
+		const sheet = renderSheetWindow(doc, budget, state.scroll, theme, width, sheetMarker);
+		state.scroll = sheet.start;
+		state.visible = Math.max(1, sheet.count);
+		state.maxScroll = sheet.maxScroll;
+		for (const [line, tap] of sheet.taps) {
+			taps.set(line, tap.kind === "more" ? { kind: "more", direction: tap.direction } : tap.tap as SheetTap);
+		}
+		appendCopyLines(lines, sheet.lines);
+		tailStart();
+		return { lines, taps };
+	}
+
+	// Roomy: the question keeps its own window, and the choices keep a share even
+	// when the question is long. Both scroll; neither is squeezed to fit.
+	const measured = list.measure(width, choices);
+	const fullNeed = measured.full + measured.tail;
+	const compressedNeed = measured.compressed + measured.tail;
+	const content = Math.max(0, sheetRows(tui) - tail.length - header.length);
+	let promptRows = prompt.length;
+	let optionRows = fullNeed;
+	if (prompt.length + fullNeed > content) {
+		if (prompt.length + compressedNeed <= content) optionRows = compressedNeed;
+		else {
+			// An open custom-answer editor is pinned chrome: the list must still afford
+			// it plus one choice, or the options vanish behind their own editor.
+			const pinnedOptions = (measured.tail ?? 0) + 2;
+			const share = Math.min(prompt.length, Math.max(Math.min(prompt.length, 2), Math.floor(content * 0.45)));
+			optionRows = Math.min(compressedNeed, Math.max(Math.min(pinnedOptions, content), content - share));
+			promptRows = Math.max(0, content - optionRows);
+		}
+	}
+	const window = fitLineWindow(prompt.length, promptRows, state.promptScroll);
+	state.promptScroll = window.start;
+	state.promptMaxScroll = window.count === 0 ? 0 : Math.max(0, prompt.length - window.count);
+	if (window.above) marker(window.start, -1);
+	appendCopyLines(lines, prompt.slice(window.start, window.start + window.count));
+	if (window.below) marker(prompt.length - window.start - window.count, 1);
+	for (const text of header) lines.push(truncateToWidth(text, width));
+	const layout = list.renderLayout(width, { ...choices, availableLines: Math.max(0, optionRows - header.length) });
+	register(layout, lines.length);
+	appendCopyLines(lines, layout.lines);
+	tailStart();
+	return { lines, taps };
+}
+
+/**
+ * Assemble the pinned chrome under a consult sheet. A phone keeps one hint row and
+ * no decorative blanks or rule: those rows belong to the question, not the frame.
+ */
+function buildSheetTail(options: {
+	width: number;
+	theme: any;
+	mobile: boolean;
+	feedback: string;
+	noteIsTarget: boolean;
+	note: (tail: CopyLines) => void;
+	hints: (tail: CopyLines) => void;
+}): { tail: CopyLines; noteIndex: number } {
+	const { width, theme, mobile, feedback, noteIsTarget, note, hints } = options;
+	const tail = new CopyLines();
+	if (feedback) tail.push(theme.fg("warning", ` ${feedback}`));
+	if (!mobile) { tail.push(""); tail.mark(tail.length - 1, tail.length, "padding"); }
+	const noteIndex = noteIsTarget ? tail.length : -1;
+	note(tail);
+	if (!mobile) { tail.push(""); tail.mark(tail.length - 1, tail.length, "padding"); }
+	hints(tail);
+	if (!mobile) {
+		tail.push(truncateToWidth(theme.fg("accent", "─".repeat(width)), width));
+		tail.mark(tail.length - 1, tail.length, "decoration");
+	}
+	return { tail, noteIndex };
 }
 
 /** The consult bridge registers the active form's finish function here. */
@@ -279,6 +481,8 @@ export function askSingleChoice(
 		let dismissConfirm = false;
 		let stagedAnswer: AskAnswer | null = null;
 		let _focused = false;
+		const sheet = newSheetState();
+		let taps = new Map<number, SheetTap>();
 		const editor = createQuestionEditor(tui, theme, undefined, ctx.cwd);
 		// The custom answer is capped so the choices above it stay visible.
 		editor.maxContentLines = 3;
@@ -393,47 +597,53 @@ export function askSingleChoice(
 			return finish(stagedAnswer);
 		};
 
+		/** A tap on a choice is choosing, exactly as Enter on that row is. */
+		function tapChoice(item: number): void {
+			choiceList.setSelectedIndex(item);
+			sheet.follow = true;
+			invalidate();
+			stageOrConfirm(choiceList.selectedItem);
+		}
+
 		return {
 			render(width: number): string[] {
 				// Completion results arrive asynchronously; render the live editor state.
-				const { lines, add, rule, blank } = semanticForm(width);
-				rule(theme.fg("accent", "─".repeat(width)));
-				addWrapped(lines, theme.fg("text", theme.askAppearance?.questionText === "normal" ? sanitizeDisplayText(question) : theme.bold(sanitizeDisplayText(question))), width, " ");
-				if (context) { blank(); addWrapped(lines, theme.fg("muted", sanitizeDisplayText(context)), width, " "); }
-				if (call) { blank(); addCallBlock(lines, width, theme, call); }
-				blank();
-				const tail = new CopyLines();
-				if (feedback) tail.push(theme.fg("warning", ` ${feedback}`));
-				tail.push(""); tail.mark(tail.length - 1, tail.length, "padding");
-				renderOptionalNote(tail, width, theme, noteEditor, noteFocused, 9, noteActionFocused);
-				tail.push(""); tail.mark(tail.length - 1, tail.length, "padding");
-				if (clarification.active) {
-					appendCopyLines(tail, clarification.render(width));
-				} else if (dismissConfirm) {
-					renderDismissBanner(tail, width, theme, dismissSummary());
-				} else {
-					const tokens: HintToken[] = noteFocused
-						? ["Enter/Tab Save note", { label: "Esc Discard note", tone: "error" }, "F2 More"]
-						: noteActionFocused
-							? ["Enter/+ Edit note", "Tab/Esc Back", "F2 More"]
-							: editMode
-								? ["Enter Save answer", "Ctrl+C Clear", "Alt+↑/↓ Options", "Tab Note", "Esc Back", "Ctrl+S Skip", "F2 More"]
-								: [choiceList.selectedCall ? "Enter take my call" : "Enter Answer",
-									"Ctrl+S Skip", { label: "Esc Close", tone: "error" }, "F2 More"];
-					addActionHints(tail, width, theme, tokens);
-				}
-				tail.push(truncateToWidth(theme.fg("accent", "─".repeat(width)), width));
-				tail.mark(tail.length - 1, tail.length, "decoration");
-				const availableLines = Math.max(0, (tui.terminal?.rows ?? Number.POSITIVE_INFINITY) - lines.length - tail.length);
-				appendCopyLines(lines, choiceList.render(width, {
-					selectedAnswers: stagedAnswer && answerSelectionKey(stagedAnswer)
-						? new Map([[answerSelectionKey(stagedAnswer)!, stagedAnswer]])
-						: new Map(),
-					showRadio: true,
-					inlineOtherEditor: editMode ? editor : undefined,
-					availableLines,
-				}));
-				appendCopyLines(lines, tail);
+				const prompt: string[] = [];
+				addWrapped(prompt, theme.fg("text", theme.askAppearance?.questionText === "normal" ? sanitizeDisplayText(question) : theme.bold(sanitizeDisplayText(question))), width, " ");
+				if (context) { prompt.push(""); addWrapped(prompt, theme.fg("muted", sanitizeDisplayText(context)), width, " "); }
+				if (call) { prompt.push(""); addCallBlock(prompt, width, theme, call); }
+				prompt.push("");
+				const tokens: HintToken[] = noteFocused
+					? ["Enter/Tab Save note", { label: "Esc Discard note", tone: "error" }, "F2 More"]
+					: noteActionFocused
+						? ["Enter/+ Edit note", "Tab/Esc Back", "F2 More"]
+						: editMode
+							? ["Enter Save answer", "Ctrl+C Clear", "Alt+↑/↓ Options", "Tab Note", "Esc Back", "Ctrl+S Skip", "F2 More"]
+							: [choiceList.selectedCall ? "Enter take my call" : "Enter Answer",
+								"Ctrl+S Skip", { label: "Esc Close", tone: "error" }, "F2 More"];
+				const mobile = mobileSheet(tui);
+				const { tail, noteIndex } = buildSheetTail({
+					width, theme, mobile, feedback, noteIsTarget: !noteFocused,
+					note: target => renderOptionalNote(target, width, theme, noteEditor, noteFocused, 9, noteActionFocused),
+					hints: target => {
+						if (clarification.active) appendCopyLines(target, clarification.render(width));
+						else if (dismissConfirm) renderDismissBanner(target, width, theme, dismissSummary());
+						else addActionHints(target, width, theme, tokens, { maxRows: mobile ? 1 : Number.POSITIVE_INFINITY });
+					},
+				});
+				const view = renderQuestionSheet({
+					width, tui, theme, prompt, list: choiceList, state: sheet,
+					choices: {
+						selectedAnswers: stagedAnswer && answerSelectionKey(stagedAnswer)
+							? new Map([[answerSelectionKey(stagedAnswer)!, stagedAnswer]])
+							: new Map(),
+						showRadio: true,
+						inlineOtherEditor: editMode ? editor : undefined,
+					},
+					tail, noteIndex,
+				});
+				taps = view.taps;
+				const lines = view.lines;
 				constrainFrameHeight(lines, tui.terminal?.rows, 3);
 				cachedWidth = width;
 				cachedRows = tui.terminal?.rows;
@@ -487,17 +697,43 @@ export function askSingleChoice(
 					if (matchesKey(data, Key.tab)) return focusNote();
 					if (data === "+") { focusNote(); openNote(); return; }
 					if (matchesKey(data, Key.ctrl("c")) && stagedAnswer) { clearSelection(); return; }
+					if (sheetKey(sheet, tui, data)) return;
 					if (/^[1-9]$/.test(data)) {
 						const index = parseInt(data, 10) - 1;
-						if (index < choiceList.length) { choiceList.setSelectedIndex(index); return stageOrConfirm(choiceList.selectedItem); }
+						if (index < choiceList.length) { choiceList.setSelectedIndex(index); sheet.follow = true; return stageOrConfirm(choiceList.selectedItem); }
 					}
 					const action = choiceList.handleInput(data);
+					if (action === "changed") sheet.follow = true;
 					if (action === "confirm") return stageOrConfirm(choiceList.selectedItem);
 					// Escape is a close gesture only; Ctrl+C is the way to unselect.
 					if (action === "cancel") return requestDismiss();
 				}
 				invalidate();
 				tui.requestRender();
+			},
+			handleMouse(event: any): any {
+				if (event.type === "wheel") {
+					const delta = Number(event.wheelDelta ?? 0);
+					if (!delta) return undefined;
+					const step = delta > 0 ? 1 : -1;
+					if (mobileSheet(tui)) scrollSheet(sheet, step, tui); else scrollPrompt(sheet, step, tui);
+					return { handled: true };
+				}
+				if (event.type !== "click" || event.button !== "left") return undefined;
+				const tap = taps.get(event.y);
+				if (!tap) return undefined;
+				if (tap.kind === "note") {
+					if (!noteFocused) { focusNote(); openNote(); }
+					return { handled: true, focus: true };
+				}
+				if (tap.kind === "more") {
+					const page = Math.max(1, Math.min(sheet.visible, pageRows(tui)));
+					const step = tap.direction * (mobileSheet(tui) ? page : pageRows(tui));
+					if (mobileSheet(tui)) scrollSheet(sheet, step, tui); else scrollPrompt(sheet, step, tui);
+					return { handled: true, focus: true };
+				}
+				tapChoice(tap.item);
+				return { handled: true, focus: true };
 			},
 			get focused(): boolean { return _focused; },
 			set focused(value: boolean) {
@@ -543,6 +779,8 @@ export function askMultiChoice(
 		let savedNote = "";
 		let feedback = "";
 		let dismissConfirm = false;
+		const sheet = newSheetState();
+		let taps = new Map<number, SheetTap>();
 		const selected = new Map<string, AskAnswer>();
 		const otherEditor = createQuestionEditor(tui, theme, undefined, ctx.cwd);
 		// The custom answer is capped so the choices above it stay visible.
@@ -681,46 +919,49 @@ export function askMultiChoice(
 			tui.requestRender();
 		};
 
+		/** A tap toggles the choice it lands on, exactly as Space does. */
+		function tapChoice(item: number): void {
+			choiceList.setSelectedIndex(item);
+			sheet.follow = true;
+			invalidate();
+			if (choiceList.selectedItem.isOther) toggleOther();
+			else toggleOption(choiceList.selectedItem);
+		}
+
 		return {
 			render(width: number): string[] {
 				// Completion results arrive asynchronously; render the live editor state.
-				const { lines, add, rule, blank } = semanticForm(width);
-				rule(theme.fg("accent", "─".repeat(width)));
-				addWrapped(lines, theme.fg("text", theme.askAppearance?.questionText === "normal" ? sanitizeDisplayText(question) : theme.bold(sanitizeDisplayText(question))), width, " ");
-				if (context) { blank(); addWrapped(lines, theme.fg("muted", sanitizeDisplayText(context)), width, " "); }
-				if (call) { blank(); addCallBlock(lines, width, theme, call); }
-				blank();
-				add(selected.size > 0 ? theme.fg("success", ` ✓ ${selected.size} selected`) : theme.fg("dim", " ○ Select options below"));
-				blank();
-				const tail = new CopyLines();
-				if (feedback) tail.push(theme.fg("warning", ` ${feedback}`));
-				tail.push(""); tail.mark(tail.length - 1, tail.length, "padding");
-				renderOptionalNote(tail, width, theme, noteEditor, noteFocused, 9, noteActionFocused);
-				tail.push(""); tail.mark(tail.length - 1, tail.length, "padding");
-				if (clarification.active) {
-					appendCopyLines(tail, clarification.render(width));
-				} else if (dismissConfirm) {
-					renderDismissBanner(tail, width, theme, dismissSummary());
-				} else {
-					const tokens: HintToken[] = noteFocused
-						? ["Enter/Tab Save note", { label: "Esc Discard note", tone: "error" }, "F2 More"]
-						: noteActionFocused
-							? ["Enter/+ Edit note", "Tab/Esc Back", "F2 More"]
-							: editMode
-								? ["Enter Save answer", "Ctrl+C Clear", "Alt+↑/↓ Options", "Tab Note", "Esc Back", "Ctrl+S Skip", "F2 More"]
-								: [choiceList.selectedItem.isOther ? "Enter Edit" : selected.size ? "Enter Submit" : "Space Select",
-									"Ctrl+S Skip", { label: "Esc Close", tone: "error" }, "F2 More"];
-					addActionHints(tail, width, theme, tokens);
-				}
-				tail.push(truncateToWidth(theme.fg("accent", "─".repeat(width)), width));
-				tail.mark(tail.length - 1, tail.length, "decoration");
-				const availableLines = Math.max(0, (tui.terminal?.rows ?? Number.POSITIVE_INFINITY) - lines.length - tail.length);
-				appendCopyLines(lines, choiceList.render(width, {
-					selectedAnswers: selected,
-					inlineOtherEditor: editMode ? otherEditor : undefined,
-					availableLines,
-				}));
-				appendCopyLines(lines, tail);
+				const prompt: string[] = [];
+				addWrapped(prompt, theme.fg("text", theme.askAppearance?.questionText === "normal" ? sanitizeDisplayText(question) : theme.bold(sanitizeDisplayText(question))), width, " ");
+				if (context) { prompt.push(""); addWrapped(prompt, theme.fg("muted", sanitizeDisplayText(context)), width, " "); }
+				if (call) { prompt.push(""); addCallBlock(prompt, width, theme, call); }
+				prompt.push("");
+				const header = [selected.size > 0 ? theme.fg("success", ` ✓ ${selected.size} selected`) : theme.fg("dim", " ○ Select options below"), ""];
+				const tokens: HintToken[] = noteFocused
+					? ["Enter/Tab Save note", { label: "Esc Discard note", tone: "error" }, "F2 More"]
+					: noteActionFocused
+						? ["Enter/+ Edit note", "Tab/Esc Back", "F2 More"]
+						: editMode
+							? ["Enter Save answer", "Ctrl+C Clear", "Alt+↑/↓ Options", "Tab Note", "Esc Back", "Ctrl+S Skip", "F2 More"]
+							: [choiceList.selectedItem.isOther ? "Enter Edit" : selected.size ? "Enter Submit" : "Space Select",
+								"Ctrl+S Skip", { label: "Esc Close", tone: "error" }, "F2 More"];
+				const mobile = mobileSheet(tui);
+				const { tail, noteIndex } = buildSheetTail({
+					width, theme, mobile, feedback, noteIsTarget: !noteFocused,
+					note: target => renderOptionalNote(target, width, theme, noteEditor, noteFocused, 9, noteActionFocused),
+					hints: target => {
+						if (clarification.active) appendCopyLines(target, clarification.render(width));
+						else if (dismissConfirm) renderDismissBanner(target, width, theme, dismissSummary());
+						else addActionHints(target, width, theme, tokens, { maxRows: mobile ? 1 : Number.POSITIVE_INFINITY });
+					},
+				});
+				const view = renderQuestionSheet({
+					width, tui, theme, prompt, header, list: choiceList, state: sheet,
+					choices: { selectedAnswers: selected, inlineOtherEditor: editMode ? otherEditor : undefined },
+					tail, noteIndex,
+				});
+				taps = view.taps;
+				const lines = view.lines;
 				constrainFrameHeight(lines, tui.terminal?.rows, 3);
 				cachedWidth = width;
 				cachedRows = tui.terminal?.rows;
@@ -804,10 +1045,13 @@ export function askMultiChoice(
 							invalidate(); tui.requestRender(); return;
 						}
 					}
+					if (sheetKey(sheet, tui, data)) return;
+					if (/^[1-9]$/.test(data)) sheet.follow = true;
 					if (matchesKey(data, Key.space)) {
 						if (choiceList.selectedItem.isOther) toggleOther(); else toggleOption(choiceList.selectedItem);
 					} else {
 						const action = choiceList.handleInput(data);
+						if (action === "changed") sheet.follow = true;
 						if (action === "confirm") {
 							if (choiceList.selectedItem.isOther) return openOtherEditor();
 							if (selected.size > 0) return finish();
@@ -820,6 +1064,30 @@ export function askMultiChoice(
 				}
 				invalidate();
 				tui.requestRender();
+			},
+			handleMouse(event: any): any {
+				if (event.type === "wheel") {
+					const delta = Number(event.wheelDelta ?? 0);
+					if (!delta) return undefined;
+					const step = delta > 0 ? 1 : -1;
+					if (mobileSheet(tui)) scrollSheet(sheet, step, tui); else scrollPrompt(sheet, step, tui);
+					return { handled: true };
+				}
+				if (event.type !== "click" || event.button !== "left") return undefined;
+				const tap = taps.get(event.y);
+				if (!tap) return undefined;
+				if (tap.kind === "note") {
+					if (!noteFocused) { focusNote(); openNote(); }
+					return { handled: true, focus: true };
+				}
+				if (tap.kind === "more") {
+					const page = Math.max(1, Math.min(sheet.visible, pageRows(tui)));
+					const step = tap.direction * (mobileSheet(tui) ? page : pageRows(tui));
+					if (mobileSheet(tui)) scrollSheet(sheet, step, tui); else scrollPrompt(sheet, step, tui);
+					return { handled: true, focus: true };
+				}
+				tapChoice(tap.item);
+				return { handled: true, focus: true };
 			},
 			get focused(): boolean { return _focused; },
 			set focused(value: boolean) {
