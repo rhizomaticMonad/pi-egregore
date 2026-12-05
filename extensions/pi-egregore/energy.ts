@@ -170,9 +170,15 @@ const TOKEN = /\x1b(?:\[[0-?]*[ -/]*[@-~]|[\]_P^][\s\S]*?(?:\x07|\x1b\\)|[\s\S])
 // eslint-disable-next-line no-control-regex
 const SGR = /^\x1b\[([0-9;:]*)m$/;
 
+/** The same handful of SGR parameter strings recur on every cell of every frame. */
+const foregroundSgr = new Map<string, boolean>();
 function setsForeground(params: string): boolean {
-  if (params === "") return true;
-  return params.split(";").some(p => p === "0" || p === "39" || p.startsWith("38") || /^(3[0-7]|9[0-7])$/.test(p));
+  const kept = foregroundSgr.get(params);
+  if (kept !== undefined) return kept;
+  const sets = params === "" || params.split(";").some(p => p === "0" || p === "39" || p.startsWith("38") || /^(3[0-7]|9[0-7])$/.test(p));
+  if (foregroundSgr.size >= 64) foregroundSgr.clear();
+  foregroundSgr.set(params, sets);
+  return sets;
 }
 
 /**

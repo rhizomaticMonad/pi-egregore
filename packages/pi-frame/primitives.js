@@ -17,6 +17,9 @@ export function fitLabel(value, width) {
   return kept + "\x1b[0m" + live.join("") + "…\x1b[0m";
 }
 const fit = fitLabel;
+// Every rail asks to fit labels that usually already fit. Cutting one walks its
+// graphemes with an ellipsis to discover there is nothing to cut, so say so first.
+const trim = (value, width) => visibleWidth(value) <= width ? value : fit(value, Math.max(0, width));
 const ink = (theme, glyph, color, bold = false) => color && theme?.style ? theme.style(glyph, { fg: toColor(color), bold }) : glyph;
 // Row content may leave text attributes open (Pi's thinking text pads in italics); the frame owns its
 // edge, so close bold/dim, italic, underline, inverse and strikethrough before drawing it. Colors stay.
@@ -63,7 +66,7 @@ export function statusPreset({ state = "observed", appearance = "dark", attentio
 export function frameRail({ theme, width, left = "", center = "", right = "", side = "top", color, textColor, surface, weight }) {
   const g = frameGlyphs(weight);
   width = Math.max(0, Math.floor(width));
-  if (width < 4) return cover(fit(left, width), width, surface);
+  if (width < 4) return cover(trim(left, width), width, surface);
   const inner = width - 2;
   const label = text => textColor ? ink(theme, text, textColor) : text;
   const columns = new Set([0, width - 1]);
@@ -75,16 +78,16 @@ export function frameRail({ theme, width, left = "", center = "", right = "", si
   if (center) {
     // Center stays centered in terminal cells, even when the two side labels differ.
     // Side labels yield first; a caller can omit low-priority hints at small widths.
-    center = fit(center, inner);
+    center = trim(center, inner);
     const start = Math.floor((inner - visibleWidth(center)) / 2);
     const end = start + visibleWidth(center);
-    left = fit(left, Math.max(0, start - (start > 0 ? 1 : 0)));
-    right = fit(right, Math.max(0, inner - end - (end < inner ? 1 : 0)));
+    left = trim(left, Math.max(0, start - (start > 0 ? 1 : 0)));
+    right = trim(right, Math.max(0, inner - end - (end < inner ? 1 : 0)));
     content = label(left) + rule(start - visibleWidth(left), 1 + visibleWidth(left)) + label(center)
       + rule(inner - end - visibleWidth(right), 1 + end) + label(right);
   } else {
-    right = fit(right, Math.max(0, inner - 2));
-    left = fit(left, inner - visibleWidth(right));
+    right = trim(right, Math.max(0, inner - 2));
+    left = trim(left, inner - visibleWidth(right));
     content = label(left) + rule(Math.max(0, inner - visibleWidth(left) - visibleWidth(right)), 1 + visibleWidth(left)) + label(right);
   }
   return rememberRail(cover(ink(theme, side === "top" ? g.topLeft : g.bottomLeft, color) + content

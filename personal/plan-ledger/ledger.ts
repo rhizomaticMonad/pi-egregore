@@ -97,22 +97,6 @@ const APPEND_SENTINEL = "<!-- append-only below this line -->";
 
 const KINDS: readonly EntryKind[] = ["F", "D", "R", "Q", "A", "N", "U", "T", "P"];
 
-export function isEntryKind(value: string): value is EntryKind {
-	return (KINDS as readonly string[]).includes(value);
-}
-
-const KIND_NAMES: Record<EntryKind, string> = {
-	F: "finding",
-	D: "decision",
-	R: "risk",
-	Q: "question",
-	A: "assumption",
-	N: "note",
-	U: "user",
-	T: "step",
-	P: "proposal",
-};
-
 /** `2025-11-30T13:10:00.000Z` -> `2025-11-30T13:10Z` (second precision, no millis). */
 export function stamp(iso: string): string {
 	const d = new Date(iso);
@@ -744,10 +728,6 @@ export function refreshState(md: string): string {
 // Rendering helpers
 // ---------------------------------------------------------------------------
 
-export function kindName(kind: EntryKind): string {
-	return KIND_NAMES[kind];
-}
-
 export function renderStateLine(state: PlanState, models?: { plan?: string; implement?: string }): string {
 	const { done, total } = progress(state);
 	const parts = [state.steps.map((s) => `${s.step.id} ${statusMark(s.status)}`).join(" · "), `${done}/${total} verified`];
@@ -758,13 +738,4 @@ export function renderStateLine(state: PlanState, models?: { plan?: string; impl
 	if (models?.plan) parts.push(`plan ${models.plan}`);
 	if (models?.implement) parts.push(`impl ${models.implement}`);
 	return parts.join(" · ");
-}
-
-/** Render the whole ledger (used by the review screen / inline handoff). */
-export function renderLedger(md: string): string {
-	const parsed = parseDoc(md);
-	if (parsed.entries.length === 0) return "";
-	return parsed.entries
-		.map((e) => `### ${e.id} · ${e.at} · ${e.author} · ${e.verb}${e.refs.length ? ` · ${e.refs.join(" ")}` : ""}\n\n${e.body || "_—_"}`)
-		.join("\n\n");
 }

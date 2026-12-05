@@ -168,23 +168,32 @@ export function visibleCopyText(line: string): string {
 
 /** Build a projection from explicit semantic cell regions. Frame glyphs are
  * never inspected: each surface owner declares what its rows mean. */
+const projectedFrom = new WeakMap<CopyProjection, readonly string[]>();
+/** A stripped row of single-column ASCII: columns and string indices coincide. */
+const SINGLE_COLUMN = /^[\x20-\x7e]*$/;
 export function projectCopyRows(surfaceId: string, width: number, renderedRows: readonly string[], revision: string | number, regions: readonly CopyRegion[]): CopyProjection {
   const byRow = new Map<number, CopyRegion[]>();
   for (const region of regions) {
     const list = byRow.get(region.row) ?? [];
     list.push(region); byRow.set(region.row, list);
   }
-  return {
+  const projection: CopyProjection = {
     version: 1, surfaceId, width, height: renderedRows.length, revision,
     rows: renderedRows.map((rendered, row) => {
       const renderedText = visibleCopyText(rendered);
+      // Grapheme segmentation is the price of wide characters; a plain row needs none.
+      const plain = SINGLE_COLUMN.test(renderedText);
       const segments = (byRow.get(row) ?? []).map(region => {
-        const text = sliceByColumn(renderedText, region.start, Math.max(0, region.end - region.start), true);
-        return copySegment(text + " ".repeat(Math.max(0, region.end - region.start - visibleWidth(text))), region.start, region.kind ?? "content");
+        const span = Math.max(0, region.end - region.start);
+        const text = plain ? renderedText.slice(region.start, region.start + span)
+          : sliceByColumn(renderedText, region.start, span, true);
+        return copySegment(text + " ".repeat(Math.max(0, span - visibleWidth(text))), region.start, region.kind ?? "content");
       });
       return { row, renderedText, segments };
     }),
   };
+  projectedFrom.set(projection, renderedRows);
+  return projection;
 }
 
 /** Project a conventional top-rail/content/bottom-rail frame. `padding` counts
@@ -211,7 +220,7 @@ export function projectFrameCopy(surfaceId: string, width: number, renderedRows:
     const start = 1 + rail + inset, end = width - 1 - rail - inset;
     if (end > start) regions.push({ row, start, end });
   }
-  return projectCopyRows(surfaceId, width, renderedRows.slice(0, height), revision, regions);
+  return projectCopyRows(surfaceId, width, height >= renderedRows.length ? renderedRows : renderedRows.slice(0, height), revision, regions);
 }
 
 /** Publish the conventional semantic projection for a frame in one operation.
@@ -255,8 +264,14 @@ export function projectCopyLines(surfaceId: string, width: number, renderedRows:
  * rows after a Composer's bottom rail (completion menus) remain native. */
 export function rememberCopyProjection(owner: object, width: number, renderedRows: readonly string[], projection: CopyProjection): string[] {
   const valid = readCopyProjection(projection);
+  // A projection built from these very rows by projectCopyRows already carries their
+  // stripped text: re-deriving it would read and unescape every row a second time on
+  // every frame. Anything else is still checked against the rows as rendered.
+  const text = valid && projectedFrom.get(projection) === renderedRows
+    ? valid.rows.map(row => row.renderedText)
+    : undefined;
   if (!valid || valid.width !== width || valid.height > renderedRows.length ||
-    valid.rows.some((row, index) => row.renderedText !== visibleCopyText(renderedRows[index] ?? ""))) {
+    valid.rows.some((row, index) => row.renderedText !== (text ? text[index] : visibleCopyText(renderedRows[index] ?? "")))) {
     forgetCopyProjection(owner);
   } else (owner as CopyProjectionHost)[COPY_PROJECTION_PROPERTY] = valid;
   return [...renderedRows];

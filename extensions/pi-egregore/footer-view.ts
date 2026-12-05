@@ -68,11 +68,13 @@ function row(parts: Segment[], p: FooterPrefs, theme: Theme, width: number, fram
   if (!parts.length || width <= 0) return "";
   const power = p.style === "powerline";
   const separator = power ? "" : p.style === "structured" ? " │ " : "  ";
+  const separatorWidth = visibleWidth(separator);
   const padding = (s: Segment) => s.id === "context" && p.shape === "pill" ? 4 : power ? 3 : 0;
-  const overhead = parts.reduce((n, s) => n + padding(s), 0) + (parts.length - 1) * visibleWidth(separator);
+  const overhead = parts.reduce((n, s) => n + padding(s), 0) + (parts.length - 1) * separatorWidth;
   const budget = Math.max(0, width - overhead);
   const sizes = parts.map(s => visibleWidth(s.text));
-  const minima = parts.map(s => Math.min(visibleWidth(s.text), s.id === "thinking" ? 6 : s.id === "context" ? 9 : s.id === "git" && s.tone === "error" ? 9 : 5));
+  const natural = [...sizes];
+  const minima = parts.map((s, i) => Math.min(sizes[i], s.id === "thinking" ? 6 : s.id === "context" ? 9 : s.id === "git" && s.tone === "error" ? 9 : 5));
   let total = sizes.reduce((a, b) => a + b, 0);
   while (total > budget) {
     let index = -1, excess = 0;
@@ -81,9 +83,11 @@ function row(parts: Segment[], p: FooterPrefs, theme: Theme, width: number, fram
     sizes[index]--; total--;
   }
   const rendered = parts.map((s, i) => {
-    let text = s.id === "directory" ? middle(s.text, sizes[i]) : fitLabel(s.text, sizes[i]);
+    // A label that kept its whole allocation needs no cut, and cutting it would re-walk every
+    // grapheme to return the same string.
+    let text = sizes[i] >= natural[i] ? s.text : s.id === "directory" ? middle(s.text, sizes[i]) : fitLabel(s.text, sizes[i]);
     // Keep the numeric percentage at the right when its bar/counts have to shrink.
-    if (s.id === "context" && visibleWidth(s.text) > sizes[i]) {
+    if (s.id === "context" && natural[i] > sizes[i]) {
       const percentage = s.text.match(/\d+%/)?.[0] ?? "—";
       text = truncateToWidth(percentage, sizes[i], "");
     }
@@ -91,10 +95,11 @@ function row(parts: Segment[], p: FooterPrefs, theme: Theme, width: number, fram
     return decorateFooterPart(theme, p, { ...s, text }, i, frame);
   });
   // The first field anchors left; all remaining fields form a single right-aligned group.
-  const used = rendered.reduce((n, s) => n + visibleWidth(s), 0) + (parts.length - 1) * visibleWidth(separator);
-  const gap = Math.max(0, width - used);
-  const line = rendered.map((s, i) => (i ? (i === 1 ? " ".repeat(gap) : "") + theme.fg("dim", separator) : "") + s).join("");
-  return truncateToWidth(line, width, "");
+  const used = rendered.reduce((n, s) => n + visibleWidth(s), 0) + (parts.length - 1) * separatorWidth;
+  const line = rendered.map((s, i) => (i ? (i === 1 ? " ".repeat(Math.max(0, width - used)) : "") + theme.fg("dim", separator) : "") + s).join("");
+  // The row was laid out to `width`; truncating it would walk every grapheme only to return the
+  // same string. Only a genuinely overflowing row (minima exceeded) needs that walk.
+  return used <= width ? line : truncateToWidth(line, width, "");
 }
 export function footerRows(p: FooterPrefs, d: FooterData, theme: Theme, width: number): string[] {
   if (width <= 0) return [];
@@ -128,15 +133,21 @@ export function footerRows(p: FooterPrefs, d: FooterData, theme: Theme, width: n
     let l = Math.max(0, usable - r - c);
     if (!hasLeft) { c += l; l = 0; }
     // Shared column widths keep directory and model at the same starting column.
-    const cell = (parts: Segment[], size: number) => {
-      const text = row(parts, p, theme, size, d.frame);
-      return text + " ".repeat(Math.max(0, size - visibleWidth(text)));
+    // Each cell is already cut to its own column, so the joined row fits unless a cell overflowed.
+    const cell = (parts: Segment[], size: number): [string, number] => {
+      const text = row(parts, p, theme, size, d.frame), measured = visibleWidth(text);
+      return [text + " ".repeat(Math.max(0, size - measured)), Math.max(size, measured)];
     };
-    return [0, 1].map(i => truncateToWidth([
-      ...(hasLeft ? [cell(left[i], l)] : []),
-      ...(center.length ? [cell(i === 0 ? center : [], c)] : []),
-      ...(hasRight ? [cell(right[i], r)] : []),
-    ].join("  "), width, ""));
+    return [0, 1].map(i => {
+      const cells = [
+        ...(hasLeft ? [cell(left[i], l)] : []),
+        ...(center.length ? [cell(i === 0 ? center : [], c)] : []),
+        ...(hasRight ? [cell(right[i], r)] : []),
+      ];
+      const line = cells.map(([text]) => text).join("  ");
+      const used = cells.reduce((n, [, measured]) => n + measured, 0) + 2 * Math.max(0, cells.length - 1);
+      return used <= width ? line : truncateToWidth(line, width, "");
+    });
   }
   return [row(collect(p.topOrder), p, theme, width, d.frame), row(collect(p.bottomOrder), p, theme, width, d.frame)];
 }

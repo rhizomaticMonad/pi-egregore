@@ -49,7 +49,3 @@ export function inspectNativeCapabilities(reference: unknown): NativeCapabilityR
     { capability: "copy-flash-decoration", status: flash ? "full" : "native", ...(!flash ? { reason: "Native copy notice unavailable" } : {}) },
   ];
 }
-
-export function isTuiReference(reference: unknown): reference is TUI {
-  return !!resolveReceiver<object>(reference);
-}
