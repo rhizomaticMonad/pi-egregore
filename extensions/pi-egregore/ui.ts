@@ -138,9 +138,9 @@ export class ComposerEditor extends CustomEditor {
     if (paddingRow && event.type === "click") return { handled: true, focus: true };
     return super.handleMouse({
       ...event,
-      x: Math.max(0, event.x - 1),
+      x: Math.max(0, event.x - 2),
       y: event.y > bottom ? event.y - 2 * this.verticalPad : event.y - this.verticalPad,
-      width: Math.max(1, event.width - 2),
+      width: Math.max(1, event.width - 4),
       height: Math.max(1, event.height - 2 * this.verticalPad),
     });
   }
@@ -154,6 +154,7 @@ export function createFooter(tui: TUI, ctx: () => ExtensionContext, state: Egreg
     invalidate() {},
     render(width) {
       if (width <= 0) return [];
+      const box = width;
       width = placeWidth(width);
       const theme = ctx().ui.theme;
       const icons = state.prefs.icons === "nerd" ? NERD : PLAIN;
@@ -166,7 +167,7 @@ export function createFooter(tui: TUI, ctx: () => ExtensionContext, state: Egreg
         : [splitRow(theme.fg("dim", path), right, width)];
       const statuses = [...data.getExtensionStatuses().values()];
       if (statuses.length) lines.push(...wrapTextWithAnsi(statuses.join("  ").replace(/[\r\n]/g, " "), width));
-      return lines;
+      return railRows(lines, box);
     },
   };
 }
@@ -176,11 +177,12 @@ export function createIdentity(ctx: () => ExtensionContext, state: EgregoreState
     invalidate() {},
     render(width) {
       if (width <= 0) return [];
+      const box = width;
       width = placeWidth(width);
       const context = ctx(), theme = context.ui.theme;
       const name = cleanLabel(context.sessionManager.getSessionName()?.trim() || "Untitled session");
       const icon = state.prefs.icons === "nerd" ? "\uf075" : "◆";
-      return [fitLabel(` ${theme.style(icon, { fg: theme.colors.accent })} ${theme.bold(name)}`, width)];
+      return railRows([fitLabel(` ${theme.style(icon, { fg: theme.colors.accent })} ${theme.bold(name)}`, width)], box);
     },
   };
 }
@@ -190,10 +192,11 @@ export function createHeader(ctx: () => ExtensionContext, state: EgregoreState):
     invalidate() {},
     render(width) {
       if (width <= 0) return [];
+      const box = width;
       width = placeWidth(width);
       const theme = ctx().ui.theme;
       const icon = (state.prefs.icons === "nerd" ? NERD : PLAIN).home;
-      return [truncateToWidth(` ${theme.style(icon + " pi / egregore", { fg: theme.colors.accent })}`, width), ""];
+      return railRows([truncateToWidth(` ${theme.style(icon + " pi / egregore", { fg: theme.colors.accent })}`, width), ""], box);
     },
   };
 }

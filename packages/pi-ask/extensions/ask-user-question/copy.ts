@@ -32,7 +32,10 @@ function isSpanArray(span: CopyRowSpans): span is readonly CopySpan[] {
 export function projectAskCopyLines(surfaceId: string, width: number, renderedRows: readonly string[], lines: readonly string[], revision: string | number,
   options: { row?: number; column?: number; rail?: number } = {}): ReturnType<typeof projectCopyRows> {
   const semantic = asCopyLines(lines), rowOffset = options.row ?? 0, columnOffset = options.column ?? 0;
-  const bodyWidth = Math.max(0, width - columnOffset * 2 - (options.rail ?? 0)), regions: CopyRegion[] = [];
+  const rail = options.rail ?? 0;
+  // The shell draws inside the place: one blank rail at each side. The body starts
+  // after the left rail and ends before the right one, in the shell's own width.
+  const bodyWidth = Math.max(0, width - columnOffset * 2 - 2 * rail), regions: CopyRegion[] = [];
   for (let row = 0; row < semantic.length; row++) {
     const kind = semantic.copyKinds[row] ?? "content";
     if (kind === "decoration" || kind === "padding") continue;
@@ -40,7 +43,7 @@ export function projectAskCopyLines(surfaceId: string, width: number, renderedRo
     const spans = span === undefined ? [{ start: 0, end: bodyWidth }] : isSpanArray(span) ? span : [span];
     for (const part of spans) {
       const start = Math.max(0, part.start), end = Math.min(bodyWidth, part.end);
-      if (end > start) regions.push({ row: row + rowOffset, start: start + columnOffset, end: end + columnOffset, kind });
+      if (end > start) regions.push({ row: row + rowOffset, start: start + columnOffset + rail, end: end + columnOffset + rail, kind });
     }
   }
   return projectCopyRows(surfaceId, width, renderedRows, revision, regions);

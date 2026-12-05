@@ -1,6 +1,6 @@
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { CURSOR_MARKER, Input, Key, matchesKey, visibleWidth, wrapTextWithAnsi, type TuiMouseEvent } from "@earendil-works/pi-tui";
-import { frameRows, createFrameController, type FrameState, fitLabel, placeWidth, railRows } from "../../lib/frame.ts";
+import { frameRows, createFrameController, type FrameState, fitLabel, placeWidth, railRows, RAIL } from "../../lib/frame.ts";
 import { taskPanelDefaults, taskPanelPreview, taskDemo, type TaskElementId } from "./task-presentation.ts";
 import { taskControls, taskControlElement, TASK_ELEMENTS } from "./task-settings.ts";
 import { readAskAppearance } from "../../packages/pi-ask/extensions/ask-user-question/appearance.ts";
@@ -436,20 +436,20 @@ export async function chooseFooter(ctx: ExtensionCommandContext, initial: Footer
           const top = panel.length + 1;
           for (const hit of generalView.hits) if (hit.y < aboveRows.length && (hit.id === "identity" || hit.id === "spacing")) {
             const id = hit.id;
-            targets.push({ x: hit.x, y: top + hit.y, width: hit.width, inspect: { room: "general", id },
+            targets.push({ x: hit.x + RAIL, y: top + hit.y, width: hit.width, inspect: { room: "general", id },
               action: () => { generalIndex = id === "identity" ? 0 : 1; tui.requestRender(); } });
           }
         }
         if (taskView && aboveRows.length && height >= 12) {
           const top = panel.length + 1;
           for (const hit of taskView.hits) if (hit.y < aboveRows.length) {
-            targets.push({ x: hit.x, y: top + hit.y, width: hit.width, inspect: { room: "tasks", id: hit.id as TaskElementId }, action: () => selectTask(hit.id as TaskElementId) });
+            targets.push({ x: hit.x + RAIL, y: top + hit.y, width: hit.width, inspect: { room: "tasks", id: hit.id as TaskElementId }, action: () => selectTask(hit.id as TaskElementId) });
           }
         }
         if (transcriptView && aboveRows.length && height >= 12) {
           const top = panel.length + 1;
           for (const hit of transcriptView.hits) if (hit.y < aboveRows.length) {
-            targets.push({ x: hit.x, y: top + hit.y, width: hit.width, inspect: { room: "transcript", id: hit.id as TranscriptElementId }, action: () => selectTranscript(hit.id as TranscriptElementId) });
+            targets.push({ x: hit.x + RAIL, y: top + hit.y, width: hit.width, inspect: { room: "transcript", id: hit.id as TranscriptElementId }, action: () => selectTranscript(hit.id as TranscriptElementId) });
           }
         }
         if (askView && aboveRows.length && height >= 12) {
@@ -459,7 +459,10 @@ export async function chooseFooter(ctx: ExtensionCommandContext, initial: Footer
         for (const hit of live.hits) {
           const y = hit.position.startsWith("top") ? previewTop : hit.position.startsWith("bottom") ? previewTop + previewBottom
             : previewTop + editorRows.length + footerPositions.indexOf(hit.position.startsWith("footer1") ? "footer1" : "footer2");
-          if (y >= previewTop && y < lines.length) targets.push({ x: hit.x, y, width: hit.width, inspect: { room: "input", id: hit.id }, action: () => select(hit.id) });
+          // The input rails are drawn inside the place and padded by its left rail;
+          // footer rows are not part of the framed place and keep their own columns.
+          const x = hit.x + (hit.position.startsWith("top") || hit.position.startsWith("bottom") ? RAIL : 0);
+          if (y >= previewTop && y < lines.length) targets.push({ x, y, width: hit.width, inspect: { room: "input", id: hit.id }, action: () => select(hit.id) });
         }
         if (editorRows.length) for (const y of [previewTop, previewTop + previewBottom]) if (y >= previewTop) {
           // Label hit targets precede the general frame target.

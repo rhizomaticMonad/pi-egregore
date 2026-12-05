@@ -11,6 +11,7 @@ const { COMPOSER_ICONS } = await jiti.import(join(source, "composer-icons.ts"));
 const { DEFAULTS, RunClock } = await jiti.import(join(source, "state.ts"));
 const { FOOTER_DEFAULTS, ActivityClock } = await jiti.import(join(source, "footer-state.ts"));
 const { composerStatus, composerStatusRows } = await jiti.import(join(source, "composer-live.ts"));
+const { placeWidth } = await jiti.import(join(source, "../../lib/frame.ts"));
 const { createDock } = await jiti.import(join(source, "dock.ts"));
 const { appearanceBorder, appearanceColor, appearanceRow } = await jiti.import(join(source, "appearance-render.ts"));
 const { appearanceDefaults } = await jiti.import(join(source, "appearance.ts"));
@@ -37,15 +38,15 @@ test("Pi accent stays on the composer border while model and selected thinking l
     for (const editor of [native, vim]) {
       const rendered = levels.map(current => { level = current; return editor.render(85); });
       assert.equal(new Set(rendered.map(rows => rows[0])).size, 1, "top rail retains a fixed accent");
-      assert.equal(new Set(rendered.map(rows => rows.find(row => plain(row).startsWith("┗")))).size, levels.length, rendered.map(rows => plain(rows.find(row => plain(row).startsWith("┗")))).join("\n"));
-      assert.ok(rendered.every((rows, i) => plain(rows.find(row => plain(row).startsWith("┗"))).includes(`test-model · ${levels[i]}`)));
+      assert.equal(new Set(rendered.map(rows => rows.find(row => plain(row).trimStart().startsWith("┗")))).size, levels.length, rendered.map(rows => plain(rows.find(row => plain(row).trimStart().startsWith("┗")))).join("\n"));
+      assert.ok(rendered.every((rows, i) => plain(rows.find(row => plain(row).trimStart().startsWith("┗"))).includes(`test-model · ${levels[i]}`)));
       assert.deepEqual(rendered.map(rows => rows.slice(0, -1).map(plain)), Array(levels.length).fill(rendered[0].slice(0, -1).map(plain)), "input geometry and content stay unchanged");
       assert.ok(rendered.every(rows => rows.join("").split(CURSOR_MARKER).length - 1 === 1), "IME cursor survives");
       assert.equal(editor.getText(), "draft 界面");
       for (const icons of ["plain", "nerd"]) {
         egregore.layout = { ...FOOTER_DEFAULTS, icons };
         for (const width of [24, 40, 90, 140]) {
-          const rail = editor.render(width).map(plain).find(row => row.startsWith("┗"));
+          const rail = editor.render(width).map(plain).find(row => row.trimStart().startsWith("┗"));
           assert.ok(rail, `bottom rail renders at ${width} columns`);
           assert.doesNotMatch(rail, /\b(?:mic|REC)\b|\u{f036c}/u);
         }
@@ -84,19 +85,19 @@ test("the composer's side edges and rails wear one energy in both editor paths",
     for (const editor of [native, vim]) {
       const rows = editor.render(60);
       // Motion off: the energy stands at turn 0, where every still window's does.
-      const w = visibleWidth(rows[0]) - 1, h = rows.findIndex(row => plain(row).startsWith("┗")) + 1;
+      const box = visibleWidth(rows[0]), w = placeWidth(box), h = rows.findIndex(row => plain(row).trimStart().startsWith("┗")) + 1;
       const energy = (x, y) => energyAt(x, y, w, h, 0).join(",");
-      assert.equal(sgr(rows[0], 0), energy(0, 0), "top-left corner");
-      assert.equal(sgr(rows[h - 1], w - 1), energy(w - 1, h - 1), "bottom-right corner");
-      const sides = rows.filter(row => plain(row).startsWith("┃"));
+      assert.equal(sgr(rows[0], 1), energy(0, 0), "top-left corner sits one column in");
+      assert.equal(sgr(rows[h - 1], w), energy(w - 1, h - 1), "bottom-right corner sits one column in");
+      const sides = rows.filter(row => plain(row).trimStart().startsWith("┃"));
       assert.ok(sides.length > 0);
       for (const row of sides) {
         const y = rows.indexOf(row);
-        assert.equal(sgr(row, 0), energy(0, y), `left edge: ${JSON.stringify(row)}`);
+        assert.equal(sgr(row, 1), energy(0, y), `left edge: ${JSON.stringify(row)}`);
         // The place keeps the last cell blank for the host's scrollbar, so the
         // right rule is one cell in from the row's own width.
         assert.equal(plain(row).at(-1), " ", `rail stays blank: ${JSON.stringify(row)}`);
-        assert.equal(sgr(row, visibleWidth(row) - 2), energy(w - 1, y), `right edge: ${JSON.stringify(row)}`);
+        assert.equal(sgr(row, w), energy(w - 1, y), `right edge: ${JSON.stringify(row)}`);
       }
     }
   } finally { cleanup(); }
@@ -169,8 +170,8 @@ test("decorated Vim retains literal rules, scroll hints, large paste storage and
     const rows = editor.render(90).map(plain);
     assert.match(rows.join("\n"), /┃.*━━━━ literal rule/);
     assert.match(rows.join("\n"), /┃.*following line/);
-    assert.equal(rows.filter(row => row.startsWith("┗")).length, 1);
-    assert.match(rows[1], /^┃\s+┃ ?$/);
+    assert.equal(rows.filter(row => row.trimStart().startsWith("┗")).length, 1);
+    assert.match(rows[1], /^ ┃\s+┃ $/);
     const cursor = editor.getCursor();
     editor.handleMouse({ type: "click", button: "left", x: 5, y: 1, width: 90, height: rows.length });
     assert.deepEqual(editor.getCursor(), cursor, "padding does not move the cursor");
@@ -191,7 +192,7 @@ test("decorated Vim retains literal rules, scroll hints, large paste storage and
       applyCompletion(_lines, _row, _col, item) { return { lines: [item.value], cursorLine: 0, cursorCol: item.value.length }; },
     });
     editor.handleInput("/"); await new Promise(resolve => setTimeout(resolve, 100));
-    const lines = editor.render(90), bottom = lines.findIndex(row => plain(row).startsWith("┗"));
+    const lines = editor.render(90), bottom = lines.findIndex(row => plain(row).trimStart().startsWith("┗"));
     const item = lines.findIndex((row, i) => i > bottom && plain(row).includes("egregore"));
     assert.ok(item > bottom);
     editor.handleMouse({ type: "click", button: "left", x: 6, y: item, screenX: 6, screenY: item, width: 90, height: lines.length, shift: false, alt: false, ctrl: false });
@@ -345,7 +346,7 @@ test("Chronomancer makes the native composer frame red and preserves Vim; stale 
     assert.equal(colorToHex(appearanceBorder(theme, egregore)), colorToHex(appearanceColor(theme, "red")));
     assert.ok(red[0].includes(redAnsi), "top rail is red");
     assert.ok(red[1].includes(redAnsi), "composer side is red");
-    assert.ok(red.find(row => plain(row).startsWith("┗"))?.includes(redAnsi), "bottom rail is red");
+    assert.ok(red.find(row => plain(row).trimStart().startsWith("┗"))?.includes(redAnsi), "bottom rail is red");
     assert.equal(vim.getText(), "unsent red draft");
     assert.match(plain(red.join("\n")), /INSERT/);
     egregore.layout.appearance = appearanceDefaults(egregore.layout);
@@ -439,7 +440,7 @@ test("run state moves into the composer rail below Tasks and timing across width
         const raw = [...dockView.render(width), ...editor.render(width)];
         const lines = raw.map(plain);
         raw.forEach(line => assert.ok(visibleWidth(line) <= width));
-        const composer = lines.findIndex((line, index) => index > lines.findIndex(row => /TIMING/.test(row)) && line.startsWith("┏"));
+        const composer = lines.findIndex((line, index) => index > lines.findIndex(row => /TIMING/.test(row)) && line.trimStart().startsWith("┏"));
         assert.ok(composer > lines.findIndex(line => /TASKS/.test(line)));
         assert.ok(composer > lines.findIndex(line => /TIMING/.test(line)));
         assert.ok(lines[composer].includes(phase === "thinking" ? "Thinking" : phase === "ready" ? "What’s next?"

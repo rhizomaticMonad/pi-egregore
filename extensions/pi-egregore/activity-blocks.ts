@@ -488,7 +488,7 @@ export class ActivityBlocks {
       const painted = placeWidth(event.width);
       if (!active || framedWidth !== painted) return original.handleMouse.call(node, event);
       if (event.type === "click" && event.button === "left" && !event.shift && !event.alt && !event.ctrl &&
-        info(node)?.expanded && event.y === rawRow && event.x >= 2 && event.x < 2 + rawLabelWidth) {
+        info(node)?.expanded && event.y === rawRow && event.x >= 3 && event.x < 3 + rawLabelWidth) {
         raw = !raw; cache = undefined; this.repaint();
         return { handled: true, target: { component: node, originX: event.screenX - event.x, originY: event.screenY - event.y, width: event.width, height: event.height } };
       }

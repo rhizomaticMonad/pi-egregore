@@ -2,7 +2,7 @@ import type { Theme } from '@earendil-works/pi-coding-agent';
 import { matchesKey, mixColors, parseColor, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI } from '@earendil-works/pi-tui';
 import { cleanText, type DockColors, type Tone } from 'pi-agent-contracts/dock';
 import { progressText } from './state.ts';
-import { framePlacement, frameGlyphs, placeWidth, railRows } from '../../lib/frame.ts';
+import { framePlacement, frameGlyphs, placeWidth, railRows, RAIL } from '../../lib/frame.ts';
 
 /** The Tasks panel is something you browse, so it uses the panel placement's lines. */
 const G = frameGlyphs(framePlacement('panel').weight);
@@ -244,7 +244,8 @@ export class TaskPanel implements Component {
       const room = Math.max(0, height - 2 - foot.length), body = rows.slice(0, room);
       const rendered = [border(true), ...body, ...foot, border(false)].slice(0, height);
       if (width < 6) { forgetCopyProjection(this); return rendered; }
-      const regions = body.map((_, index) => ({ row: index + 1, start: 3, end: width - 1 }));
+      // railRows adds the place's left rail before the panel; move the body region with it.
+      const regions = body.map((_, index) => ({ row: index + 1, start: 3 + RAIL, end: width - 1 + RAIL }));
       const painted = railRows(rendered, box);
       return rememberCopyProjection(this, box, painted,
         projectCopyRows("pi-tasks:panel", box, painted, ++this.copyRevision, regions));

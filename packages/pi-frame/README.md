@@ -26,7 +26,7 @@ All six rail positions (`topLeft`, `topCenter`, `topRight`, `bottomLeft`, `botto
 
 A host that scrolls draws its own scrollbar in the last column of the scrolling area: Pi's fullscreen transcript paints its transient bar at `box.x + box.width - 1` and replaces that cell on every visible row. A frame drawn to the full width therefore loses its right rule and corners for as long as a hand scrolls.
 
-Keep the rail column free. `placeWidth(width)` is the host's width less `RAIL` (one column; a zero width stays zero), and `railRows(rows, width)` pads rows out to the host width so the rail cell is blank in the row itself. Apply the rule once per surface, where the host hands the surface its width, then pass that width to everything the surface draws: the rail belongs to the place, not to each nested card. Assign `rail: RAIL` when projecting copy for those rows so the blank cell is not copied, while the projection keeps its component's own width for native selection.
+Keep a rail at each side. `placeWidth(width)` is the host's width less both rails (one column each; a zero width stays zero), and `railRows(rows, width)` writes the left rail as a leading blank cell and pads rows out to the host width so the right rail stays blank in the row itself. The left rail mirrors the scrollbar's column so a frame sits between equal margins instead of hugging the left edge. Apply the rule once per surface, where the host hands the surface its width, then pass that width to everything the surface draws: the rails belong to the place, not to each nested card. Assign `rail: RAIL` when projecting copy for those rows so both blank cells are not copied, while the projection keeps its component's own width for native selection.
 
 ## Entry points and upgrades
 

@@ -220,33 +220,43 @@ export function toolRows({ theme, width, marker = "", markerColor, rail = HEAVY.
   return rows;
 }
 
-/** The rail: the one column kept free at the right of a place, for the host's scrollbar.
+/** The rail: the blank column kept at each side of a place.
  *
- * Pi's fullscreen transcript paints its transient bar in the last column of the scroll view
- * (pi-tui: `getScrollbarGeometry` column = box.x + box.width - 1, `paintScrollbar` replaces
- * that cell). A frame drawn to the full width therefore loses its right rule and corners for
- * as long as a hand is scrolling. Every surface draws inside the place area — one column
- * narrower — and leaves the rail blank, so the bar has its own column and no frame moves
- * when it appears or hides. The rail belongs to the place, not to each frame, so callers
- * narrow once where the host hands them a width, and pass that width to whatever they draw. */
+ * The right column belongs to the host's scrollbar. Pi's fullscreen transcript paints its
+ * transient bar in the last column of the scroll view (pi-tui: `getScrollbarGeometry`
+ * column = box.x + box.width - 1, `paintScrollbar` replaces that cell). A frame drawn to the
+ * full width therefore loses its right rule and corners for as long as a hand is scrolling.
+ * The left column mirrors it, so a frame sits between equal margins instead of hugging the
+ * left edge while the scrollbar has a column of its own.
+ *
+ * Every surface draws inside the place area — one column narrower at each side — and leaves
+ * both rails blank, so the bar has its own column and no frame moves when it appears or
+ * hides. The rails belong to the place, not to each frame, so callers narrow once where the
+ * host hands them a width, and pass that width to whatever they draw. */
 export const RAIL = 1;
-/** The place's drawing width: the host's width less the rail. A width of zero stays
+/** The place's drawing width: the host's width less both rails. A width of zero stays
  * zero: there is nothing to draw and no rail to keep. */
 export function placeWidth(width) {
   const cells = Math.floor(Number(width));
   if (!Number.isFinite(cells) || cells <= 0) return 0;
-  return Math.max(1, cells - RAIL);
+  return Math.max(1, cells - 2 * RAIL);
 }
 
-/** Pad rows out to the width of the place they are painted in, so the rail column is
- * blank in the row itself. Pi trims or pads rows differently for content and overlays;
- * painting the blank cell keeps row text, copy projections and native selection equal
- * to what the screen shows, and the host's scrollbar then owns the column outright. */
+/** Pad rows out to the width of the place they are painted in, so both rails are blank
+ * in the row itself. The left rail is written as a leading cell; the right rail is the
+ * padding Pi's scrollbar may replace. Pi trims or pads rows differently for content and
+ * overlays; painting the blank cells keeps row text, copy projections and native selection
+ * equal to what the screen shows, and the host's scrollbar then owns its column outright. */
 export function railRows(rows, width) {
   const cells = Math.max(0, Math.floor(Number(width)));
+  const lead = " ".repeat(RAIL);
   return rows.map(row => {
-    const pad = cells - visibleWidth(row);
-    return pad > 0 ? row + " ".repeat(pad) : row;
+    const rowWidth = visibleWidth(row);
+    // A row that already fills the place (an image, a full-width host row) keeps its
+    // bytes: adding a leading cell would push it past the host's width.
+    if (rowWidth >= cells) return row;
+    const pad = cells - RAIL - rowWidth;
+    return lead + row + (pad > 0 ? " ".repeat(pad) : "");
   });
 }
 

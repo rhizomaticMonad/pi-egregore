@@ -10,9 +10,9 @@ const { SentMessageFrames } = await jiti.import(join(source, 'sent-messages.ts')
 const { placeWidth } = await jiti.import(join(source, '../../lib/frame.ts'));
 const { AssistantMessageComponent, UserMessageComponent, initTheme } = await import(pathToFileURL(join(root, '@earendil-works/pi-coding-agent/dist/index.js')));
 const { Container } = await import(pathToFileURL(join(root, '@earendil-works/pi-tui/dist/index.js')));
-// Rows are painted inside the place and padded with the blank rail, so the interior
+// Rows are painted inside the place and padded with the blank rails, so the interior
 // runs between the two frame rules.
-const interior = rows => rows.slice(1, -1).map(row => plain(row).slice(1, -2).trim());
+const interior = rows => rows.slice(1, -1).map(row => plain(row).slice(2, -2).trim());
 const message = content => ({ role: 'assistant', content, stopReason: 'stop', model: 'test', provider: 'test', timestamp: 1 });
 
 test('message padding keeps internal paragraph/code gaps, ANSI/OSC bytes and caller rows intact', () => {

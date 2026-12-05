@@ -227,7 +227,8 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
       const label = " Expand ";
       const content = packHints(hints, Math.max(0, width - visibleWidth(label) - 2));
       const row = content.cells ? styleAccent(label) + theme.fg("dim", " · ") + content.text : styleAccent(label);
-      boxHit = { x: 0, width, height: 1 };
+      // The shell pads this row with the place's left rail after drawing it.
+      boxHit = { x: RAIL, width, height: 1 };
       return [truncateToWidth(row + " ".repeat(Math.max(0, width - visibleWidth(row))), width)];
     }
     const title = ` ${appearance.title} `, expand = " Expand ";
@@ -255,7 +256,8 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
       surface: (text, cells) => surface(theme, text, cells, raised) });
     // Center the frame itself; the padding around it is inert, so the box is the hit target.
     const pad = Math.floor((width - boxWidth) / 2);
-    boxHit = { x: pad, width: boxWidth, height: rows.length };
+    // The shell pads every row with the place's left rail after this function.
+    boxHit = { x: RAIL + pad, width: boxWidth, height: rows.length };
     return rows.map((row) => " ".repeat(pad) + row + " ".repeat(Math.max(0, width - pad - boxWidth)));
   };
 
@@ -315,7 +317,7 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
         return { handled: true, focus: true };
       }
       if (!component.handleMouse) return undefined;
-      return component.handleMouse(framed ? { ...event, x: event.x - 2, y: event.y - 1 + Number(removedHeader), width: Math.max(1, event.width - 4), height: Math.max(1, event.height - 2) } : event);
+      return component.handleMouse(framed ? { ...event, x: event.x - 3, y: event.y - 1 + Number(removedHeader), width: Math.max(1, event.width - 5), height: Math.max(1, event.height - 2) } : event);
     },
     dispose() { if (!disposed) { disposed = true; stopMotion(); forgetCopyProjection(shell); component.dispose?.(); } },
     render(width: number): string[] {
@@ -377,7 +379,8 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
       if (collapseFits) {
         const top = stripVTControlCharacters(rendered[0] ?? "");
         const at = top.lastIndexOf(collapseLabel.trim());
-        if (at >= 0) collapseHit = { x: visibleWidth(top.slice(0, at)), width: visibleWidth(collapseLabel.trim()) };
+        // The label is painted inside the frame; the shell's left rail moves it right.
+        if (at >= 0) collapseHit = { x: RAIL + visibleWidth(top.slice(0, at)), width: visibleWidth(collapseLabel.trim()) };
       }
       const painted = railRows(rendered, box);
       if (!lines.copySafe) { forgetCopyProjection(shell); return painted; }

@@ -214,7 +214,8 @@ test("the collapsed frame keeps its controls, framed and centered", () => {
 	const pad = visibleWidth(rows[0]!.slice(0, rows[0]!.indexOf("┏")));
 	const frameWidth = visibleWidth(rows[0]!.trim());
 	assert.ok(pad > 0, "the frame does not hug the left edge");
-	assert.equal(pad, Math.floor((79 - frameWidth) / 2), "the frame is centered in the place, not in the rail");
+	assert.equal(pad, 1 + Math.floor((78 - frameWidth) / 2), "the frame is centered in the 2-narrower place, after the left rail");
+	assert.equal(rows[0]!.at(0), " ", "the left rail column stays blank");
 	assert.equal(rows[0]!.at(-1), " ", "the rail column stays blank for the host's scrollbar");
 	for (const part of ["Questions", "Esc dismiss", "Enter expand", "1 of 2", "F2 More"]) assert.ok(rows.join(" ").includes(part), part);
 	assert.match(rows[0]!, / Expand /, "the corner names what a click does");
@@ -455,7 +456,7 @@ test("collapsing moves the frame in one shot and settles without a loop", () => 
 	const { shell, advance, pending } = animated([single, freeText]);
 	click(shell, "Collapse");
 	assert.equal(shell.render(100).length, 3, "the motion never changes what the frame is");
-	assert.equal(stripVTControlCharacters(shell.render(100)[0]!).indexOf("┏"), 0, "it starts at the panel's width");
+	assert.equal(stripVTControlCharacters(shell.render(100)[0]!).indexOf("┏"), 1, "it starts after the left rail");
 	assert.equal(pending.size, 1, "one timer drives the next frame");
 	advance(90);
 	const middle = shell.render(100)[0]!;
@@ -529,7 +530,7 @@ test("the collapsed frame keeps whole labels and stays inside the width", () => 
 	// Below a readable frame the row keeps the action clickable.
 	const tiny = h.shell.render(16);
 	assert.equal(tiny.length, 1);
-	assert.match(stripVTControlCharacters(tiny[0]!), /^ Expand/);
+	assert.match(stripVTControlCharacters(tiny[0]!), /^  Expand/);
 	assert.equal(visibleWidth(stripVTControlCharacters(tiny[0]!)), 16);
 	assert.deepEqual(click(h.shell, "Expand", 16), { handled: true, focus: true }, "the tiny row still expands");
 	ensureExpanded(h.shell);

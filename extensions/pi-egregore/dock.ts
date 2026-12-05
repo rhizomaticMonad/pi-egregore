@@ -5,7 +5,7 @@ import type { EgregoreState } from "./state.ts";
 import { composerPadding, composerSurface } from "./composer-style.ts";
 import { TaskPanel } from "./task-presentation.ts";
 import { forgetCopyProjection, projectCopyRows, rememberCopyProjection, type CopyRegion } from "../../lib/copy.ts";
-import { placeWidth, railRows } from "../../lib/frame.ts";
+import { placeWidth, railRows, RAIL } from "../../lib/frame.ts";
 
 /** Docks that draw the shared checklist frame. Tasks is the live checklist; Plan
  * Ledger is the spec checklist before approval. Both use the same presentation
@@ -45,8 +45,10 @@ export function createDock(tui: TUI, ctx: () => ExtensionContext, state: Egregor
       const theme = ctx().ui.theme, terminalRows = tui.terminal.rows;
       const nowMs = now();
       const rows: string[] = [], regions: CopyRegion[] = [];
+      // The projection is in the box's columns: railRows adds the left rail before
+      // every placed row, so each region moves right by exactly that rail.
       const content = (start = 1, kind: "content" | "metadata" = "content") => {
-        if (start < width) regions.push({ row: rows.length - 1, start, end: width, kind });
+        if (start < width) regions.push({ row: rows.length - 1, start: start + RAIL, end: width + RAIL, kind });
       };
       const providers = [...docks.values()].filter((dock) => dock.rows.length).slice(0, 6);
       targets = new Map();
@@ -67,9 +69,9 @@ export function createDock(tui: TUI, ctx: () => ExtensionContext, state: Egregor
           // The shared task frame is unframed below its native width threshold.
           // Project those rows as content rather than dropping their first/last rows.
           if (width >= 16) {
-            for (let row = 1; row < frame.length - 1; row++) regions.push({ row: row + offset, start: 2, end: width - 2 });
+            for (let row = 1; row < frame.length - 1; row++) regions.push({ row: row + offset, start: 2 + RAIL, end: width - 2 + RAIL });
           } else {
-            for (let row = 0; row < frame.length; row++) regions.push({ row: row + offset, start: 0, end: width });
+            for (let row = 0; row < frame.length; row++) regions.push({ row: row + offset, start: RAIL, end: width + RAIL });
           }
           remaining -= frame.length;
           continue;

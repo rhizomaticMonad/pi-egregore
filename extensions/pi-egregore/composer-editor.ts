@@ -94,9 +94,9 @@ export function dressComposerEditor(editor: EditorComponent, ctx: () => Extensio
     if (!active || !framed) return original.handleMouse?.call(editor, event);
     const bottom = nativeBottom + 2 * verticalPad;
     if (verticalPad && (event.y === 1 || event.y === bottom - 1) && event.type === "click") return { handled: true, focus: true };
-    return original.handleMouse?.call(editor, { ...event, x: Math.max(0, event.x - 1),
+    return original.handleMouse?.call(editor, { ...event, x: Math.max(0, event.x - 2),
       y: event.y > bottom ? event.y - 2 * verticalPad : Math.max(0, event.y - verticalPad),
-      width: Math.max(1, event.width - 2), height: Math.max(1, event.height - 2 * verticalPad) });
+      width: Math.max(1, event.width - 4), height: Math.max(1, event.height - 2 * verticalPad) });
   };
   const setText = function(text: string) {
     // Native custom-screen restoration writes the unchanged draft back. Avoid

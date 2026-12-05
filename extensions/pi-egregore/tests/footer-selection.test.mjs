@@ -128,7 +128,7 @@ test("unchanged selection does not start motion; direct preview selection matche
   rows(h); h.panel.handleInput("\x1b[A"); const steady = rows(h); advance(160); assert.deepEqual(rows(h), steady);
   const title = h.rows().findIndex(line => line.includes("Actual chat 界面"));
   const hit = h.egregore.appearanceHits.find(hit => hit.id === "session");
-  h.clickAt(hit.x, title); rows(h); assert.equal(h.egregore.appearancePreview.shimmer, 0);
+  h.clickAt(hit.x + 1, title); rows(h); assert.equal(h.egregore.appearancePreview.shimmer, 0);
   advance(200); assert.equal(h.egregore.appearancePreview.shimmer, 0); // phase is sampled only at paint
   rows(h); assert.ok(h.egregore.appearancePreview.shimmer > 0);
   assert.match(h.rows().join("\n"), /• Chat title/);

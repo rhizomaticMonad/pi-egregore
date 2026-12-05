@@ -16,10 +16,17 @@ export function connectPreview(theme: Theme, view: SelectablePreview, selected: 
   view.rows.forEach((row, y) => {
     const plain = stripVTControlCharacters(row), width = visibleWidth(row);
     if (width < 2) return;
-    if (/^[╭┌┏╰└┗]/u.test(plain) && /[╮┐┓╯┘┛]$/u.test(plain)) {
-      hits.push({ id: options.frameId, x: 0, y, width });
-    } else if (/^[│┃]/u.test(plain) && /[│┃]$/u.test(plain)) {
-      hits.push({ id: options.frameId, x: 0, y, width: 1 }, { id: options.frameId, x: width - 1, y, width: 1 });
+    // A placed preview carries the left rail, so the frame begins at the first
+    // non-blank cell rather than at column 0. Measure the removed prefix and the
+    // remaining face in terminal cells, not code units: labels may be CJK or emoji.
+    const prefixEnd = plain.length - plain.trimStart().length;
+    const lead = visibleWidth(plain.slice(0, prefixEnd));
+    const face = plain.slice(prefixEnd).trimEnd(), faceWidth = visibleWidth(face);
+    if (faceWidth < 1) return;
+    if (/^[╭┌┏╰└┗]/u.test(face) && /[╮┐┓╯┘┛]$/u.test(face)) {
+      hits.push({ id: options.frameId, x: lead, y, width: faceWidth });
+    } else if (/^[│┃]/u.test(face) && /[│┃]$/u.test(face)) {
+      hits.push({ id: options.frameId, x: lead, y, width: 1 }, { id: options.frameId, x: lead + faceWidth - 1, y, width: 1 });
     }
   });
   const selectedIds = new Set([selected, ...(options.related ?? [])]);

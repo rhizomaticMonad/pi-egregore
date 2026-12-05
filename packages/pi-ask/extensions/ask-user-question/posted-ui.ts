@@ -192,7 +192,7 @@ export function questionEventCard(details: any, theme: any, expanded = false) {
     const rendered = frameRows({ theme, width, rows: content, inset: 1, color: questionAccent(theme) });
     const regions = [];
     // The renderer label is chrome; the question, status, answers and notes are content.
-    for (let row = details?.label ? 2 : 1; row < rendered.length - 1; row++) regions.push({ row, start: 2, end: width - 2 });
+    for (let row = details?.label ? 2 : 1; row < rendered.length - 1; row++) regions.push({ row, start: 3, end: width - 1 });
     const painted = railRows(rendered, box);
     return rememberCopyProjection(card, box, painted, projectCopyRows("pi-ask:event-card", box, painted, ++revision, regions));
   } };
@@ -240,7 +240,7 @@ export function pauseCard(details: any, theme: any, expanded = false) {
     if (width < 10) { forgetCopyProjection(card); return railRows(content, box); }
     const rendered = frameRows({ theme, width, rows: content, inset: 1, color: questionAccent(theme) });
     const regions = [];
-    for (let row = 2; row < rendered.length - 1; row++) regions.push({ row, start: 2, end: width - 2 });
+    for (let row = 2; row < rendered.length - 1; row++) regions.push({ row, start: 3, end: width - 1 });
     const painted = railRows(rendered, box);
     return rememberCopyProjection(card, box, painted, projectCopyRows('pi-ask:pause-card', box, painted, ++revision, regions));
   } };
@@ -290,7 +290,7 @@ export function answerCard(details: any, theme: any, expanded = false) {
     const rendered = frameRows({ theme, width, rows: content, inset: 1, color: questionAccent(theme) });
     // The title row is chrome; questions, answers and notes are content.
     const regions = [];
-    for (let row = 2; row < rendered.length - 1; row++) regions.push({ row, start: 2, end: width - 2 });
+    for (let row = 2; row < rendered.length - 1; row++) regions.push({ row, start: 3, end: width - 1 });
     const painted = railRows(rendered, box);
     return rememberCopyProjection(card, box, painted, projectCopyRows('pi-ask:answer-card', box, painted, ++revision, regions));
   } };

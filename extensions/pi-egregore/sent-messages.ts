@@ -80,8 +80,9 @@ export class SentMessageFrames {
         // Frames are painted inside the place; the rail column is not part of the message.
         const painted = placeWidth(event.width);
         if (!active || framedWidth !== painted) return originalMouse.call(node, event);
-        if (event.x <= 0 || event.x >= painted - 1 || event.y <= padding || event.y >= event.height - 1 - padding) return undefined;
-        return originalMouse.call(node, { ...event, x: event.x - 1, y: event.y - 1 - padding + removedTop,
+        // The place's left rail and the frame's two edge columns are not message cells.
+        if (event.x <= 1 || event.x >= painted || event.y <= padding || event.y >= event.height - 1 - padding) return undefined;
+        return originalMouse.call(node, { ...event, x: event.x - 2, y: event.y - 1 - padding + removedTop,
           width: painted - 2, height: event.height - 2 - 2 * padding + removedTop + removedBottom });
       };
       // An unchanged message is not re-framed. Pi's Container walks every child on every
@@ -172,11 +173,12 @@ export class SentMessageFrames {
           surface: (text, cells) => composerSurface(t, text, cells),
           motion: motion ? { ...motion, accent: mixColors(color, t.colors.dim, .6), labels: true } : undefined });
         // The frame's own corner rows replace the removed host padding rows, so they
-        // become the message's start and end line. Prefixing there keeps every zone
-        // marker at column 0 where the host can strip and find it.
-        if (zoneStart.length) framed[0] = zoneStart.join("") + framed[0];
-        if (zoneEnd.length) framed[framed.length - 1] = zoneEnd.join("") + framed[framed.length - 1];
+        // become the message's start and end line. The place's left rail is part of
+        // the painted row, so prepend the zone markers after it: the host finds every
+        // prompt marker at column 0, while the rail stays the first visible cell.
         const painted = railRows(framed, box);
+        if (zoneStart.length) painted[0] = zoneStart.join("") + painted[0];
+        if (zoneEnd.length) painted[painted.length - 1] = zoneEnd.join("") + painted[painted.length - 1];
         const rows = rememberCopyProjection(node, box, painted,
           projectFrameCopy("pi-egregore:chat", box, painted, ++copyRevision, { padding, rail: RAIL }));
         // Only a still frame is reusable; it is keyed on every input the paint read.

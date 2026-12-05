@@ -78,7 +78,7 @@ test("historical messages frame across themes and widths while narrow or disable
     initTheme(appearance, false);
     for (const width of [24, 40, 90]) {
       const rows = component.render(width), output = text(rows);
-      assert.match(output, /Web · Content fetch/);
+      assert.match(output, width === 24 ? /Web · Content fetc…/ : /Web · Content fetch/, "the placed title truncates one cell earlier at 24 columns");
       assert.match(output, /3\/4 URLs fetched/);
       assert.ok(rows.every(row => visibleWidth(row) === width));
     }

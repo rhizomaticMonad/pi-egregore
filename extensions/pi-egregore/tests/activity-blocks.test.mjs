@@ -30,7 +30,7 @@ test("adjacent tool calls are one run of rows: identity, counts, live output, ex
     assert.match(text(rows), /┃ ✓ Read +a.ts +20 lines/); assert.match(text(rows), /┃ ✓ Edit +a.ts +1 line/);
     assert.doesNotMatch(text(rows), /Working|operations|Click heading|line 19|Exact edit result/);
     assert.equal(rows.length, 4, "one run: spacer, two rows, spacer");
-    assert.equal(rows.filter(row => plain(row).startsWith("┃")).length, 2);
+    assert.equal(rows.filter(row => plain(row).trimStart().startsWith("┃")).length, 2);
     assert.deepEqual(root.children, [a, b]); assert.ok(b.render(90).length);
     assert.equal(click(a, a.render(90))?.handled, true);
     assert.match(text(root.render(90)), /line 19/);
@@ -59,11 +59,11 @@ test("a drawn assistant frame separates tool runs whatever its first block is", 
     try {
       blocks.sync(root); frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs }));
       const rows = root.render(60).map(plain).map(row => row.trimEnd());
-      const top = rows.findIndex(row => row.startsWith("┏ Assistant")), bottom = rows.findIndex(row => row.startsWith("┗"));
+      const top = rows.findIndex(row => row.trimStart().startsWith("┏ Assistant")), bottom = rows.findIndex(row => row.trimStart().startsWith("┗"));
       assert.ok(top > 1 && bottom > top, `${label}/${density}: the assistant frame is drawn`);
-      assert.equal(rows[top - 1], "", `${label}/${density}: a blank row separates the run from the frame`);
+      assert.equal(rows[top - 1].trim(), "", `${label}/${density}: a blank row separates the run from the frame`);
       assert.match(rows[top - 2], /Read/, `${label}/${density}: the preceding tool row is intact`);
-      assert.equal(rows[bottom + 1], "", `${label}/${density}: a blank row separates the frame from the next run`);
+      assert.equal(rows[bottom + 1].trim(), "", `${label}/${density}: a blank row separates the frame from the next run`);
       assert.match(rows[bottom + 2], /Edit/, `${label}/${density}: the following tool row is intact`);
     } finally { frames.dispose(); blocks.dispose(); }
   }

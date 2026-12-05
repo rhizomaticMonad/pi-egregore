@@ -32,6 +32,7 @@ const { TaskPanel } = await jiti.import(join(source, "panel.ts"));
 const { layoutDock } = await jiti.import("pi-agent-contracts/dock");
 const { createDock } = await jiti.import(join(source, "../pi-egregore/dock.ts"));
 const { taskFrame, taskFrameColor } = await jiti.import(join(source, "../../lib/task-frame.ts"));
+const { placeWidth } = await jiti.import(join(source, "../../lib/frame.ts"));
 const { DEFAULTS, RunClock } = await jiti.import(join(source, "../pi-egregore/state.ts"));
 const { DOCK, isSnapshot, isHost, fitDock } = await jiti.import("pi-agent-contracts/dock");
 const { initTheme, getEditorTheme, theme, getThemeByName, setThemeInstance } = await import(pathToFileURL(join(host, "modes/interactive/theme/theme.js")));
@@ -397,7 +398,7 @@ test("Egregore and Tasks remain independent in both extension startup orders", a
       let egregore = h.widgets.get("pi-egregore:dock").render(100).map(plain).join("\n");
       assert.match(egregore, /A real task/);
       assert.match(h.editor.render(100).map(plain).join("\n"), /Current session/, "identity belongs in Composer's native editor rail");
-      assert.match(egregore, /┏ A real task .*┓[\s\S]*┗━/);
+      assert.match(egregore, / ┏ A real task .*┓[\s\S]* ┗━/);
       await h.command("tasks", "off");
       assert.equal(h.editor, editor);
       assert.equal(h.editor.getText(), "draft stays intact");
@@ -407,7 +408,7 @@ test("Egregore and Tasks remain independent in both extension startup orders", a
       await h.command("tasks", "on");
       await h.command("composer", "off");
       assert.ok(h.widgets.has("pi-tasks:fallback"));
-      assert.match(h.widgets.get("pi-tasks:fallback").render(100).map(plain).join("\n"), /^┏ A real task .*┓[\s\S]*┗━/);
+      assert.match(h.widgets.get("pi-tasks:fallback").render(100).map(plain).join("\n"), /^ ┏ A real task .*┓[\s\S]* ┗━/);
       assert.ok(h.active.has("tasks"));
       assert.equal(h.widgets.has("pi-egregore:dock"), false);
       await h.command("composer", "on");
@@ -513,10 +514,10 @@ test("tool results show committed checklist state without raw revisions, and upd
     const result = await h.call({ op: "add", revision: initial.details.plan.revision, items: [{ title: "One" }, { title: "Two" }, { title: "Three" }] });
     const tool = h.tools.get("tasks");
     const row = (args) => tool.renderResult(result, { expanded: false }, theme, { args }).render(80).map(plain).join("\n");
-    assert.match(row({ op: "add" }), /^┃ \+ Added +One \+2 more +0\/3 ?$/, "a collapsed add is one row naming the first task");
-    assert.match(row({ op: "update", id: "t2" }), /^┃ · Updated +Two +0\/3 ?$/);
+    assert.match(row({ op: "add" }), /^ ┃ \+ Added +One \+2 more +0\/3 ?$/, "a collapsed add is one row naming the first task");
+    assert.match(row({ op: "update", id: "t2" }), /^ ┃ · Updated +Two +0\/3 ?$/);
     const render = (args) => tool.renderResult(result, { expanded: true }, theme, { args }).render(80).map(plain).join("\n");
-    assert.match(render({ op: "add" }), /^┏ Tasks /);
+    assert.match(render({ op: "add" }), /^ ┏ Tasks /);
     assert.doesNotMatch(render({ op: "add" }).split("\n")[0], /\bresult\b/);
     assert.match(render({ op: "add" }), /One[\s\S]*Two[\s\S]*Three/);
     assert.doesNotMatch(render({ op: "add" }), /revision|0\/3/);
@@ -557,10 +558,10 @@ test("task transcript cards wrap full titles and show status without a row cutof
       assert.ok(tool.renderResult(result, { expanded: false }, theme, { args }).render(width).every(line => visibleWidth(line) <= width));
       const lines = tool.renderResult(result, { expanded: true }, theme, { args }).render(width).map(plain);
       assert.ok(lines.every(line => visibleWidth(line) <= width));
-      // The place is one column narrower than the pane, so a 12-column pane falls below
-      // the card's frame threshold: unframed rows carry the same text without rails.
-      const framed = width - 1 >= 12;
-      const joined = (framed ? lines.slice(1, -1).map(line => line.slice(1, -2)) : lines).map(line => line.trimEnd()).join("").replace(/\s+/g, "");
+      // The place is two columns narrower than the pane, so a 12-column pane falls below
+      // the card's frame threshold: unframed rows carry the same text between the rails.
+      const framed = placeWidth(width) >= 12;
+      const joined = (framed ? lines.slice(1, -1).map(line => line.slice(2, -2)) : lines).map(line => line.trimEnd()).join("").replace(/\s+/g, "");
       for (let i = 0; i < 15; i++) assert.ok(joined.includes(`○ ${i} ${title}`.replace(/\s+/g, "")));
       assert.doesNotMatch(joined, /…|pending/);
     }
@@ -569,7 +570,7 @@ test("task transcript cards wrap full titles and show status without a row cutof
     for (const selected of [getThemeByName("dark"), getThemeByName("light")]) {
       const pending = tool.renderCall(updateArgs, selected, { isPartial: true }).render(80);
       assert.equal(pending.length, 1);
-      assert.match(plain(pending[0]), /^┃ ◌ Updating +… ?$/);
+      assert.match(plain(pending[0]), /^ ┃ ◌ Updating +… ?$/);
       assert.deepEqual(tool.renderCall(updateArgs, selected, { isPartial: false }).render(80), [], "completed call yields to result");
       assert.deepEqual(tool.renderCall(updateArgs, selected, { isPartial: false, isError: true }).render(80), [], "failed call yields to error");
       for (const width of [8, 12, 30, 80]) {
@@ -577,8 +578,8 @@ test("task transcript cards wrap full titles and show status without a row cutof
         assert.ok(lines.every(line => visibleWidth(line) <= width));
       }
     }
-    assert.match(plain(tool.renderResult(updated, { expanded: false }, theme, { args: updateArgs }).render(80)[0]), /^┃ ◉ Started +14 Review/);
-    const text = tool.renderResult(updated, { expanded: true }, theme, { args: updateArgs }).render(30).map(plain).slice(1, -1).map(line => line.slice(1, -2).trimEnd()).join("").replace(/\s+/g, "");
+    assert.match(plain(tool.renderResult(updated, { expanded: false }, theme, { args: updateArgs }).render(80)[0]), /^ ┃ ◉ Started +14 Review/);
+    const text = tool.renderResult(updated, { expanded: true }, theme, { args: updateArgs }).render(30).map(plain).slice(1, -1).map(line => line.slice(2, -2).trimEnd()).join("").replace(/\s+/g, "");
     assert.ok(text.includes(`◉ 14 ${title}`.replace(/\s+/g, "")));
     assert.doesNotMatch(text, /pending/);
   } finally { await h.close(); }
@@ -1196,7 +1197,7 @@ test("compact typography uses semantic glyphs and neutral titles without changin
     result.details.plan.tasks.forEach((t, i) => Object.assign(t, { status: states[i], note: i === 0 ? "Checked locally; not independently verified." : "", reason: i === 2 ? "Waiting for permission." : "" }));
     const before = structuredClone(result), tool = h.tools.get("tasks");
     for (const th of [getThemeByName("dark"), getThemeByName("light")]) {
-      assert.match(plain(tool.renderResult(result, { expanded: false }, th, { args: { op: "list" } }).render(120)[0]), /^┃ · Read +Synthetic typography · 5 tasks +2\/5 ?$/);
+      assert.match(plain(tool.renderResult(result, { expanded: false }, th, { args: { op: "list" } }).render(120)[0]), /^ ┃ · Read +Synthetic typography · 5 tasks +2\/5 ?$/);
       const lines = tool.renderResult(result, { expanded: true }, th, { args: { op: "list" } }).render(120);
       const text = lines.map(plain).join("\n");
       assert.match(text, /✓ Complete item/); assert.match(text, /◉ Active item/); assert.match(text, /! Blocked item/);

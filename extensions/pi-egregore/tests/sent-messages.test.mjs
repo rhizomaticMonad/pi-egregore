@@ -49,7 +49,7 @@ test("sent-message frames wrap only native user messages, preserving content, wr
     assert.equal(assistant.render, other);
     for (const width of [12, 20, 38, 60, 90, 160]) {
       const rows = user.render(width), text = rows.map(plain).join("\n");
-      assert.match(text, /^┏ jordan /);
+      assert.match(text, /^ ┏ jordan /);
       for (const row of rows) assert.ok(visibleWidth(row) <= width);
       assert.equal(rows.join("").split("\x1b]133;A\x07").length - 1, 1);
       assert.equal(rows.join("").split("\x1b]133;B\x07").length - 1, 1);
@@ -132,13 +132,13 @@ test("live Egregore identity and density balance the user and assistant frame in
     assert.equal(user.render(70).length, spacedUser.length - 2);
     assert.equal(assistant.render(70).length, spacedAssistant.length - 2);
     for (const rows of [spacedUser, spacedAssistant]) {
-      assert.equal(rows[1].slice(1, -2).trim(), "", "Spaced has a top interior padding row");
-      assert.equal(rows.at(-2).slice(1, -2).trim(), "", "Spaced has a matching bottom interior padding row");
+      assert.equal(rows[1].slice(2, -2).trim(), "", "Spaced has a top interior padding row");
+      assert.equal(rows.at(-2).slice(2, -2).trim(), "", "Spaced has a matching bottom interior padding row");
     }
     for (const node of [user, assistant]) {
       const compact = node.render(70).map(plain);
-      assert.ok(compact[1].slice(1, -2).trim(), "Compact begins with content");
-      assert.ok(compact.at(-2).slice(1, -2).trim(), "Compact ends with content");
+      assert.ok(compact[1].slice(2, -2).trim(), "Compact begins with content");
+      assert.ok(compact.at(-2).slice(2, -2).trim(), "Compact ends with content");
     }
     assert.equal(user.render(70).join("").split("\x1b]133;C\x07").length - 1, 1);
   } finally { frames.dispose(); }
@@ -178,7 +178,7 @@ test("chat frames show only sourced times: user send times and reply finish time
     assert.ok(plain(first.render(90).at(-1)).includes(label(firstTime)), "normal mode restores its original formatting");
     prefs.transcript = { version: 1, chat: { assistantLabel: "quiet", showSent: true, sentPosition: "bottomLeft" }, tools: { identity: "quiet", status: "semantic" } };
     frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs, users, replies }));
-    assert.ok(plain(first.render(70).at(-1)).startsWith(`┗ ${label(firstTime)}`), "user creation time moves left without losing its red identity");
+    assert.ok(plain(first.render(70).at(-1)).startsWith(` ┗ ${label(firstTime)}`), "user creation time moves left without losing its red identity");
     assert.ok(first.render(70).at(-1).includes(theme.style(` ${label(firstTime)} `, { fg: userFrameColor(theme), bold: true })));
     assert.ok(plain(assistant.render(70).at(-1)).includes(label(assistantTime)));
     assert.ok(assistant.render(70).at(-1).includes(theme.style(` ${label(assistantTime)} `, { fg: assistantFrameColor(theme), bold: true })),
@@ -279,7 +279,7 @@ for (const Renderer of [TuiMainScreen, TuiAltScreen]) test(`${Renderer.name}: mo
     tui.start(); frames.sync(tui, () => theme); tui.renderNow(true);
     assert.match(writes.join(""), /jordan/);
     assert.match(tui.render(90).map(plain).join("\n"), /A real native user message/);
-    assert.match(plain(tui.render(90)[0]), /^┏ jordan /);
+    assert.match(plain(tui.render(90)[0]), /^ ┏ jordan /);
     frames.dispose();
     assert.doesNotMatch(tui.render(90).map(plain).join("\n"), /┏ jordan/);
   } finally { frames.dispose(); tui.stop(); }

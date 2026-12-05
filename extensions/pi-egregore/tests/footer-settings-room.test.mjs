@@ -135,7 +135,7 @@ test("native full-width preview, disabled elements and synced direct/list select
   assert.doesNotMatch(h.rows().join("\n"), /37%|42%|thinking high|Live preview|Waiting for you/);
   const titleY = h.rows().findIndex(row => row.includes("Actual chat 界面"));
   const hit = h.egregore.appearanceHits.find(hit => hit.id === "session");
-  h.clickAt(hit.x, titleY);
+  h.clickAt(hit.x + 1, titleY);
   assert.equal(h.egregore.appearancePreview.selected, "session");
   assert.match(h.rows().join("\n"), /• Chat title/);
   assert.match(h.rows().join("\n"), /› Visible/);
@@ -171,7 +171,7 @@ test("change your turn wording and color; the frame has no state color; demonstr
 test("move model to footer; edit text; keep thinking level without a thinking prefix", async () => {
   const h = egregore();
   h.click("Model name"); h.click("Position"); h.pick("Footer row 2 · right");
-  const rows = h.rows(), modelAt = rows.findIndex(row => row.includes("Model Name")), bottom = rows.findIndex(row => row.startsWith("┗") && row.includes("high"));
+  const rows = h.rows(), modelAt = rows.findIndex(row => row.includes("Model Name")), bottom = rows.findIndex(row => row.trimStart().startsWith("┗") && row.includes("high"));
   assert.ok(modelAt > bottom);
   h.click("Label before value"); h.text("Using ");
   assert.match(h.rows().join("\n"), /Using Model Name/);
@@ -273,7 +273,7 @@ test("live activity strip stays above the input and preview label clicks retain 
   const title = rows.findIndex(line => line.includes("Actual chat 界面"));
   assert.ok(strip > 0 && strip < title);
   const hit = h.egregore.appearanceHits.find(hit => hit.id === "session");
-  h.clickAt(hit.x, title);
+  h.clickAt(hit.x + 1, title);
   assert.equal(h.egregore.appearancePreview.selected, "session");
   await h.discard();
 });

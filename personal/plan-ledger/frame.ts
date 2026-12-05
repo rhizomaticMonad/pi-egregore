@@ -411,22 +411,28 @@ export function toolRows(options: ToolRowOptions): string[] {
 	return rows;
 }
 
-/** The column kept free at the right of a place, for the host's scrollbar. */
+/** The blank column kept at each side of a place. The right column belongs to the
+ * host's scrollbar; the left mirrors it so frames sit between equal margins. */
 export const RAIL = 1;
 
-/** The place's drawing width: the host's width less the rail. */
+/** The place's drawing width: the host's width less both rails. */
 export function placeWidth(width: number): number {
 	const cells = Math.floor(Number(width));
 	if (!Number.isFinite(cells) || cells <= 0) return 0;
-	return Math.max(1, cells - RAIL);
+	return Math.max(1, cells - 2 * RAIL);
 }
 
-/** Pad rows to the width of the place, so the rail column is blank in the row itself. */
+/** Pad rows to the width of the place, so both rails are blank in the row itself. */
 export function railRows(rows: string[], width: number): string[] {
 	const cells = Math.max(0, Math.floor(Number(width)));
+	const lead = " ".repeat(RAIL);
 	return rows.map((row) => {
-		const pad = cells - visibleWidth(row);
-		return pad > 0 ? row + " ".repeat(pad) : row;
+		const rowWidth = visibleWidth(row);
+		// A row that already fills the place (an image or a full-width host row)
+		// keeps its bytes; a leading cell would push it past the host's width.
+		if (rowWidth >= cells) return row;
+		const pad = cells - RAIL - rowWidth;
+		return lead + row + (pad > 0 ? " ".repeat(pad) : "");
 	});
 }
 

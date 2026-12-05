@@ -41,11 +41,11 @@ describe("frame primitives", () => {
 		assert.ok(visibleWidth(rail) <= 40);
 	});
 
-	test("placeWidth reserves exactly one rail column", () => {
-		assert.equal(placeWidth(120), 119);
+	test("placeWidth reserves one rail column at each side", () => {
+		assert.equal(placeWidth(120), 118);
 		assert.equal(placeWidth(2), 1);
 		assert.equal(placeWidth(0), 0);
-		assert.equal(railRows(["abc"], 6)[0], "abc   ");
+		assert.equal(railRows(["abc"], 6)[0], " abc  ");
 	});
 
 	test("fitLabel truncates with an ellipsis inside the width", () => {

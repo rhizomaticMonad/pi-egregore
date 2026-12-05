@@ -190,9 +190,9 @@ export function projectCopyRows(surfaceId: string, width: number, renderedRows: 
 /** Project a conventional top-rail/content/bottom-rail frame. `padding` counts
  * semantic blank edge rows inside the frame; `height` can exclude native rows
  * after the bottom rail (for example Composer completion menus). `rail` counts
- * columns the rows were drawn inside the width they are registered under: a
- * surface that keeps the host's scrollbar column free still projects against
- * its own box width, so selection finds it. */
+ * the blank column kept at each side of the place: a surface that draws inside
+ * `placeWidth` still projects against its own box width, so selection finds it
+ * and neither rail is copied. */
 export interface FrameCopyOptions {
   inset?: number;
   padding?: number;
@@ -208,7 +208,7 @@ export function projectFrameCopy(surfaceId: string, width: number, renderedRows:
   const inset = options.inset ?? 0, padding = options.padding ?? 0, rail = options.rail ?? 0;
   const regions: CopyRegion[] = [];
   for (let row = 1 + padding; row < bottom - padding; row++) {
-    const start = 1 + inset, end = width - 1 - inset - rail;
+    const start = 1 + rail + inset, end = width - 1 - rail - inset;
     if (end > start) regions.push({ row, start, end });
   }
   return projectCopyRows(surfaceId, width, renderedRows.slice(0, height), revision, regions);
@@ -224,12 +224,13 @@ export function rememberFrameCopy(owner: object, surfaceId: string, width: numbe
     projectFrameCopy(surfaceId, width, renderedRows, revision, options));
 }
 
-/** Project collapsed tool rows: the left rail and its following space are
- * decoration. Blank spacer rows added between tool runs are padding. */
+/** Project collapsed tool rows: the place's left rail, the row's own left rule and
+ * the space after it are decoration. Blank spacer rows added between tool runs are
+ * padding. `rail` is the blank column kept at each side of the place. */
 export function projectRailCopy(surfaceId: string, width: number, renderedRows: readonly string[], revision: string | number, rail = 0): CopyProjection {
   const regions: CopyRegion[] = [];
   if (width > 2) renderedRows.forEach((rendered, row) => {
-    if (visibleCopyText(rendered).trim()) regions.push({ row, start: 2, end: width - rail });
+    if (visibleCopyText(rendered).trim()) regions.push({ row, start: 2 + rail, end: width - rail });
   });
   return projectCopyRows(surfaceId, width, renderedRows, revision, regions);
 }

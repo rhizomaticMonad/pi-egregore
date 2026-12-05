@@ -30,11 +30,12 @@ test("dedicated primitive entry preserves the public root API and ships its decl
   }
 });
 
-test("the place keeps one column free for the host's scrollbar", () => {
-  // A surface draws inside the place and pads the rail blank, so the host's
-  // scrollbar column is its own and no frame rule is ever repainted by it.
+test("the place keeps a rail free at each side: the scrollbar's column and its mirror", () => {
+  // A surface draws inside the place and pads both rails blank, so the host's
+  // scrollbar column is its own and no frame rule is ever repainted by it. The
+  // left rail mirrors that column, so the frame sits between equal margins.
   assert.equal(RAIL, 1);
-  assert.equal(placeWidth(80), 79);
+  assert.equal(placeWidth(80), 78);
   assert.equal(placeWidth(2), 1);
   assert.equal(placeWidth(0), 0, "a zero-width place stays zero");
   assert.equal(placeWidth(-4), 0);
@@ -43,13 +44,23 @@ test("the place keeps one column free for the host's scrollbar", () => {
   const painted = railRows(framed, 20);
   assert.ok(painted.every(row => visibleWidth(row) === 20));
   assert.equal(plain(framed[0]).at(-1), "┓");
+  assert.equal(plain(painted[0]).at(0), " ", "the left rail is blank");
+  assert.equal(plain(painted[0]).at(1), "┏", "the top-left corner sits one column in");
   assert.equal(plain(painted[0]).at(-1), " ");
   assert.equal(plain(painted[0]).at(-2), "┓", "the top-right corner sits one column in");
+  assert.equal(plain(painted.at(-1)).at(0), " ", "the bottom-left rail is blank");
+  assert.equal(plain(painted.at(-1)).at(1), "┗");
   assert.equal(plain(painted.at(-1)).at(-2), "┛");
-  for (const row of painted.slice(1, -1)) assert.equal(plain(row).at(-2), "┃", "the right rule sits one column in");
+  for (const row of painted.slice(1, -1)) {
+    assert.equal(plain(row).at(0), " ", "the left rail stays blank");
+    assert.equal(plain(row).at(1), "┃", "the left rule sits one column in");
+    assert.equal(plain(row).at(-2), "┃", "the right rule sits one column in");
+  }
   // Padding never trims a row that is already wide enough, and never adds one to an image row.
   assert.deepEqual(railRows(["x".repeat(25)], 20), ["x".repeat(25)]);
   assert.deepEqual(railRows([], 20), []);
+  assert.equal(plain(railRows(["x"], 20)[0]).at(0), " ", "a short row gains the left rail");
+  assert.equal(visibleWidth(railRows(["x"], 20)[0]), 20);
 });
 
 test("four independent optional corners, ANSI labels, CJK and input cursor", () => {

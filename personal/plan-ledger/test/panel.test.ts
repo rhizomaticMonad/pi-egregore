@@ -64,8 +64,9 @@ describe("review panel", () => {
 			const rows = view.render(width);
 			fits(rows, width);
 			if (width >= 20) {
-				assert.ok(rows[0].startsWith("┏"), `top rail at ${width}`);
-				assert.ok(rows[rows.length - 1].startsWith("┗"), `bottom rail at ${width}`);
+				assert.equal(rows[0][0], " ", `left rail at ${width}`);
+				assert.ok(rows[0].trimStart().startsWith("┏"), `top rail at ${width}`);
+				assert.ok(rows[rows.length - 1].trimStart().startsWith("┗"), `bottom rail at ${width}`);
 			}
 		}
 	});

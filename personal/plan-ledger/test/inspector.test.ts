@@ -69,8 +69,9 @@ describe("inspector", () => {
 		for (const width of [120, 96, 60, 40]) {
 			const rows = mount().panel.render(width);
 			fits(rows, width);
-			assert.ok(rows[0].startsWith("┏"), `top rail at ${width}`);
-			assert.ok(rows[rows.length - 1].startsWith("┗"), `bottom rail at ${width}`);
+			assert.equal(rows[0][0], " ", `left rail at ${width}`);
+			assert.ok(rows[0].trimStart().startsWith("┏"), `top rail at ${width}`);
+			assert.ok(rows[rows.length - 1].trimStart().startsWith("┗"), `bottom rail at ${width}`);
 		}
 	});
 
