@@ -1,8 +1,10 @@
 # Recall
 
-One press of `Escape` interrupts a run. Recall puts the prompt that started that
-run back into the Composer, above whatever you typed while the agent was
-working. Edit it, resend it, or leave it there.
+One press of `Escape` interrupts a run. Recall takes the branch back to just
+before the message that started it — the same move as `/tree` on that message
+with **No summary** — and puts the prompt back into the Composer, above whatever
+you typed while the agent was working. Edit it, resend it, or leave it there.
+Resending leaves one copy of the prompt, not two.
 
 `Shift+Escape` is the plain stop. It aborts through Pi's own handler — queued
 messages still come back — and leaves the Composer draft alone. It listens to
@@ -32,10 +34,18 @@ non-capturing overlay, so input and pi-vim stay live. It is skipped when the
 Composer's saved `motion` is `off`, the terminal is too small, or the draft is
 taller than four lines; the restore is then instant.
 
-The aborted turn stays in the transcript. Recall never rewinds, removes or edits
-the conversation. If the prompt was an image-only message there is no text to
-restore, and Recall stays quiet. A prompt that another extension transformed is
-restored as the text you typed, before that transformation.
+The abandoned attempt stays in the session file as the branch you rewound from
+— `/paths` still lists it — but it leaves the active context and the screen, so
+the turn you interrupt is the turn you undo. If the prompt was an image-only
+message there is no text to restore, and Recall stays quiet. A prompt that
+another extension transformed is restored as the text you typed, before that
+transformation. When a host cannot navigate (a non-TUI session, a refused or
+cancelled traversal) Recall only restores the text, as it always did.
+
+Pi gives tree navigation to command handlers only, so the settled abort hands
+the turn to `/recall`, this package's own command. `/recall` typed by hand
+recalls a turn that is still waiting and otherwise says there is nothing to put
+back.
 
 ## Tests
 

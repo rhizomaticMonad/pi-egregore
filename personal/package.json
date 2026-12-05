@@ -17,6 +17,6 @@
     ]
   },
   "egregoreSync": {
-    "requiredCommands": ["sid", "context", "diff", "plan", "portal", "textme"]
+    "requiredCommands": ["sid", "context", "diff", "plan", "portal", "recall", "textme"]
   }
 }

@@ -10,13 +10,26 @@ type Handler = (event: unknown, ctx: unknown) => unknown;
 type Custom = (factory: (...args: any[]) => any) => Promise<unknown>;
 type InputResult = { consume?: boolean; data?: string } | undefined;
 type InputListener = (data: string) => InputResult;
+type Entry = { id: string; type: string; message?: { role: string }; text?: string };
+type Command = { description?: string; handler: (args: string, ctx: unknown) => Promise<void> };
+/** A session tree the host can navigate, mirroring Pi's `ctx.navigateTree`. */
+type Host = { entries?: Entry[] };
 
-function harness(mode = "tui", custom?: Custom) {
+function harness(mode = "tui", custom?: Custom, host?: Host) {
 	const handlers = new Map<string, Handler>();
+	const commands = new Map<string, Command>();
+	// Pi defers work requested from `agent_settled` until every handler has finished.
+	const deferred: string[] = [];
 	const pi = {
 		on(event: string, handler: Handler) {
 			handlers.set(event, handler);
 			return () => handlers.delete(event);
+		},
+		registerCommand(name: string, options: Command) {
+			commands.set(name, options);
+		},
+		sendUserMessage(content: string) {
+			deferred.push(content);
 		},
 	};
 	recall(pi as unknown as Parameters<typeof recall>[0]);
@@ -24,6 +37,7 @@ function harness(mode = "tui", custom?: Custom) {
 	const listeners = new Set<InputListener>();
 	let aborts = 0;
 	let idle = true;
+	const notices: string[] = [];
 	const ui = {
 		text: "",
 		getEditorText() {
@@ -36,7 +50,23 @@ function harness(mode = "tui", custom?: Custom) {
 			listeners.add(handler);
 			return () => listeners.delete(handler);
 		},
+		notify(message: string) {
+			notices.push(message);
+		},
 		...(custom ? { custom } : {}),
+	};
+	const entries: Entry[] = host?.entries ?? [];
+	const navigations: { id: string; options: Record<string, unknown> | undefined }[] = [];
+	let navigationFails = false;
+	let navigationCancelled = false;
+	const navigateTree = async (id: string, options?: Record<string, unknown>) => {
+		navigations.push({ id, options });
+		if (navigationFails) throw new Error("Wait for the current response to finish before navigating the session tree.");
+		if (navigationCancelled) return { cancelled: true };
+		// Pi fills an empty Composer with the stored message text.
+		const target = entries.find((entry) => entry.id === id);
+		if (target?.text && !ui.text.trim()) ui.text = target.text;
+		return { cancelled: false };
 	};
 	const ctx = {
 		mode,
@@ -45,9 +75,32 @@ function harness(mode = "tui", custom?: Custom) {
 		abort: () => {
 			aborts += 1;
 		},
+		...(host
+			? {
+					sessionManager: {
+						getEntries: () => entries.slice(),
+						getLeafId: () => entries.at(-1)?.id ?? null,
+					},
+					navigateTree,
+				}
+			: {}),
 	};
 
+	const drain = async (): Promise<void> => {
+		while (deferred.length > 0) {
+			const text = deferred.shift()!;
+			const command = commands.get(text.slice(1).split(" ")[0]);
+			assert.ok(command, `command for ${text}`);
+			await command.handler("", ctx);
+		}
+	};
 	const emit = async (type: string, payload: Record<string, unknown> = {}) => {
+		const result = await emitParked(type, payload);
+		// Run what a settled abort asked Pi to run after the handlers finished.
+		await drain();
+		return result;
+	};
+	const emitParked = async (type: string, payload: Record<string, unknown> = {}) => {
 		const handler = handlers.get(type);
 		assert.ok(handler, `handler for ${type}`);
 		return handler({ type, ...payload }, ctx);
@@ -63,8 +116,30 @@ function harness(mode = "tui", custom?: Custom) {
 
 	return {
 		emit,
+		emitParked,
+		drain,
 		ui,
 		send,
+		entries,
+		navigations,
+		notices,
+		commands,
+		/** Append an entry the way Pi persists it: the run's message lands after `before_agent_start`. */
+		append(entry: Entry) {
+			entries.push(entry);
+		},
+		/** Run a registered command the way a person typing it would. */
+		async command(name: string, args = "") {
+			const command = commands.get(name);
+			assert.ok(command, `command ${name}`);
+			await command.handler(args, ctx);
+		},
+		failNavigation() {
+			navigationFails = true;
+		},
+		cancelNavigation() {
+			navigationCancelled = true;
+		},
 		setIdle(value: boolean) {
 			idle = value;
 		},
@@ -77,10 +152,13 @@ function harness(mode = "tui", custom?: Custom) {
 	};
 }
 
-async function start(h: ReturnType<typeof harness>, text: string) {
+async function start(h: ReturnType<typeof harness>, text: string, expanded = text) {
 	await h.emit("input", { source: "interactive", text });
-	await h.emit("before_agent_start", { messageType: "user", prompt: text });
+	await h.emit("before_agent_start", { messageType: "user", prompt: expanded });
 }
+
+/** The message Pi persists for the run that just started. */
+const userEntry = (id: string, text?: string): Entry => ({ id, type: "message", message: { role: "user" }, text });
 
 async function withMotion(value: string, run: () => Promise<void>) {
 	const dir = mkdtempSync(join(tmpdir(), "recall-motion-"));
@@ -163,6 +241,101 @@ test("stale inputs handled by another extension do not displace the current prom
 	await start(h, "real request");
 	await h.emit("agent_settled", { aborted: true });
 	assert.equal(h.ui.text, "real request");
+});
+
+test("an aborted run rewinds to the message that started it, with no summary", async () => {
+	const h = harness("tui", undefined, {});
+	await start(h, "explain the bug");
+	// Pi persists the run's own message after `before_agent_start`.
+	h.append(userEntry("u1", "explain the bug"));
+	h.append({ id: "a1", type: "message", message: { role: "assistant" } });
+	await h.emit("agent_settled", { aborted: true });
+	assert.deepEqual(h.navigations, [{ id: "u1", options: { summarize: false } }]);
+	assert.equal(h.ui.text, "explain the bug");
+});
+
+test("the rewind starts after the run's own message, not the previous turn", async () => {
+	const h = harness("tui", undefined, {});
+	h.append(userEntry("u0"));
+	h.append({ id: "a0", type: "message", message: { role: "assistant" } });
+	await start(h, "second request");
+	h.append(userEntry("u1"));
+	h.append({ id: "a1", type: "message", message: { role: "assistant" } });
+	await h.emit("agent_settled", { aborted: true });
+	assert.deepEqual(h.navigations.map((navigation) => navigation.id), ["u1"], "the earlier turn stays on the branch");
+});
+
+test("a draft typed during the run survives the rewind", async () => {
+	const h = harness("tui", undefined, {});
+	await start(h, "the interrupted request");
+	h.append(userEntry("u1", "the interrupted request"));
+	h.ui.text = "what I typed while it ran";
+	await h.emit("agent_settled", { aborted: true });
+	assert.equal(h.navigations.length, 1);
+	assert.equal(h.ui.text, "the interrupted request\n\nwhat I typed while it ran");
+});
+
+test("the typed words replace the stored message Pi puts in an empty Composer", async () => {
+	const h = harness("tui", undefined, {});
+	await start(h, "/skill:review", "# Review\n\nDo the review.");
+	h.append(userEntry("u1", "# Review\n\nDo the review."));
+	await h.emit("agent_settled", { aborted: true });
+	assert.equal(h.ui.text, "/skill:review");
+});
+
+test("a cancelled navigation leaves the branch and still returns the text", async () => {
+	const h = harness("tui", undefined, {});
+	await start(h, "abandoned");
+	h.append(userEntry("u1"));
+	h.cancelNavigation();
+	await h.emit("agent_settled", { aborted: true });
+	assert.equal(h.navigations.length, 1);
+	assert.equal(h.ui.text, "abandoned");
+});
+
+test("a refused navigation still returns the text", async () => {
+	const h = harness("tui", undefined, {});
+	await start(h, "abandoned");
+	h.append(userEntry("u1"));
+	h.failNavigation();
+	await h.emit("agent_settled", { aborted: true });
+	assert.equal(h.ui.text, "abandoned");
+});
+
+test("a completed run neither rewinds nor returns the prompt", async () => {
+	const h = harness("tui", undefined, {});
+	await start(h, "finished");
+	h.append(userEntry("u1"));
+	await h.emit("agent_settled", { aborted: false });
+	assert.equal(h.navigations.length, 0);
+	assert.equal(h.ui.text, "");
+});
+
+test("a non-TUI session does not rewind", async () => {
+	const h = harness("rpc", undefined, {});
+	await start(h, "rpc prompt");
+	h.append(userEntry("u1"));
+	await h.emit("agent_settled", { aborted: true });
+	assert.equal(h.navigations.length, 0);
+});
+
+test("the recall command says so when no turn is waiting", async () => {
+	const h = harness();
+	await h.command("recall");
+	assert.deepEqual(h.notices, ["Nothing to recall."]);
+	assert.equal(h.ui.text, "");
+});
+
+test("a new run takes the parked turn away before the recall command arrives", async () => {
+	const h = harness("tui", undefined, {});
+	await start(h, "abandoned");
+	h.append(userEntry("u1"));
+	// Pi defers the command, so a run can start in between.
+	await h.emitParked("agent_settled", { aborted: true });
+	await h.emit("agent_start");
+	await h.drain();
+	assert.equal(h.navigations.length, 0, "the settled turn is not replayed over the new run");
+	assert.equal(h.ui.text, "");
 });
 
 test("extension and RPC inputs are never restored", async () => {
@@ -263,15 +436,17 @@ test("both xterm and Kitty Shift+Escape encodings stop the run", async () => {
 });
 
 test("a Shift+Escape stop leaves the draft and does not return the prompt", async () => {
-	const h = harness();
+	const h = harness("tui", undefined, {});
 	await h.emit("session_start");
 	await start(h, "the interrupted request");
+	h.append(userEntry("u1"));
 	h.ui.text = "what I typed while it ran";
 	h.setIdle(false);
 	h.send("\x1b[27;2u");
 	h.setIdle(true);
 	await h.emit("agent_settled", { aborted: true });
 	assert.equal(h.ui.text, "what I typed while it ran");
+	assert.equal(h.navigations.length, 0, "the plain stop leaves the branch alone");
 });
 
 test("Shift+Escape while idle keeps its native meaning", async () => {
