@@ -12,7 +12,7 @@
         "extensions/pi-tasks/index.ts",
         "packages/pi-ask/extensions/questions.ts"
       ],
-      "requiredCommands": ["egregore", "composer", "tasks", "questions", "btw", "aside", "paths", "sounds", "recaps", "sid", "context", "diff", "plan", "portal", "textme"]
+      "requiredCommands": ["egregore", "composer", "tasks", "questions", "btw", "aside", "paths", "sounds", "recaps", "sid", "context", "diff", "plan", "portal", "recall", "textme"]
     },
     {
       "id": "personal",
@@ -29,7 +29,7 @@
         "personal/at-path-navigation/index.ts",
         "personal/text-me/index.ts"
       ],
-      "requiredCommands": ["sid", "context", "diff", "plan", "portal", "textme"]
+      "requiredCommands": ["sid", "context", "diff", "plan", "portal", "recall", "textme"]
     }
   ],
   "owners": [
@@ -108,6 +108,7 @@
     { "name": "diff", "owner": "pi-diff", "registrar": "personal/pi-diff/index.ts" },
     { "name": "plan", "owner": "plan-ledger", "registrar": "personal/plan-ledger/index.ts" },
     { "name": "portal", "owner": "portal", "registrar": "personal/portal/index.ts" },
+    { "name": "recall", "owner": "recall", "registrar": "personal/recall/index.ts" },
     { "name": "textme", "owner": "text-me", "registrar": "personal/text-me/index.ts" }
   ],
   "settings": [

@@ -64,7 +64,7 @@
     ]
   },
   "egregoreSync": {
-    "requiredCommands": ["egregore", "composer", "tasks", "questions", "btw", "aside", "paths", "sounds", "recaps", "sid", "context", "diff", "plan", "portal", "textme"]
+    "requiredCommands": ["egregore", "composer", "tasks", "questions", "btw", "aside", "paths", "sounds", "recaps", "sid", "context", "diff", "plan", "portal", "recall", "textme"]
   },
   "dependencies": {
     "pi-agent-contracts": "0.1.0",

@@ -16,7 +16,7 @@ test("personal package cold-loads every declared entry and command", { timeout: 
   assert.deepEqual(manifest.pi.extensions, [
     "./session-id.ts", "./context/index.ts", "./pi-diff/index.ts", "./plan-ledger/index.ts", "./portal/index.ts", "./recall/index.ts", "./at-path-navigation/index.ts", "./text-me/index.ts",
   ]);
-  assert.deepEqual(manifest.egregoreSync.requiredCommands, ["sid", "context", "diff", "plan", "portal", "textme"]);
+  assert.deepEqual(manifest.egregoreSync.requiredCommands, ["sid", "context", "diff", "plan", "portal", "recall", "textme"]);
 
   const agent = mkdtempSync(join(tmpdir(), "pi-personal-agent-"));
   const project = mkdtempSync(join(tmpdir(), "pi-personal-project-"));
@@ -29,7 +29,7 @@ test("personal package cold-loads every declared entry and command", { timeout: 
     assert.deepEqual(result.errors, []);
     assert.equal(result.extensions.length, 8);
     const commands = result.extensions.flatMap(extension => [...extension.commands.keys()]);
-    for (const name of ["sid", "context", "diff", "plan", "portal", "textme"]) assert.ok(commands.includes(name), name);
+    for (const name of ["sid", "context", "diff", "plan", "portal", "recall", "textme"]) assert.ok(commands.includes(name), name);
   } finally {
     if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previous;
