@@ -27,3 +27,4 @@ backups/
 web-search-cache/
 *.pem
 *.key
+__pycache__/
