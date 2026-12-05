@@ -49,6 +49,13 @@ function checkGraph(plan: Plan) {
   plan.tasks.forEach((t) => visit(t.id));
   if (plan.tasks.filter((t) => t.status === "active").length > 1) throw new Error("Keep one focus task active. Finish, pause, or block the current one first.");
 }
+/** Active and done work certifies its prerequisites. The mutation guard reports only
+ * newly introduced violations, so a snapshot written before the guard stays readable
+ * and editable; restoring is never a silent rewrite. */
+function unsupported(plan: Plan): string[] {
+  const status = new Map(plan.tasks.map((t) => [t.id, t.status]));
+  return plan.tasks.filter((t) => ["active", "done"].includes(t.status) && t.dependsOn.some((id) => status.get(id) !== "done")).map((t) => t.id);
+}
 /** Atomic, explicit transitions; no auto-start, destructive toggle, or automatic execution. */
 export function mutate(base: Plan, revision: string, mutation: Mutation, actor: "agent" | "user", now = Date.now()): Plan {
   if (revision !== base.revision) throw new Error("The plan changed. Read tasks again before updating; preserve the user's edits.");
@@ -105,6 +112,9 @@ export function mutate(base: Plan, revision: string, mutation: Mutation, actor: 
     task.updatedBy = actor; task.updatedAt = now;
   }
   checkGraph(plan);
+  const previouslyUnsupported = new Set(unsupported(base));
+  const introduced = unsupported(plan).filter((id) => !previouslyUnsupported.has(id));
+  if (introduced.length) throw new Error(`Unfinished dependencies for ${introduced.join(", ")}. Finish the prerequisite first, revise dependsOn, or pause that task.`);
   if (JSON.stringify(plan).length > 400_000) throw new Error("Task snapshot is too large; shorten notes or start a new plan.");
   plan.revision = randomUUID();
   return plan;

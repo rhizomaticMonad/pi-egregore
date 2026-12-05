@@ -100,6 +100,23 @@ test("focus dock wraps Unicode within its line budget without unused padding", (
   assert.equal(layoutDock({ ...snapshot, rows: [{ text: "One" }, { text: "Two" }, { text: "Three" }] }, 40, 7).length, 3);
 });
 
+test("finished work cannot lose its prerequisites after the fact", () => {
+  let p = emptyPlan();
+  p = mutate(p, p.revision, { op: "add", items: [{ title: "Read source" }, { title: "Verify behaviour", dependsOn: ["t1"] }] }, "agent", 1);
+  p = mutate(p, p.revision, { op: "update", id: "t1", changes: { status: "done", note: "Source read" } }, "agent", 2);
+  p = mutate(p, p.revision, { op: "update", id: "t2", changes: { status: "active" } }, "agent", 3);
+  assert.equal(p.tasks[1].status, "active");
+  assert.throws(() => mutate(p, p.revision, { op: "update", id: "t1", changes: { status: "pending" } }, "agent", 4),
+    /Unfinished dependencies/, "reverting a prerequisite would leave the active task unsupported");
+  assert.equal(p.tasks[0].status, "done", "the rejected transition leaves the plan unchanged");
+  assert.deepEqual(restorePlan(p), p);
+  // A snapshot written before this guard stays readable; it is not rewritten on read.
+  const legacy = structuredClone(p);
+  legacy.tasks[0].status = "pending";
+  legacy.revision = "legacy-snapshot";
+  assert.doesNotThrow(() => restorePlan(legacy), "legacy data is readable, not silently repaired or rejected");
+});
+
 test("standalone task extension loads through the real host with no Egregore dependency", async () => {
   const result = await loadExtensions([join(source, "index.ts")], source);
   assert.deepEqual(result.errors, []);

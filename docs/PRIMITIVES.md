@@ -67,8 +67,10 @@ Consumers validate with `isQuestionSnapshot` and `isTaskCatalogue` and filter on
 
 An answer reaches the agent as a custom **message**, `customType: "pi-ask:answer-v1"`,
 with `{ triggerTurn: true, deliverAs: "steer" }`, `display: true`, and
-`details: { label, question, id, submissionRevision }`. The `submissionRevision`
-is what distinguishes a fresh submission from an already-delivered one.
+`details: { version: 2, questions, submissions }`, where each submission is
+`{ id, submissionRevision }`. Older messages carry `{ label, question, id,
+submissionRevision }` and remain readable. The `submissionRevision` distinguishes a
+fresh submission from an already-delivered one.
 `pi-ask:posted-v1` entries persist the question book; `pi-ask:posted-context-v1`
 is hidden context, never a user message.
 
@@ -84,17 +86,26 @@ with the current revisions. Only the person can answer or skip.
 
 ### Stage machine
 
-`awaiting → submitted → delivered → applied`, with `withdrawn` and `replaced`
-reachable from any unresolved stage (`awaiting | submitted | delivered`).
+`awaiting → submitted → delivered → applied`. A saved draft keeps a question
+`awaiting`; `withdrawn` and `replaced` are reachable from `awaiting` only.
 
 | Transition | Guard |
 | --- | --- |
 | new → `awaiting` | `post` |
-| `awaiting` → `submitted` | a response exists; `submissionRevision = revision + 1` |
+| `awaiting` → `awaiting` | `draft` saves the validated draft; revision increments |
+| `awaiting` → `awaiting` | `needed` escalates an unresolved deferred question to blocking |
+| `awaiting` → `submitted` | a response exists; `submissionRevision = revision + 1`; draft is dropped |
 | `submitted` → `delivered` | the message was delivered |
 | `delivered` → `applied` | response status is `answered` and a consequence is recorded |
-| unresolved → `replaced` | a replacement question is posted, `replacementId` points forward |
-| unresolved → `withdrawn` | a reason is recorded |
+| `awaiting` → `replaced` | a replacement question is posted, `replacementId` points forward |
+| `awaiting` → `withdrawn` | a reason is recorded |
+
+A final question never retains an editable draft. Once a response is recorded,
+`withdraw` and `replace` are rejected: deliver it, or leave the question open.
+A legacy record with a response on a final stage remains readable; a record that
+already contains a final draft fails validation and needs a branch change or an
+explicit migration. The transitions are not accepted again. `unresolved` means
+`awaiting | submitted`; a delivered answer is resolved.
 
 **Skipped, clarification and unavailable are not approval.** The skip text says
 the answer "remains unknown, not agreement or consent"; only a delivered

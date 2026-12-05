@@ -16,7 +16,7 @@ const InputSchema = Type.Object({ question: Type.String({ minLength: 1, maxLengt
   urgency: Type.Union([Type.Literal('blocking'), Type.Literal('deferred')]), why: Type.String({ minLength: 1, maxLength: 1200 }),
   boundary: Type.String({ minLength: 1, maxLength: 1200, description: 'What waits and what authorized independent work may continue.' }),
   planId: Type.Optional(Type.String()), taskIds: Type.Optional(Type.Array(Type.String(), { maxItems: 20 })) });
-const Params = Type.Object({ op: Type.Union(['post', 'list', 'withdraw', 'replace'].map(v => Type.Literal(v))),
+const Params = Type.Object({ op: Type.Union(['post', 'list', 'apply', 'withdraw', 'replace'].map(v => Type.Literal(v))),
   question: Type.Optional(InputSchema), id: Type.Optional(Type.String()), revision: Type.Optional(Type.Integer({ minimum: 1 })),
   reason: Type.Optional(Type.String({ maxLength: 2000, description: 'Why the question is withdrawn or replaced.' })),
   offset: Type.Optional(Type.Integer({ minimum: 0 })), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })) });
@@ -42,6 +42,9 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
   const announced = new Map<string, { revision: number; definition: string }>();
   const definitionKey = (q: PostedQuestion) => JSON.stringify([q.definition.question, q.definition.details, q.definition.mode,
     q.definition.options, q.urgency, q.boundary, q.planId, q.taskIds]);
+  /** Offered means "this question, as the person last saw it". A saved draft or a new
+   * revision is not a new question; a rework (new id) or an urgency change still re-offers. */
+  const offerKey = (q: PostedQuestion) => `${q.id}:${definitionKey(q)}`;
   const sid = () => ctx?.sessionManager.getSessionId();
   const fallback = () => {
     if (ctx?.mode !== 'tui') return;
@@ -149,7 +152,7 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
         if (asked && asked.state !== 'awaiting') { await postedOutcomeUI(context, structuredClone(asked), bindClose); return; }
         const opened = waiting();
         if (!opened.length) { context.ui.notify('No questions are waiting on you.', 'info'); return; }
-        for (const q of opened) if (q.urgency === 'blocking') offered.add(`${q.id}:${q.revision}`);
+        for (const q of opened) if (q.urgency === 'blocking') offered.add(offerKey(q));
         const views = opened.map(q => structuredClone(q));
         // A question is still answerable while it awaits with the same wording; urgency may advance.
         const current = (index: number) => {
@@ -211,9 +214,9 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
    * or another surface owns the screen; then a notice points at the shortcut instead. */
   const offerBlocking = (context: ExtensionContext) => {
     if (!ctx || fault || busy || context.mode !== 'tui' || context.sessionManager.getSessionId() !== sid()) return;
-    const fresh = waiting().filter(q => q.urgency === 'blocking' && !offered.has(`${q.id}:${q.revision}`));
+    const fresh = waiting().filter(q => q.urgency === 'blocking' && !offered.has(offerKey(q)));
     if (!fresh.length) return;
-    for (const q of fresh) offered.add(`${q.id}:${q.revision}`);
+    for (const q of fresh) offered.add(offerKey(q));
     let typing = false;
     try { typing = !!context.ui.getEditorText?.().trim(); } catch { /* no editor text API: treat as idle */ }
     if (typing || otherInteractions.size) {

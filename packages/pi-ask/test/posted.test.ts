@@ -36,6 +36,24 @@ test('posted questions persist distinct states; notes and boundary survive appli
   assert.deepEqual(restorePostedBook(b), b); assert.equal(initial.questions[0].state, 'awaiting');
   assert.throws(() => change(b, { op: 'apply', reason: 'Duplicate' }), /delivered answer/);
 });
+test('the public question_queue schema exposes every documented transition, including apply', async () => {
+  const h = harness(); await h.emit('session_start');
+  const ops = h.tools.get('question_queue').parameters.properties.op.anyOf;
+  for (const op of ['post', 'list', 'apply', 'withdraw', 'replace']) assert.ok(ops.some((entry: any) => entry.const === op), `schema exposes ${op}`);
+});
+
+test('a recorded answer cannot be withdrawn or replaced before it is delivered', () => {
+  let b = postQuestion(emptyPostedBook(), { ...input, urgency: 'deferred' });
+  b = change(b, { op: 'submit', response });
+  assert.throws(() => change(b, { op: 'withdraw', reason: 'Scope changed' }), /already recorded/);
+  assert.throws(() => change(b, { op: 'replace', reason: 'Scope changed', input: { ...input, question: 'New wording?' } }), /already recorded/);
+  assert.equal(b.questions[0].state, 'submitted');
+  assert.equal(b.questions[0].response!.answers[0].answer, 'Keep it local', 'the recorded answer is preserved');
+  b = change(b, { op: 'needed', reason: 'The linked boundary is now blocking' });
+  assert.equal(b.questions[0].urgency, 'blocking', 'an answer can still become needed now; that is not a withdrawal');
+  assert.deepEqual(restorePostedBook(b), b);
+});
+
 test('needed-now escalation keeps the original submission identity and preserves the answer', () => {
   let b = postQuestion(emptyPostedBook(), { ...input, urgency: 'deferred', planId: 'p1', taskIds: ['t1'] });
   b = change(b, { op: 'submit', response }); const submitted = structuredClone(b.questions[0]);
@@ -75,6 +93,20 @@ test('future/malformed history and invalid links, choices, answers, or drafts fa
   assert.throws(() => change(b, { op: 'submit', response: { status: 'answered', answers: [{ questionIndex: 0, answer: { type: 'option', label: 'Fake', value: 'fake', index: 0 } }] } }), /original choice/);
   assert.throws(() => change(b, { op: 'submit', response: { ...response, answers: [{ questionIndex: 0, answer: 'a'.repeat(140000) }] } }), /oversized/);
 });
+test('withdrawing or replacing a question drops its editable draft so its own history still restores', () => {
+  const draft = { textBuffer: 'half typed', otherText: '', note: 'note', selected: [], answer: null, committed: false, skipped: false };
+  for (const action of [
+    { op: 'withdraw' as const, reason: 'No longer applies' },
+    { op: 'replace' as const, reason: 'Reworked wording', input: { ...input, question: 'Which handoff?' } },
+  ]) {
+    let b = postQuestion(emptyPostedBook(), input);
+    b = changeQuestion(b, 'q1', b.questions[0].revision, { op: 'draft', draft });
+    b = change(b, action);
+    assert.equal(b.questions[0].state, action.op === 'withdraw' ? 'withdrawn' : 'replaced');
+    assert.equal(b.questions[0].draft, undefined, `${action.op}: a final question cannot retain an editable draft`);
+    assert.deepEqual(restorePostedBook(b), b, `${action.op}: persisted history remains readable`);
+  }
+});
 test('durable drafts restore unsubmitted text, custom selections and note input', () => {
   const tui: any = { terminal: { rows: 40 }, requestRender() {} };
   const q = { question: 'Why?', mode: 'text' as const, options: [] };
@@ -104,7 +136,7 @@ function harness(mode = 'tui') {
   registerPostedQuestions(pi, fn => fn());
   const emit = async (k: string, d: any = {}) => { let result: any; for (const fn of hooks.get(k) ?? []) result = await fn(d, ctx) ?? result; return result; };
   const call = (p: any) => tools.get('question_queue').execute('test', p, undefined, undefined, ctx);
-  return { pi, ctx, entries, messages, forms, notices, widgets, emit, call, commands, shortcuts, type(text: string) { editorText = text; }, branch(b: any[]) { branch = b; }, fail() { fail = true; } };
+  return { pi, ctx, entries, messages, forms, notices, widgets, tools, emit, call, commands, shortcuts, type(text: string) { editorText = text; }, branch(b: any[]) { branch = b; }, fail() { fail = true; } };
 }
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 test('inbox to sheet: a note goes in first, then choosing the option sends at once with one-based choices',async()=>{
@@ -393,12 +425,33 @@ test('a blocking question opens itself once when the agent stops, but never whil
   idle.forms[0].component.handleInput('\x1b'); await tick();
   await idle.emit('agent_end'); await tick();
   assert.equal(idle.forms.length, 1, 'closing it is respected: no re-pop on the next turn');
+  const drafted = harness(); await drafted.emit('session_start');
+  await drafted.call({ op: 'post', question: input });
+  await drafted.emit('agent_end'); await tick();
+  drafted.forms[0].component.handleInput('A draft I am keeping');
+  drafted.forms[0].component.handleInput('\x1b'); drafted.forms[0].component.handleInput('\x1b');
+  await tick(); await tick();
+  await drafted.emit('agent_end'); await tick();
+  assert.equal(drafted.forms.length, 1, 'closing with a saved draft is still respected: no re-pop on the next turn');
 
   const busy = harness(); await busy.emit('session_start');
   busy.pi.events.emit(POSTED.interaction, { version: 1, sessionId: 'posted-test', id: 'pi-tasks:browser', active: true });
   await busy.call({ op: 'post', question: input });
   await busy.emit('agent_end'); await tick();
   assert.equal(busy.forms.length, 0, 'another open panel is not covered');
+});
+
+test('reworking a drafted question keeps the question history readable across a compact', async () => {
+  const h = harness(); await h.emit('session_start'); await h.call({ op: 'post', question: input });
+  const opening = h.commands.get('questions').handler('q1', h.ctx); await tick();
+  const f = h.forms.at(-1).component;
+  f.handleInput('A draft before rework'); f.handleInput('\x1b'); f.handleInput('\x1b'); await opening;
+  const current = h.entries.filter(e => e.customType === POSTED_ENTRY).at(-1).data.questions[0];
+  assert.equal(current.draft.textBuffer, 'A draft before rework');
+  await h.call({ op: 'replace', id: 'q1', revision: current.revision, reason: 'Rework the wording', question: { ...input, question: 'Which handoff?' } });
+  await h.emit('session_compact');
+  assert.deepEqual(h.notices, [], 'the record written by replace must pass its own validator');
+  assert.equal(h.entries.filter(e => e.customType === POSTED_ENTRY).at(-1).data.questions[1].state, 'awaiting');
 });
 
 test('the answer card groups a sheet and labels each answer in accent, without delivery wording', () => {

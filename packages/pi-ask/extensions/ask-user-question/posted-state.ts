@@ -119,14 +119,21 @@ export function changeQuestion(book: PostedBook, id: string, revision: number, a
     if (q.state !== 'delivered' || q.response?.status !== 'answered') throw new Error('Only a delivered answer can be reported applied; skips and clarification are not consent');
     q.consequence = text(action.reason, 'application consequence', 2000); q.state = 'applied';
   } else if (action.op === 'withdraw' || action.op === 'replace') {
-    if (!unresolved(projectQuestion(q))) throw new Error('Question already has a final disposition');
+    if (q.state !== 'awaiting') throw new Error(q.response
+      ? 'The answer was already recorded; deliver it or leave the question open. Withdrawing would discard the person\'s words.'
+      : 'Question already has a final disposition');
     q.consequence = text(action.reason, 'disposition reason', 2000);
     if (action.op === 'replace') {
       const replacement = postQuestion(next, action.input, now); next.questions = replacement.questions; next.nextId = replacement.nextId;
       const original = next.questions.find(x => x.id === id)!; original.replacementId = next.questions.at(-1)!.id; original.state = 'replaced';
     } else q.state = 'withdrawn';
   }
-  const changed = next.questions.find(q => q.id === id)!; changed.revision++; changed.updatedAt = now;
+  const changed = next.questions.find(q => q.id === id)!;
+  // A question that has left `awaiting` is not an editable draft any more. The persisted
+  // validator rejects that combination, so dropping it here keeps this record readable after
+  // a reload, branch switch or compaction. Drafts survive on awaiting questions only.
+  if (changed.state !== 'awaiting') delete changed.draft;
+  changed.revision++; changed.updatedAt = now;
   next.revision = randomUUID(); return boundBook(next);
 }
 export function projectQuestion(q: PostedQuestion): QuestionProjection {
