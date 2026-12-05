@@ -8,10 +8,13 @@
 
 import { randomUUID } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { Type, type Static } from "typebox";
 import {
 	QUESTION_ATTENTION, isAttentionAck, isAttentionUpdate, type AttentionAck, type AttentionQuestion, type AttentionUpdate,
 } from "pi-agent-contracts/attention";
+import { MAX_TEXT, isTextMeMessage, type TextMeMessage } from "../../ops/text-me/message.mjs";
 import { CLIENT_CONFIG, readClientConfig } from "./config.ts";
+import { readImageAttachment, textMeUnavailable } from "./attachment.ts";
 import {
 	formatDuration, formatInboundQuestion, parseBatchLines, parseChatPrefix, questionRevision, summarize,
 	type ClientConfig, type GatewayReply,
@@ -33,6 +36,12 @@ interface PendingAck {
 	chatText?: string;
 }
 
+interface PendingMessage {
+	timer: ReturnType<typeof setTimeout>;
+	resolve: (messageId: string | null) => void;
+	reject: (error: Error) => void;
+}
+
 export default function textMe(pi: ExtensionAPI) {
 	let ctx: ExtensionContext | undefined;
 	let config: ClientConfig | undefined;
@@ -49,6 +58,7 @@ export default function textMe(pi: ExtensionAPI) {
 	let sentQuestions = new Set<string>();
 	let outbox: string[] = [];
 	let pendingAcks = new Map<string, PendingAck>();
+	let pendingMessages = new Map<string, PendingMessage>();
 	let lastError: string | undefined;
 	let runStartedAt = 0;
 	let lastAssistantText = "";
@@ -120,13 +130,23 @@ export default function textMe(pi: ExtensionAPI) {
 			if (socket !== ws) return;
 			socket = undefined;
 			connected = false;
+			rejectPendingMessages("Text-me disconnected before the gateway confirmed the message.");
 			if (enabled && !userClosed) scheduleReconnect();
 		};
+	}
+
+	function rejectPendingMessages(message: string): void {
+		for (const pending of pendingMessages.values()) {
+			clearTimeout(pending.timer);
+			pending.reject(new Error(message));
+		}
+		pendingMessages.clear();
 	}
 
 	function closeSocket(): void {
 		userClosed = true;
 		if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = undefined; }
+		rejectPendingMessages("Text-me disconnected before the gateway confirmed the message.");
 		try { socket?.close(); } catch { /* already closed */ }
 		socket = undefined;
 		connected = false;
@@ -150,8 +170,44 @@ export default function textMe(pi: ExtensionAPI) {
 			return;
 		}
 		if (value.type === "reply") { handleReply(value as GatewayReply); return; }
-		if (value.type === "error") { lastError = typeof value.message === "string" ? value.message : "Gateway error."; return; }
-		// pong and sent acknowledgements need no action.
+		if (value.type === "sent") {
+			const pending = typeof value.id === "string" ? pendingMessages.get(value.id) : undefined;
+			if (pending) {
+				clearTimeout(pending.timer);
+				pendingMessages.delete(value.id);
+				pending.resolve(typeof value.messageId === "string" ? value.messageId : null);
+			}
+			return;
+		}
+		if (value.type === "error") {
+			const pending = typeof value.id === "string" ? pendingMessages.get(value.id) : undefined;
+			if (pending) {
+				clearTimeout(pending.timer);
+				pendingMessages.delete(value.id);
+				pending.reject(new Error(typeof value.message === "string" ? value.message : "The gateway rejected the message."));
+			}
+			lastError = typeof value.message === "string" ? value.message : "Gateway error.";
+			return;
+		}
+		// pong and attention acknowledgements need no action.
+	}
+
+	function requestMessage(message: TextMeMessage): Promise<string | null> {
+		const unavailable = textMeUnavailable(enabled, connected);
+		if (unavailable) return Promise.reject(new Error(unavailable));
+		if (!isTextMeMessage(message)) return Promise.reject(new Error("The text-me message is invalid."));
+		return new Promise((resolve, reject) => {
+			const timer = setTimeout(() => {
+				pendingMessages.delete(message.id);
+				reject(new Error("The gateway did not confirm the message."));
+			}, 15_000);
+			pendingMessages.set(message.id, { timer, resolve, reject });
+			if (!send(message)) {
+				clearTimeout(timer);
+				pendingMessages.delete(message.id);
+				reject(new Error("Text-me is not connected."));
+			}
+		});
 	}
 
 	function injectChat(text: string): void {
@@ -192,6 +248,8 @@ export default function textMe(pi: ExtensionAPI) {
 	function handleReply(reply: GatewayReply): void {
 		const text = String(reply.text ?? "").trim();
 		if (!text) { ack(reply.replyId, "rejected", "Reply with text."); return; }
+		// A reply to an agent-initiated text is chat, even when a question is waiting.
+		if (reply.kind === "message") { injectChat(text); ack(reply.replyId, "delivered"); return; }
 		const chat = parseChatPrefix(text);
 		if (chat !== undefined) {
 			if (!chat) { ack(reply.replyId, "rejected", "Add a message after `chat:`."); return; }
@@ -352,6 +410,41 @@ export default function textMe(pi: ExtensionAPI) {
 				return;
 			}
 			context.ui.notify("Usage: /textme [on|off|status|test]", "info");
+		},
+	});
+
+	const TEXT_ME_PARAMS = Type.Object({
+		text: Type.String({ minLength: 1, maxLength: MAX_TEXT, description: "Message to text the owner. Max 4000 characters." }),
+		image_path: Type.Optional(Type.String({ description: "PNG/JPEG/WebP screenshot path from cua-driver get_window_state/get_desktop_state (screenshot_out_file) or macOS screencapture. Omit for a text-only message." })),
+	});
+
+	pi.registerTool({
+		name: "text_me",
+		label: "Text me",
+		description: "Text the owner on iMessage. Use only when the person explicitly asks to be texted. To send a screenshot, capture the requested window with cua-driver get_window_state and its screenshot_out_file (get_desktop_state for the whole screen), or macOS screencapture as the fallback, then pass the PNG/JPEG/WebP path as image_path. Requires /textme on and a connected gateway. Never capture or attach a screenshot unless the person asked for one.",
+		promptSnippet: "Text the owner on iMessage; optional image_path sends one screenshot.",
+		promptGuidelines: [
+			"Use text_me only when the person explicitly asks to be texted.",
+			"For a screenshot, capture the exact window first with cua-driver get_window_state and its screenshot_out_file; use macOS screencapture only as the fallback.",
+			"Never capture or attach a screenshot unless the person asked for one.",
+			"Pass the screenshot as image_path and trust the tool result for whether it was sent.",
+		],
+		parameters: TEXT_ME_PARAMS,
+		annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+		async execute(_toolCallId, params: Static<typeof TEXT_ME_PARAMS>, signal, _onUpdate, context) {
+			const unavailable = textMeUnavailable(enabled, connected);
+			if (unavailable) throw new Error(unavailable);
+			if (!ctx || context.sessionManager.getSessionId() !== sessionId()) throw new Error("Text-me session changed; retry in the current session.");
+			ctx = context;
+			if (signal?.aborted) throw new Error("Text cancelled.");
+			const text = params.text.trim();
+			if (!text) throw new Error("text is required.");
+			const attachments = params.image_path ? [await readImageAttachment(params.image_path, context.cwd)] : [];
+			if (signal?.aborted) throw new Error("Text cancelled.");
+			const id = randomUUID();
+			const message: TextMeMessage = { type: "message", version: 1, id, text, ...(attachments.length ? { attachments } : {}) };
+			const messageId = await requestMessage(message);
+			return { content: [{ type: "text" as const, text: `Sent to your phone${messageId ? ` · ${messageId}` : ""}.` }], details: { id, messageId } };
 		},
 	});
 }

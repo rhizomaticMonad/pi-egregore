@@ -78,16 +78,32 @@ resumed session remembers it.
   `Reply to continue.`
 - **Question** — a blocking `consult` or posted question. The message carries
   the question, numbered options, and a reply hint.
+- **Message** — an agent-initiated `text_me` call. The caption carries the
+  session code; an optional screenshot arrives as a second iMessage. A reply is
+  injected as chat.
 - **Deferred posted questions** are not texted; they stay in the Tasks/Ask dock.
 
 Each notification begins `Pi · <machine> · <code>`. The code is stable for the
 session and is the disambiguator when several sessions are waiting.
+
+## Sending a screenshot
+
+`/textme on` also exposes the model-facing `text_me` tool. The agent captures
+the requested window with cua-driver (`get_window_state` +
+`screenshot_out_file`, or `get_desktop_state` for the whole screen) or, on
+macOS, `screencapture`; it passes the PNG, JPEG or WebP path as `image_path`.
+The tool reads one image up to 8 MB and sends the caption and image through the
+gateway. It never captures by itself, and it should only be called when you ask
+to be texted. Screenshots can contain secrets: capture only the requested
+target.
 
 ## Reply protocol
 
 - A reply to a **done** notification is sent to the agent as a real user
   message: exactly like typing in chat and pressing Enter. Slash commands are
   never expanded from a text.
+- A reply to an agent **message** is a chat message, even while a question is
+  waiting.
 - A reply to a **question** answers the waiting form. Numbers, exact labels,
   `other: …`, `skip`, and `ask: …` work. The question surface validates the
   answer and the agent receives its normal structured result.
@@ -116,6 +132,8 @@ session and is the disambiguator when several sessions are waiting.
 - Notifications are bounded; the final-answer summary is truncated. Do not use
   auto-notifications for sessions that print secrets. `/textme off` is the
   sensitive-session switch.
+- Screenshot attachments are limited to PNG, JPEG or WebP and 8 MB. The gateway
+  does not log image bytes. Only the configured owner phone is a recipient.
 - This version uses the Spectrum `app.messages` stream. If the gateway is
   offline, Photon does not replay missed inbound messages. A signed Photon
   webhook can replace the stream later; the router is transport-neutral.

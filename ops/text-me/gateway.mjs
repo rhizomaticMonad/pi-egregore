@@ -6,6 +6,7 @@ import { WebSocketServer } from "ws";
 import { expandHome, loadGatewayConfig, loadPhotonConfig, tokenFor } from "./config.mjs";
 import { Router } from "./router.mjs";
 import { createPhoton } from "./photon.mjs";
+import { MAX_FRAME_BYTES, isTextMeMessage } from "./message.mjs";
 
 /**
  * The text-me gateway owns the single Photon conversation and the routing table
@@ -33,7 +34,7 @@ export class Gateway {
 			this.photon = await this.createPhotonFn({ config: photonConfig, onMessage: message => this.onInbound(message), log: this.log });
 		}
 		await this.photon.start?.();
-		this.server = new WebSocketServer({ host: this.config.listen.host, port: this.config.listen.port });
+		this.server = new WebSocketServer({ host: this.config.listen.host, port: this.config.listen.port, maxPayload: MAX_FRAME_BYTES });
 		this.server.on("connection", socket => this.onConnection(socket));
 		await new Promise((resolvePromise, reject) => {
 			this.server.once("listening", resolvePromise);
@@ -85,7 +86,35 @@ export class Gateway {
 		if (!value || typeof value.type !== "string") return;
 		if (value.type === "ping") return this.send(socket, { type: "pong", at: Date.now() });
 		if (value.type === "attention") return this.onAttention(socket, value);
+		if (value.type === "message") return this.onMessage(socket, value);
 		if (value.type === "ack") return this.onAck(value);
+	}
+
+	/** An agent-initiated text with an optional image. Replies route like any other
+	 * notification; the client injects them as chat when no question is waiting. */
+	async onMessage(socket, value) {
+		const state = this.connections.get(socket);
+		const session = state?.sessionKey ? this.router.session(state.sessionKey) : undefined;
+		if (!session) return;
+		const id = typeof value?.id === "string" ? value.id : "";
+		if (!isTextMeMessage(value)) return this.send(socket, { type: "error", id, message: "Invalid text-me message." });
+		const key = `${session.sessionKey}:${id}`;
+		if (this.sent.has(key)) return this.send(socket, { type: "sent", id, messageId: this.sent.get(key) ?? null });
+		const text = this.router.formatMessage({
+			machine: session.machine, code: session.code, text: value.text,
+			maxChars: this.config.notify.maxChars,
+		});
+		try {
+			const sent = await this.photon.send(text, { attachments: value.attachments });
+			const messages = Array.isArray(sent?.messages) ? sent.messages : sent ? [sent] : [];
+			const ids = messages.map(message => message?.id).filter(Boolean);
+			if (ids.length) this.router.recordMessage({ sessionKey: session.sessionKey, notificationId: id, photonMessageIds: ids });
+			this.sent.set(key, ids[0] ?? null);
+			this.send(socket, { type: "sent", id, messageId: ids[0] ?? null });
+		} catch (error) {
+			this.log.error?.("text-me outbound message failed", error);
+			this.send(socket, { type: "error", id, message: "Photon did not accept the message. Check the gateway logs." });
+		}
 	}
 
 	async onAttention(socket, value) {

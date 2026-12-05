@@ -120,6 +120,24 @@ export class Router {
 		return true;
 	}
 
+	/** Format an agent-facing outbound message with the same reply code as attention. */
+	formatMessage({ machine, code, text, maxChars = 3500 }) {
+		const header = `Pi · ${clean(machine, 40) || "unknown"} · ${clean(code, 8) || "----"}`;
+		const body = clean(text, 6000);
+		const full = `${header}\n${body}`;
+		if (full.length <= maxChars) return full;
+		return `${header}\n${body.slice(0, Math.max(0, maxChars - header.length - 2)).trimEnd()}…`;
+	}
+
+	/** Record every provider message id so a reply to either the caption or the image finds the session. */
+	recordMessage({ sessionKey, notificationId, photonMessageIds }) {
+		const ids = (photonMessageIds ?? []).filter(id => typeof id === "string" && id);
+		ids.forEach((photonMessageId, index) => this.recordNotification({
+			sessionKey, notificationId: `${notificationId}:${index}`, photonMessageId, kind: "message",
+		}));
+		return ids;
+	}
+
 	format({ machine, code, title, body, footer, maxChars = 3500 }) {
 		const header = `Pi · ${clean(machine, 40) || "unknown"} · ${clean(code, 8) || "----"}`;
 		const head = clean(title, 200);

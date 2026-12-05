@@ -6,16 +6,16 @@ import { normalizePhone } from "./config.mjs";
  * `{ id, text, sender, space, message, replyToId }` records.
  */
 export async function createPhoton({ config, onMessage, log = console, sdk } = {}) {
-	let Spectrum = sdk?.Spectrum, imessage = sdk?.imessage;
+	let Spectrum = sdk?.Spectrum, imessage = sdk?.imessage, attachment = sdk?.attachment, textContent = sdk?.text;
 	if (!sdk) {
 		try {
-			({ Spectrum } = await import("@spectrum-ts/core"));
+			({ Spectrum, attachment, text: textContent } = await import("@spectrum-ts/core"));
 			({ imessage } = await import("@spectrum-ts/imessage"));
 		} catch (error) {
 			throw new Error("Photon SDK is unavailable. Run `npm ci --omit=dev` in ops/text-me, then restart the gateway.", { cause: error });
 		}
 	}
-	if (!Spectrum || !imessage) throw new Error("Photon SDK did not provide Spectrum/imessage.");
+	if (!Spectrum || !imessage || !attachment || !textContent) throw new Error("Photon SDK did not provide Spectrum/imessage/attachment/text.");
 	const app = await Spectrum({
 		projectId: config.projectId,
 		projectSecret: config.projectSecret,
@@ -29,11 +29,19 @@ export async function createPhoton({ config, onMessage, log = console, sdk } = {
 	let stopped = false;
 	let loop;
 
-	const send = async (text, { space, replyTo } = {}) => {
+	const send = async (text, { space, replyTo, attachments = [] } = {}) => {
 		const target = space ?? dm;
-		const result = replyTo && typeof replyTo.reply === "function" ? await replyTo.reply(text) : await target.send(text);
-		const message = Array.isArray(result) ? result[0] : result;
-		return { id: message?.id, message };
+		const content = attachments.length
+			? [textContent(text), ...attachments.map(item => attachment(Buffer.from(item.data, "base64"), {
+				name: item.name, mimeType: item.mimeType,
+			}))]
+			: text;
+		const result = replyTo && typeof replyTo.reply === "function"
+			? await (Array.isArray(content) ? replyTo.reply(...content) : replyTo.reply(content))
+			: await (Array.isArray(content) ? target.send(...content) : target.send(content));
+		const messages = (Array.isArray(result) ? result : [result]).filter(Boolean);
+		const message = messages[0];
+		return { id: message?.id, message, messages };
 	};
 
 	const start = () => {

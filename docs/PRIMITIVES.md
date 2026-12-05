@@ -171,6 +171,20 @@ never prompts or model output.
 | `ATTENTION.request` | `pi-portal:attention:v1:request` | consumer → portal: `AttentionRequest` |
 | `ATTENTION.update` | `pi-portal:attention:v1:update` | portal → consumers: `AttentionSnapshot` |
 
+`QUESTION_ATTENTION` is a separate data-only contract for Ask's question
+surface and the text-me gateway; it is not the portal snapshot.
+
+| Key | ID | Direction |
+| --- | --- | --- |
+| `QUESTION_ATTENTION.update` | `pi-agent-contracts:attention:v1:update` | question surface → transport: `AttentionUpdate` |
+| `QUESTION_ATTENTION.reply` | `pi-agent-contracts:attention:v1:reply` | transport → question surface: `AttentionReply` |
+| `QUESTION_ATTENTION.ack` | `pi-agent-contracts:attention:v1:ack` | question surface → transport: `AttentionAck` |
+
+The question transport validates both envelopes; a malformed or stale reply is
+rejected rather than applied. The portal's `ATTENTION` events and these events
+share the module but never the same event ID, so both surfaces can load
+together.
+
 ```ts
 AttentionSnapshot = { version: 1; sessionId: string; available: boolean; at: number;
   agents: AttentionAgent[]; counts: AttentionCounts; fault?: string }
