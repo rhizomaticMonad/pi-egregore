@@ -27,7 +27,9 @@ def command(host, via):
     if via == "rex":
         # --wait returns the remote command's exit status instead of only creating the block.
         return ["rex", "-S", host, "run", "--focus=false", "--wait", "--", "sh", "-lc", remote]
-    return ["ssh", host, remote]
+    # A login shell is not guaranteed to be POSIX (the VPS runs nushell), so hand the
+    # script to sh explicitly and quote it for whatever shell ssh starts.
+    return ["ssh", host, f"sh -lc {shlex.quote(remote)}"]
 
 
 def hosts_from(value):

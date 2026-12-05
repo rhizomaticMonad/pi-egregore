@@ -192,6 +192,7 @@ class KickTest(unittest.TestCase):
         ssh = kick.command("user@host", "ssh")
         self.assertEqual(ssh[0], "ssh")
         self.assertEqual(ssh[1], "user@host")
+        self.assertTrue(ssh[2].startswith("sh -lc "), "ssh must not depend on a POSIX login shell")
         self.assertIn("sync.py", ssh[2])
 
     def test_rejects_shell_hosts_and_reports_no_hosts(self):

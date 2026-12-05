@@ -20,6 +20,7 @@ class RemoteDevTest(unittest.TestCase):
         ssh = remote.command("user@host", "wip/portal", "ssh")
         self.assertEqual(ssh[:2], ["ssh", "-t"])
         self.assertEqual(ssh[2], "user@host")
+        self.assertTrue(ssh[3].startswith("sh -lc "), "ssh must not depend on a POSIX login shell")
         self.assertIn("pi -ne", ssh[3])
 
     def test_rejects_unsafe_names(self):

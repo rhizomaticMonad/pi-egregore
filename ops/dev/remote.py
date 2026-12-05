@@ -58,7 +58,9 @@ def command(host, branch, via):
     body = script(branch)
     if via == "rex":
         return ["rex", "-S", host, "run", "--focus=false", "--", "sh", "-lc", body]
-    return ["ssh", "-t", host, body]
+    # Run the script through sh: the login shell may be nushell or another non-POSIX
+    # shell, and this body relies on POSIX quoting and `exec`.
+    return ["ssh", "-t", host, f"sh -lc {shlex.quote(body)}"]
 
 
 def main(argv=None):
