@@ -308,17 +308,22 @@ test("real composite Tasks dock cleans frames and padding while preserving provi
     const row = f.rowOf("alpha");
     assert.equal(f.select(row, f.colOf(row, "alpha"), row, f.colOf(row, "alpha") + 5), "alpha");
 
+    // A narrow or short terminal is a phone surface: one summary line, selectable,
+    // with no checklist frame and no provider rows to copy.
     f.terminal.columns = 40; f.terminal.rows = 32; f.paint();
-    assert.ok(selectDock().includes("alpha | beta │ 界面 🧭"));
+    const compact = selectDock();
+    assert.ok(compact.includes("Plan | 界面"), compact);
+    assert.ok(!compact.includes("alpha | beta"), "the phone line does not carry the checklist");
+    assert.ok(!compact.split("\n").some(line => /^[┏┡┗┕]/.test(line)), "no frame ink in the phone line");
     f.terminal.columns = 12; f.terminal.rows = 24;
     tasks.rows = [{ text: "One | 界", tone: "accent", kind: "task" }, { text: "Two │", tone: "text", kind: "task" }];
     docks.delete("other"); state.activityRows = () => []; state.statusRows = () => [];
     f.paint();
     const narrow = selectDock();
-    // The place is one column narrower than the pane, so provider text may wrap there;
-    // what matters is that nothing is dropped and no frame ink is copied.
-    const joined = narrow.replace(/\s+/g, " ");
-    assert.ok(joined.includes("One | 界") && joined.includes("Two │"), narrow);
+    // The line truncates at extreme widths; what matters is that it stays selectable
+    // and keeps native input untouched.
+    assert.ok(narrow.replace(/\s+/g, " ").length > 0, narrow);
+    assert.ok(!narrow.split("\n").some(line => /^[┏┡┗┕]/.test(line)), narrow);
     f.terminal.columns = 90; f.terminal.rows = 40; f.paint(); selectDock(); dock.render(30); f.fallback();
     assert.equal(f.native.getValue(), "Native draft | unchanged");
   } finally { f.stop(); }

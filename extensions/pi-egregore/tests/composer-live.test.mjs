@@ -466,6 +466,40 @@ test("the dock shows the plan title, open work and one summary without changing 
   assert.deepEqual(snapshot, saved);
 });
 
+test("a phone dock folds to one line and yields every row while a question waits", () => {
+  const egregore = state();
+  const snapshot = { id: "pi-tasks", title: "Phone work", summary: "1 waiting on you · 0 of 4 done", hint: "Alt+A answer",
+    rows: [{ text: "? Which boundary?", tone: "warning", kind: "question", ref: "q1" },
+      { text: "○ First task", tone: "muted", kind: "task" }] };
+  const tui = { terminal: { rows: 44 }, requestRender() {} };
+  const opened = [];
+  const dock = () => createDock(tui, () => ctx, egregore, new Map([["pi-tasks", snapshot]]), () => false, () => 5000, id => opened.push(id));
+
+  const phone = dock().render(48).map(plain).filter(row => row.trim());
+  assert.equal(phone.length, 1, "a phone shows one line");
+  assert.match(phone[0], /\? Which boundary\?/, "the waiting question leads");
+  assert.doesNotMatch(phone[0], /┏/, "the checklist frame is gone");
+  // The line stays a tap target for the question it names (targets are built by render).
+  const view = dock();
+  view.render(48);
+  view.handleMouse({ type: "press", button: "left", y: 0, x: 3, width: 48, height: 1 });
+  view.handleMouse({ type: "click", button: "left", y: 0, x: 3, width: 48, height: 1 });
+  assert.deepEqual(opened, ["q1"]);
+
+  tui.terminal.rows = 40;
+  const roomy = dock().render(120).map(plain);
+  assert.ok(roomy.some(row => row.includes("┏ Phone work")), "wide terminals keep the framed checklist");
+  assert.ok(roomy.some(row => row.includes("○ First task")), "and its rows");
+
+  egregore.promptDepth = 1; egregore.tools.set("call-1", "consult");
+  assert.deepEqual(dock().render(120), [], "a waiting question owns the screen");
+  assert.deepEqual(dock().render(48), []);
+  egregore.promptDepth = 0; egregore.tools.clear();
+  const resumed = dock().render(48).map(plain).filter(row => row.trim());
+  assert.equal(resumed.length, 1, "the compact line returns after the question closes");
+  assert.match(resumed[0], /Which boundary\?/, "and still leads with the waiting question");
+});
+
 test("a quick double Escape on an empty, idle Composer opens /paths; the first Escape still reaches Pi", () => {
   const egregore = state(); let opened = 0, now = 10000, escapes = 0;
   egregore.openPaths = () => { opened++; };
