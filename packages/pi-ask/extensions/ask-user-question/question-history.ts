@@ -124,7 +124,7 @@ function answerRows(questions: any[], details: any, result: any, theme: any, wid
     if (details?.clarification && (!batch || details.activeQuestionIndex === index)) {
       notes.push(...wrapNote(`You asked: ${details.clarification}`, line => theme.fg("muted", line)));
     }
-    rows.push(...toolRows({ theme, width, marker: "?", markerColor: accent, railColor: accent, name: theme.style("Asked", { fg: accent, bold: true }), nameWidth: 5, bold: false,
+    rows.push(...toolRows({ theme, width, marker: "?", markerColor: accent, railColor: accent, name: theme.style("Asked", { fg: accent, bold: true }), nameWidth: 8, bold: false,
       target: theme.fg("text", sanitizeDisplayText(q?.question || "Question").replace(/\s+/g, " ")),
       detail: status ? theme.fg("muted", status) : "", notes }));
   });

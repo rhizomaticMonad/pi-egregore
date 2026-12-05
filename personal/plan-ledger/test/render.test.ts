@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { visibleWidth } from "../text.ts";
 import { createDoc } from "../ledger.ts";
 import { executionPrompt } from "../prompt.ts";
-import { executionRows, parseExecutionPrompt, stateEntryRows, toolCallRows, toolResultRows, type ToolDetails } from "../render.ts";
+import { executionRows, parseExecutionPrompt, rowComponent, stateEntryRows, toolCallRows, toolResultRows, type ToolDetails } from "../render.ts";
 
 const NOW = "2025-11-30T13:10:00.000Z";
 const GOAL = "Rotate refresh tokens behind a frozen clock so a session survives a provider outage.";
@@ -78,7 +78,7 @@ describe("tool rows", () => {
 		};
 		const collapsed = toolResultRows(details, 80, false);
 		assert.equal(collapsed.length, 1);
-		assert.match(collapsed[0], /✓ F12\s+finding/);
+		assert.match(collapsed[0], /✓ Finding\s+F12 · The guard matches path segments/);
 		fits(collapsed, 80);
 
 		const expanded = toolResultRows(details, 80, true);
@@ -87,23 +87,27 @@ describe("tool rows", () => {
 		fits(expanded, 80);
 	});
 
-	test("each tool state gets its own marker", () => {
+	test("each tool state gets its own marker and verb", () => {
 		const step = toolResultRows({ tool: "plan_step", ok: true, stepId: "S3", verb: "started" }, 80, false);
-		assert.match(step[0], /◉ S3\s+started/);
+		assert.match(step[0], /◉ Started\s+S3/);
+		const done = toolResultRows({ tool: "plan_step", ok: true, stepId: "S3", verb: "done", evidence: "9 passed" }, 80, false);
+		assert.match(done[0], /✓ Done\s+S3 · 9 passed/);
+		const blocked = toolResultRows({ tool: "plan_step", ok: true, stepId: "S5", verb: "blocked", reason: "Needs the staging key" }, 80, false);
+		assert.match(blocked[0], /! Blocked\s+S5 · Needs the staging key/);
 		const proposed = toolResultRows({ tool: "plan_propose", ok: true, detail: "6 steps" }, 80, false);
 		assert.match(proposed[0], /◆ Plan\s+proposed\s+6 steps/);
 		const asked = toolResultRows({ tool: "plan_ask", ok: true, entryId: "Q2", detail: "which store?" }, 80, false);
-		assert.match(asked[0], /\? Question\s+Q2/);
+		assert.match(asked[0], /\? Asked\s+Q2 · which store\?/);
 		const read = toolResultRows({ tool: "plan_read", ok: true, detail: "steps" }, 80, false);
-		assert.match(read[0], /◆ Plan\s+read · steps/);
+		assert.match(read[0], /◆ Read\s+plan · steps/);
 	});
 
 	test("a running call reads as an action, not the raw tool name", () => {
 		const read = toolCallRows("plan_read", { section: "steps" }, 80);
-		assert.match(read[0], /◉ Plan\s+read · steps/);
+		assert.match(read[0], /◉ Reading\s+plan · steps/);
 		assert.ok(!read[0].includes("plan_read"));
 		const append = toolCallRows("plan_append", { kind: "finding", body: "src/queue.ts:40 owns the queue" }, 80);
-		assert.match(append[0], /◉ Plan\s+recording finding/);
+		assert.match(append[0], /◉ Recording\s+finding/);
 		assert.match(append.join("\n"), /src\/queue\.ts:40/);
 		for (const row of [...read, ...append]) fits([row], 80);
 	});
@@ -117,6 +121,13 @@ describe("tool rows", () => {
 
 	test("missing details render nothing rather than a broken row", () => {
 		assert.deepEqual(toolResultRows(undefined, 80, false), []);
+	});
+
+	test("the component draws inside the shared place rail", () => {
+		const component = rowComponent((width) => toolResultRows({ tool: "plan_append", ok: true, entryId: "F12", verb: "finding", detail: "guard.ts:196" }, width, false));
+		const row = component.render(80)[0]!.replace(/\x1b\[[0-9;:]*m/g, "");
+		assert.ok(row.startsWith(" ┃ ✓ Finding"), row);
+		assert.ok(visibleWidth(row) <= 80);
 	});
 });
 

@@ -7,7 +7,7 @@
  * these render from — no renderer reads the plan file.
  */
 
-import { fitLabel, toolRows } from "./frame.ts";
+import { fitLabel, placeWidth, railRows, toolRows } from "./frame.ts";
 import { PLAN_MARKS, executionCard, toolRow, wrapText, type ToolRowInput } from "./presentation.ts";
 
 export interface RowComponent {
@@ -16,10 +16,16 @@ export interface RowComponent {
 	focused?: boolean;
 }
 
-/** Wrap a row builder as a pi Component. */
+/** Wrap a row builder as a pi Component. Draw inside the place: one blank rail
+ * stays at each side, so Plan's rows share the same left edge and scrollbar
+ * column as Egregore's transcript rows. */
 export function rowComponent(render: (width: number) => string[]): RowComponent {
 	return {
-		render,
+		render(width: number) {
+			const box = Math.max(0, Math.floor(width));
+			if (box < 4) return render(box);
+			return railRows(render(placeWidth(box)), box);
+		},
 		invalidate() {},
 	};
 }
@@ -46,21 +52,27 @@ export interface ToolDetails {
 export function toolResultRows(details: ToolDetails | undefined, width: number, expanded: boolean, result?: ToolResultLike): string[] {
 	const cells = Math.max(12, Math.floor(width));
 	if (!details) return [];
+	// The target carries the one fact that changes the next decision. An append
+	// shows the first line of what was recorded; a step shows its evidence or
+	// blocked reason. The generic `detail` remains an explicit override.
+	const outcome = details.tool === "plan_append" ? firstLine(details.body ?? "")
+		: details.tool === "plan_step" ? firstLine(details.reason || details.evidence || "")
+		: "";
 	const input: ToolRowInput = {
 		tool: details.tool,
 		ok: details.ok,
 		entryId: details.entryId,
 		verb: details.verb,
 		target: details.stepId ?? details.entryId,
-		detail: details.ok ? details.detail ?? "" : details.error ?? "failed",
+		detail: details.ok ? details.detail ?? outcome : details.error ?? "failed",
 		width: cells,
 	};
 	const rows = toolRow(input);
-	if (!details.ok && details.error) rows.push(...wrapText(details.error, cells - 4).map((line) => fitLabel(`  ${line}`, cells)));
+	if (!details.ok && details.error) rows.push(...wrapText(details.error, cells - 4).map((line) => fitLabel(`    ${line}`, cells)));
 	if (details.ok && expanded) {
 		const extra = [details.body, details.evidence, details.reason].filter(Boolean).join("\n\n");
 		if (extra) {
-			for (const line of wrapText(extra, cells - 4)) rows.push(fitLabel(`  ${line}`, cells));
+			for (const line of wrapText(extra, cells - 4)) rows.push(fitLabel(`    ${line}`, cells));
 			rows.push("");
 		}
 		// A read has no structured body in `details`; expanding it shows the
@@ -69,7 +81,7 @@ export function toolResultRows(details: ToolDetails | undefined, width: number, 
 			const content = (result?.content ?? []).filter((part) => part.type === "text").map((part) => part.text ?? "").join("\n").trimEnd();
 			if (content) {
 				for (const line of content.split("\n")) {
-					for (const wrapped of wrapText(line, Math.max(8, cells - 4))) rows.push(fitLabel(`  ${wrapped}`, cells));
+					for (const wrapped of wrapText(line, Math.max(8, cells - 4))) rows.push(fitLabel(`    ${wrapped}`, cells));
 				}
 				rows.push("");
 			}
@@ -103,20 +115,15 @@ interface ToolResultLike {
 }
 
 const CALL_VERBS: Record<PlanToolName, string> = {
-	plan_append: "recording",
-	plan_step: "updating",
-	plan_propose: "proposing",
-	plan_ask: "asking",
-	plan_read: "reading",
+	plan_append: "Recording",
+	plan_step: "Updating",
+	plan_propose: "Proposing",
+	plan_ask: "Asking",
+	plan_read: "Reading",
 };
 
-const TOOL_LABEL: Record<PlanToolName, string> = {
-	plan_append: "Plan",
-	plan_step: "Plan",
-	plan_propose: "Plan",
-	plan_ask: "Question",
-	plan_read: "Plan",
-};
+/** The same eight-cell name column every suite tool row uses. */
+const TOOL_NAME_WIDTH = 8;
 
 function arg(args: Record<string, unknown>, key: string): string {
 	const value = args[key];
@@ -130,25 +137,24 @@ function firstLine(value: string): string {
 /** The row shown while a plan tool is running, before its result exists. */
 export function toolCallRows(tool: PlanToolName, args: Record<string, unknown>, width: number): string[] {
 	const cells = Math.max(12, Math.floor(width));
-	const name = TOOL_LABEL[tool];
-	const nameWidth = name === "Question" ? 8 : 6;
-	const row = (target: string, detail = ""): string[] =>
-		toolRows({ width: cells, marker: PLAN_MARKS.active, name, nameWidth, target, detail });
+	const name = CALL_VERBS[tool];
+	const row = (target: string, detail = "", marker: string = PLAN_MARKS.active): string[] =>
+		toolRows({ width: cells, marker, name, nameWidth: TOOL_NAME_WIDTH, target, detail });
 	switch (tool) {
 		case "plan_append":
-			return row(`${CALL_VERBS[tool]} ${arg(args, "kind") || "entry"}`, firstLine(arg(args, "body")));
+			return row(arg(args, "kind") || "entry", firstLine(arg(args, "body")));
 		case "plan_step": {
 			const id = arg(args, "id");
 			const status = arg(args, "status");
-			return row([id, status].filter(Boolean).join(" ") || CALL_VERBS[tool], firstLine(arg(args, "note") || arg(args, "evidence")));
+			return row([id, status].filter(Boolean).join(" ") || "step", firstLine(arg(args, "note") || arg(args, "evidence")));
 		}
 		case "plan_propose":
-			return row(CALL_VERBS[tool], arg(args, "title"));
+			return row(firstLine(arg(args, "title")) || "plan");
 		case "plan_ask":
-			return toolRows({ width: cells, marker: PLAN_MARKS.question, name, nameWidth, target: firstLine(arg(args, "question")) });
+			return row(firstLine(arg(args, "question")) || "question", "", PLAN_MARKS.question);
 		default: {
 			const section = arg(args, "section");
-			return row(`read${section && section !== "all" ? ` · ${section}` : ""}`);
+			return row(section && section !== "all" ? `plan · ${section}` : "plan");
 		}
 	}
 }

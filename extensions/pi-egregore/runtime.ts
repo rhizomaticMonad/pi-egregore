@@ -252,6 +252,21 @@ export default function egregore(pi: ExtensionAPI) {
         beforePaint: () => { syncEditor(); syncSentFrames(Date.now(), true); },
         enabled: () => installed,
         theme: () => current().ui.theme,
+        mcpServers: () => {
+          const servers = new Map<string, string | undefined>();
+          try {
+            if (typeof pi.getMcpServers === "function") {
+              for (const server of pi.getMcpServers()) servers.set(server.name, server.config?.description);
+            }
+          } catch { /* older host shape: fall back to tool namespaces */ }
+          try {
+            for (const tool of pi.getAllTools()) {
+              const namespace = tool.namespace;
+              if (namespace?.name?.startsWith("mcp__")) servers.set(namespace.name.slice(5), namespace.description);
+            }
+          } catch { /* no namespace metadata: leave the native listing */ }
+          return [...servers].map(([name, description]) => ({ name, ...(description ? { description } : {}) }));
+        },
       });
       return scope.guard(createHeader(current, state));
     });

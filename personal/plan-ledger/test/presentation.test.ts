@@ -184,12 +184,25 @@ describe("transcript rows", () => {
 			toolRow({ tool: "plan_step", ok: false, detail: "needs evidence", width: 70 }),
 		];
 		assert.equal(rows[0].length, 1);
-		assert.match(rows[0][0], /✓ F12\s+finding/);
-		assert.match(rows[1][0], /◉ S3\s+started/);
+		assert.match(rows[0][0], /✓ Finding\s+F12 · guard\.ts:196/);
+		assert.match(rows[1][0], /◉ Started\s+S3/);
 		assert.match(rows[2][0], /◆ Plan\s+proposed\s+6 steps/);
-		assert.match(rows[3][0], /\? Question\s+Q2/);
+		assert.match(rows[3][0], /\? Asked\s+Q2 · which store\?/);
 		assert.match(rows[4][0], /×/);
 		for (const row of rows) fits(row, 70);
+	});
+
+	test("targets share one name column across every plan state", () => {
+		const rows = [
+			toolRow({ tool: "plan_append", ok: true, entryId: "F12", verb: "finding", detail: "guard.ts:196", width: 80 }),
+			toolRow({ tool: "plan_step", ok: true, target: "S3", verb: "started", width: 80 }),
+			toolRow({ tool: "plan_propose", ok: true, detail: "6 steps", width: 80 }),
+		].flat().map((row) => row.replace(/\x1b\[[0-9;:]*m/g, ""));
+		for (const row of rows) {
+			assert.match(row, /^┃ [◉✓◆] \S/u, row);
+			assert.ok(row.slice(4, 13).trim().length > 0, `name occupies the shared column: ${row}`);
+			assert.ok(row.slice(13).trim().length > 0, `target starts at the shared column: ${row}`);
+		}
 	});
 });
 

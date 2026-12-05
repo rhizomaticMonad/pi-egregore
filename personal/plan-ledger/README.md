@@ -116,9 +116,10 @@ with per-step detail, evidence, and the ledger entries that mention the step.
 `/` searches id, title, and files; `Tab` switches panes; `↵` expands a step's
 history.
 
-**Transcript** — plan tools render as one row (`✓ F12 finding guard.ts:196`,
-`◉ S3 started`, `◆ Plan proposed · 6 steps`, `◆ Plan read · steps`), expandable in
-place. Questions use Ask's own `consult` row, not a second plan tool. The
+**Transcript** — plan tools render as one row on the shared suite rail
+(`✓ Finding F12 · guard.ts:196`, `◉ Started S3`, `◆ Plan proposed · 6 steps`,
+`◆ Read plan · steps`), expandable in place. The name column is the same eight
+cells every Tasks and Ask row uses, so targets line up across tools. Questions use Ask's own `consult` row, not a second plan tool. The
 execution prompt renders as a collapsed card (`e` expands the plan), and each
 mode transition is one dim durable row. Routine appends update the session
 state without a transcript row; only phase, identity and recovery transitions

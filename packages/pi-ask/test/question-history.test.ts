@@ -52,12 +52,18 @@ test("completed choices read as question then accented choice, with verbatim not
 test("collapsed Asked notice gives the label the same accent as the answer check", () => {
   styled.clear();
   const view = plain(questionResult(result, {}, styledTheme, { args }));
-  assert.match(view, /\? Asked Which version\?/);
+  assert.match(view, /\? Asked\s+Which version\?/);
   assert.match(view, /✓ Editable copy/);
   assert.equal(styled.get("Asked")?.bold, true);
   assert.ok(styled.get("Asked")?.fg);
   assert.equal(styled.get("✓ ")?.bold, true);
   assert.ok(styled.get("✓ ")?.fg);
+});
+
+test("the answer target starts at the same column as Tasks and Plan rows", () => {
+  const row = plain(questionResult(result, {}, styledTheme, { args })).split("\n").find((line: string) => line.includes("Asked"))!;
+  assert.match(row, /^\s*┃ \? Asked\s+Which version\?/u);
+  assert.equal(row.indexOf("Which version?"), 14, row);
 });
 
 test("free-form and custom batch answers remain verbatim without a choice marker", () => {

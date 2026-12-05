@@ -35,6 +35,7 @@ const friendlyValue = (value: string) => ({ matched: "Match frame color", quiet:
 const NATIVE_LABELS: Record<NativeCapability, string> = {
   "editor-decoration": "Editor", "message-decoration": "Messages", "tool-decoration": "Tools",
   "selection-cleaning": "Clean copy", "paint-synchronization": "Paint", "copy-flash-decoration": "Copy notice",
+  "startup-resources": "Startup listing",
 };
 const NATIVE_STATUS = { full: "Full", limited: "Limited", native: "Native" } as const;
 function nativeIntegrationControls(reports: readonly NativeCapabilityReport[]): Control[] {

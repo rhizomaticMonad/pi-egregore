@@ -29,6 +29,8 @@ Choose the path that matches what you need now. These guides cover the suite: Eg
 
 ## Understand the design
 
+- [The workbench](WORKBENCH.md): the live record of packages, owners, surfaces, tools, settings and fallbacks, plus how a new idea joins the bench.
+- [Design language](DESIGN-LANGUAGE.md): the binding laws for extension, tool, surface, settings and native-adapter work.
 - [Architecture and separate owners](ARCHITECTURE.md): why visual composition does not merge domain state or input ownership.
 - [Settings surfaces and proposed adapters](SURFACES.md): current scope versus design direction.
 - [Frame feature guide](../packages/pi-frame/FEATURE-GUIDE.md): describe a meaningful integration and its safety/lifecycle facts.

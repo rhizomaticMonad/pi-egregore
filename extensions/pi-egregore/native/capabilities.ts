@@ -7,7 +7,8 @@ export type NativeCapability =
   | "tool-decoration"
   | "selection-cleaning"
   | "paint-synchronization"
-  | "copy-flash-decoration";
+  | "copy-flash-decoration"
+  | "startup-resources";
 
 export interface NativeCapabilityReport {
   capability: NativeCapability;
@@ -38,7 +39,10 @@ export function inspectNativeCapabilities(reference: unknown): NativeCapabilityR
   const selection = !!host && hasMethod(host, "getActiveSelectionText") && hasMethod(host, "getSelectionBounds") && hasMethod(host, "getSelectionColumns");
   const paint = !!host && hasMethod(host, "render"), synchronized = !!host && hasMethod(host, "doRender");
   const flash = hasMethod(flashes, "render");
+  const children = !!host && Array.isArray((host as { children?: unknown }).children);
   return [
+    { capability: "startup-resources", status: children ? "limited" : "native",
+      ...(!children ? { reason: "Native resource container unavailable" } : { reason: "Pi's loaded-resource container is guarded; the native listing remains if its shape changes" }) },
     { capability: "selection-cleaning", status: selection ? "full" : "native", ...(!selection ? { reason: "Pi selection API unavailable" } : {}) },
     { capability: "paint-synchronization", status: paint ? synchronized ? "full" : "limited" : "native",
       ...(!paint ? { reason: "Native renderer unavailable" } : !synchronized ? { reason: "Synchronized paint hook unavailable; render preparation remains available" } : {}) },

@@ -4,6 +4,8 @@ A calmer, more legible way to work with Pi. Egregore frames the conversation aro
 
 An *egregore* is a thought-form that grows from shared attention and intention. The name describes the working relationship you build with the agent over time. It makes no claim about consciousness.
 
+This checkout is also a **workbench**. `workbench.json` records every loaded package, owner, surface, tool, command, settings authority, native adapter and fallback; [`docs/WORKBENCH.md`](docs/WORKBENCH.md) explains how a new idea joins it, and [`docs/DESIGN-LANGUAGE.md`](docs/DESIGN-LANGUAGE.md) holds the binding visual and integration laws. `npm run test:workbench` fails when the record and the loaded extensions drift apart.
+
 ## What's in the suite
 
 | Part | What it does | Guide |
@@ -28,6 +30,7 @@ Beside the suite, the checkout ships `personal/`, a private second package for p
 | Answer or revise questions | [Ask usage](packages/pi-ask/README.md#best-usage-ask-when-inquiry-is-worth-the-interruption) |
 | Look up a setting | [Settings reference](docs/SETTINGS-REVIEW.md) |
 | Change the code | [Contributing](CONTRIBUTING.md) and [architecture](docs/ARCHITECTURE.md) |
+| Add or change an extension | [The workbench](docs/WORKBENCH.md) and [design language](docs/DESIGN-LANGUAGE.md) |
 | Build your own surface | [Building a new surface](packages/pi-frame/README.md#building-a-new-surface) |
 | Build on Tasks or Ask | [Primitive contracts](docs/PRIMITIVES.md) |
 

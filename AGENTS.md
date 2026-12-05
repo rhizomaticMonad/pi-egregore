@@ -2,9 +2,15 @@
 
 This is a private, locally loaded Pi package. Before changing a surface, read `README.md`, `docs/ARCHITECTURE.md`, and its component README. Consult the installed Pi documentation and examples before changing Pi APIs or terminal UI behavior. This checkout is the suite source; the older personal Home directory was removed, while the older Tasks directory under `~/.pi/agent/extensions/` remains excluded from loading. See `docs/MIGRATION.md` for the current inventory and historical switch. Do not edit them for suite changes.
 
+## The workbench and the design law
+
+This checkout is a **workbench**: a place to bring an extension idea, see what is already loaded and how it fits, and leave a durable record of the result. Before adding or changing any extension, tool, command, surface or persisted preference, read [`docs/WORKBENCH.md`](docs/WORKBENCH.md) and [`workbench.json`](workbench.json), then [`docs/DESIGN-LANGUAGE.md`](docs/DESIGN-LANGUAGE.md). Those laws are binding; a working feature that breaks one is not ready. The workbench record and the owning guide are part of the same change as the code, not a follow-up.
+
+Use the bench before asking the person to re-explain the stack. If the record cannot answer an ownership, placement, settings or fallback question, fix the record in the same change.
+
 ## Start here
 
-Tasks organizes the work, Ask brings the person in for decisions, and Egregore and Frame present both around Pi's native editor. Read the root README for purpose, `CONTRIBUTING.md` for setup and host overrides, and `docs/ARCHITECTURE.md` for ownership. `docs/README.md` is the documentation map; `docs/POSITIONING.md` supplies product vocabulary. Distinguish implemented behavior, design intent and verified evidence.
+Tasks organizes the work, Ask brings the person in for decisions, Plan Ledger records durable planning, and Egregore and Frame present them around Pi's native editor. Read the root README for purpose, `CONTRIBUTING.md` for setup and host overrides, and `docs/ARCHITECTURE.md` for ownership. `docs/README.md` is the documentation map; `docs/POSITIONING.md` supplies product vocabulary. Distinguish implemented behavior, design intent and verified evidence.
 
 Before editing, inspect `git status --short`, the current branch and staged changes. Identify the requested outcome and the component that owns it; preserve existing work. Read the affected component guide and implementation, then make the smallest coherent change. Documentation-only work should verify claims and links; runtime changes need the relevant component tests and full suite. Do not turn a documentation request into implementation, installation or publication.
 
@@ -14,6 +20,7 @@ Before editing, inspect `git status --short`, the current branch and staged chan
 - **Egregore** (`extensions/pi-egregore`): Composer, transcript adapters, the UI host, and the `/egregore` appearance editor. Preserve Pi's native editor and the installed pi-vim instance.
 - **Tasks** (`extensions/pi-tasks`): plans, history, the `tasks` tool, and the independent no-Egregore fallback. Egregore displays sourced Tasks data; it does not create or complete plans.
 - **Ask** (`packages/pi-ask`): question/answer behavior, focus, and temporary input. Egregore hosts its visual settings room, not its answer semantics.
+- **Plan Ledger** (`personal/plan-ledger`): planning state, the append-only plan document, the `plan_*` tools, review and inspector surfaces, and the plan dock/status. Approval hands live status to Tasks; Tasks still owns the live checklist.
 - **Contracts** (`packages/pi-agent-contracts`): the data-only, versioned dock and posted-question protocols consumed through `pi-agent-contracts/dock` and `pi-agent-contracts/posted`. **Shared adapters** (`lib/`): Frame integration, the shared task frame. Keep component-specific state and lifecycle with the component that owns them.
 
 For a cross-component change, identify the **state owner, visual adapter, settings authority, and fallback** before editing. Change only the owners required by the request. Do not make Frame a global renderer or assume every surface shares the same slots or input contract.
@@ -29,7 +36,7 @@ For a cross-component change, identify the **state owner, visual adapter, settin
 
 ## Appearance and `/egregore`
 
-Read `docs/SURFACES.md` and `extensions/pi-egregore/FOOTER.md` before adding a visual setting or appearance editor. `/egregore` has Input, Tasks, Ask, Transcript, More settings and General sections. Extend the appropriate room rather than creating a competing control. The detailed supported elements and constraints live in those documents; keep them authoritative rather than duplicating their inventory here. Keep selection-to-preview correspondence across rooms: derive target rectangles from actual rendered content, highlight only affected regions, preserve semantic foregrounds, and explain unavailable targets. Hover inspection is ephemeral and must not activate controls, steal keyboard focus, edit preferences or start timers. A shared appearance entry does not authorize taking over a self-rendering tool; extension surface registration remains a proposal until its owner, validation and native fallback are implemented and tested.
+Read `docs/DESIGN-LANGUAGE.md`, `docs/SURFACES.md` and `extensions/pi-egregore/FOOTER.md` before adding a visual setting or appearance editor. `/egregore` has Input, Tasks, Ask, Transcript, More settings and General sections. Extend the appropriate room rather than creating a competing control. The detailed supported elements and constraints live in those documents; keep them authoritative rather than duplicating their inventory here. Keep selection-to-preview correspondence across rooms: derive target rectangles from actual rendered content, highlight only affected regions, preserve semantic foregrounds, and explain unavailable targets. Hover inspection is ephemeral and must not activate controls, steal keyboard focus, edit preferences or start timers. A shared appearance entry does not authorize taking over a self-rendering tool; extension surface registration remains a proposal until its owner, validation and native fallback are implemented and tested.
 
 `pi-egregore.json` is the versioned visual-preference authority for these sections; `pi-workspace.json`, then `pi-footer.json`, are read-only legacy fallbacks until the first Save. They share one Save/Undo/Discard transaction for that file. `pi-composer.json` owns Composer enablement (with a read-only `pi-home.json` fallback); `pi-tasks.json` owns Tasks enablement and standalone fallback preferences. Branch-sensitive task and run data stay in session entries. Do not introduce two live settings for the same field or claim an atomic Save across files without implementing and testing it. Validate versioned settings; do not silently overwrite malformed files or unknown newer versions.
 
@@ -54,7 +61,7 @@ Before reporting a visible change as done, open that surface in a Rex pane to th
 
 ## Verification and installation boundaries
 
-Use `npm run test:egregore`, `test:tasks`, `test:ask` or `test:frame` for the changed owner. Run relevant component tests and `npm test` for runtime suite changes; run `npm run pack:check` when packaging or dependency boundaries change. Test cold load and reload, standalone Ask, and Tasks without Egregore when affected. For terminal UI changes, check narrow/wide cell widths, Unicode/ANSI, light/dark themes, focus, Vim, mouse/keyboard, resize, and lifecycle as applicable. Distinguish automated tests, isolated terminal checks, and hands-on observations; do not claim unperformed checks.
+Use `npm run test:workbench` for any extension, tool, command, surface, settings or native-adapter change; it compares the loaded packages with `workbench.json`. Use `npm run test:egregore`, `test:tasks`, `test:ask` or `test:frame` for the changed owner. Run relevant component tests and `npm test` for runtime suite changes; run `npm run pack:check` when packaging or dependency boundaries change. Test cold load and reload, standalone Ask, and Tasks without Egregore when affected. For terminal UI changes, check narrow/wide cell widths, Unicode/ANSI, light/dark themes, focus, Vim, mouse/keyboard, resize, and lifecycle as applicable. Distinguish automated tests, isolated terminal checks, and hands-on observations; do not claim unperformed checks.
 
 ### Portable tests: `npm test` runs on Windows, Ubuntu and macOS
 

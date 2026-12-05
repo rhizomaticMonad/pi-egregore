@@ -373,18 +373,37 @@ export interface ToolRowInput {
 	theme?: FrameTheme;
 }
 
+/** Every suite row uses the same name column so targets line up across Tasks, Ask and Plan. */
+const TOOL_NAME_WIDTH = 8;
+
+const STEP_ROW: Record<string, { name: string; mark: string }> = {
+	start: { name: "Started", mark: PLAN_MARKS.active },
+	started: { name: "Started", mark: PLAN_MARKS.active },
+	done: { name: "Done", mark: PLAN_MARKS.done },
+	blocked: { name: "Blocked", mark: PLAN_MARKS.blocked },
+	superseded: { name: "Dropped", mark: PLAN_MARKS.superseded },
+	reset: { name: "Reopened", mark: PLAN_MARKS.pending },
+};
+
+function word(value: string | undefined): string {
+	const text = (value ?? "").trim();
+	return text ? text[0]!.toUpperCase() + text.slice(1).toLowerCase() : "Entry";
+}
+
+function target(id: string | undefined, detail: string | undefined): string {
+	return [id?.trim(), detail?.trim()].filter(Boolean).join(" · ");
+}
+
 export function toolRow(input: ToolRowInput): string[] {
 	const { tool, ok } = input;
-	const name = tool === "plan_ask" ? "Question" : "Plan";
-	const nameWidth = name === "Question" ? 8 : 6;
-	const marker = ok ? (tool === "plan_step" ? PLAN_MARKS.active : PLAN_MARKS.done) : PLAN_MARKS.blocked;
+	const marker = ok ? (tool === "plan_step" ? PLAN_MARKS.active : PLAN_MARKS.done) : PLAN_MARKS.error;
 	if (!ok) {
 		return toolRows({
 			theme: input.theme,
 			width: input.width,
 			marker: PLAN_MARKS.error,
-			name,
-			nameWidth,
+			name: "Plan",
+			nameWidth: TOOL_NAME_WIDTH,
 			detail: "",
 			target: fitLabel(input.detail ?? "failed", Math.max(4, input.width - 20)),
 		});
@@ -395,28 +414,28 @@ export function toolRow(input: ToolRowInput): string[] {
 				theme: input.theme,
 				width: input.width,
 				marker,
-				name: input.entryId ?? "entry",
-				nameWidth: 6,
-				target: input.verb ?? "",
-				detail: input.detail ?? "",
+				name: word(input.verb),
+				nameWidth: TOOL_NAME_WIDTH,
+				target: target(input.entryId, input.detail),
 			});
-		case "plan_step":
+		case "plan_step": {
+			const state = STEP_ROW[(input.verb ?? "").trim().toLowerCase()] ?? { name: word(input.verb), mark: marker };
 			return toolRows({
 				theme: input.theme,
 				width: input.width,
-				marker,
-				name: input.target ?? "step",
-				nameWidth: 5,
-				target: input.verb ?? "",
-				detail: input.detail ?? "",
+				marker: state.mark,
+				name: state.name,
+				nameWidth: TOOL_NAME_WIDTH,
+				target: target(input.target, input.detail),
 			});
+		}
 		case "plan_propose":
 			return toolRows({
 				theme: input.theme,
 				width: input.width,
 				marker: PLAN_MARKS.plan,
-				name,
-				nameWidth,
+				name: "Plan",
+				nameWidth: TOOL_NAME_WIDTH,
 				target: "proposed",
 				detail: input.detail ?? "",
 			});
@@ -425,21 +444,21 @@ export function toolRow(input: ToolRowInput): string[] {
 				theme: input.theme,
 				width: input.width,
 				marker: PLAN_MARKS.question,
-				name,
-				nameWidth,
-				target: [input.entryId, input.detail].filter(Boolean).join(" · "),
+				name: "Asked",
+				nameWidth: TOOL_NAME_WIDTH,
+				target: target(input.entryId, input.detail),
 			});
 		case "plan_read":
 			return toolRows({
 				theme: input.theme,
 				width: input.width,
 				marker: PLAN_MARKS.plan,
-				name,
-				nameWidth,
-				target: input.detail ? `read · ${input.detail}` : "read",
+				name: "Read",
+				nameWidth: TOOL_NAME_WIDTH,
+				target: input.detail ? `plan · ${input.detail}` : "plan",
 			});
 		default:
-			return toolRows({ theme: input.theme, width: input.width, marker, name, nameWidth, target: input.detail ?? "" });
+			return toolRows({ theme: input.theme, width: input.width, marker, name: "Plan", nameWidth: TOOL_NAME_WIDTH, target: input.detail ?? "" });
 	}
 }
 

@@ -5,11 +5,13 @@ import { installPaintGuard } from "../paint-guard.ts";
 import { inspectNativeCapabilities, type NativeCapability, type NativeCapabilityReport } from "./capabilities.ts";
 import { resolveReceiver } from "./shapes.ts";
 import { installSemanticSelection } from "./selection.ts";
+import { installStartupResources, startupRequestRender, type McpInventoryEntry, type StartupResourcesAdapter } from "./startup-resources.ts";
 
 export interface NativeHostMount {
   beforePaint: () => void;
   enabled: () => boolean;
   theme: () => Theme;
+  mcpServers?: () => McpInventoryEntry[];
 }
 
 type Cleanup = () => void;
@@ -17,9 +19,9 @@ type Registration = { capability: NativeCapability; cleanup: Cleanup };
 
 const CAPABILITIES: readonly NativeCapability[] = [
   "editor-decoration", "message-decoration", "tool-decoration",
-  "selection-cleaning", "paint-synchronization", "copy-flash-decoration",
+  "selection-cleaning", "paint-synchronization", "copy-flash-decoration", "startup-resources",
 ];
-const HOST_CAPABILITIES: readonly NativeCapability[] = ["selection-cleaning", "paint-synchronization", "copy-flash-decoration"];
+const HOST_CAPABILITIES: readonly NativeCapability[] = ["selection-cleaning", "paint-synchronization", "copy-flash-decoration", "startup-resources"];
 
 /** Private owner for every Pi-native adapter installed by Egregore. Surface
  * modules still decide what to render; this class decides mount order,
@@ -44,8 +46,21 @@ export class NativeHost {
       return;
     }
     for (const report of reports) this.reports.set(report.capability, report);
+    let startup: StartupResourcesAdapter | undefined;
     this.install("selection-cleaning", () => installSemanticSelection(reference));
-    this.install("paint-synchronization", () => installPaintGuard(renderer, options.beforePaint, options.enabled));
+    this.install("startup-resources", () => {
+      startup = installStartupResources(reference, {
+        theme: options.theme,
+        enabled: options.enabled,
+        mcpServers: options.mcpServers ?? (() => []),
+        requestRender: startupRequestRender(reference),
+      });
+      return () => { startup?.dispose(); startup = undefined; };
+    });
+    this.install("paint-synchronization", () => installPaintGuard(renderer, () => {
+      startup?.prepare();
+      options.beforePaint();
+    }, options.enabled));
     this.install("copy-flash-decoration", () => installCopyFlashFrame(reference, options.theme));
     this.mounted = true;
   }
