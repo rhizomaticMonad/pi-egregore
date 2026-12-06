@@ -122,6 +122,16 @@ test("a long free-form answer continues instead of ending in an ellipsis", () =>
 test("a free-form answer keeps its own line breaks", () => {
   const batch = { details: { status: "answered", questions: [{ question: "Explain?", mode: "text" }], answers: [{ questionIndex: 0, answer: "first line\nsecond line" }] } };
   const view = plain(questionResult(batch, {}, styledTheme, {}), 90);
-  assert.match(view, /✓ first line/);
+  assert.match(view, /first line/);
   assert.match(view, /second line/);
+});
+
+test("only a picked option carries the check; a written answer carries no choice marker", () => {
+  // The collapsed row and the expanded card agree: ✓ means "I chose this option".
+  const choice = { details: { questions: [{ question: "Fold how?", mode: "single-select" }], answers: [{ questionIndex: 0, answer: { type: "option", label: "Snap at half the floor" } }] } };
+  assert.match(plain(questionResult(choice, {}, styledTheme, {})), /┃\s+✓ Snap at half the floor/);
+  const written = { details: { status: "answered", questions: [{ question: "Explain?", mode: "text" }], answers: [{ questionIndex: 0, answer: "first line\nsecond line" }] } };
+  const collapsed = plain(questionResult(written, {}, styledTheme, {}), 90);
+  assert.doesNotMatch(collapsed, /✓/, "a typed answer is not an option you selected");
+  for (const line of collapsed.split("\n")) assert.ok(visibleWidth(line) <= 90);
 });

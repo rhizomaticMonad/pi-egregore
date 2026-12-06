@@ -110,15 +110,23 @@ function answerRows(questions: any[], details: any, result: any, theme: any, wid
   questions.forEach((q: any, index: number) => {
     const answer = batch ? details?.answers?.find((a: any) => a.questionIndex === index) : undefined;
     const value = batch ? answer?.answer : details?.answers;
-    const labels = (Array.isArray(value) ? value : value == null ? [] : [value])
+    const values = Array.isArray(value) ? value : value == null ? [] : [value];
+    const labels = values
       .map((a: any) => sanitizeDisplayText(typeof a === "string" ? a : a?.label ?? a?.value ?? "")).filter(Boolean);
+    // A check marks a choice you picked. Words you wrote are an answer, not an option,
+    // so they are shown as written rather than endorsed with a marker you never selected.
+    const mode = batch ? q?.mode : details?.mode;
+    const freeform = mode === "text" || (values.length > 0 && values.every((a: any) => typeof a === "string" || a?.type === "other" || a?.type === "text"));
+    const choice = theme.style("✓ ", { fg: accent, bold: true });
     const skipped = details?.skippedQuestionIndexes?.includes(index) || details?.status === "skipped";
     const status = labels.length ? "" : skipped ? "skipped" : details?.status === "cancelled" ? "cancelled"
       : details?.status === "unavailable" ? "unavailable" : details?.status === "clarification_requested" ? "you asked back" : "not answered";
     const note = batch ? answer?.note : details?.note;
     const notes: string[] = [];
     for (const label of labels) {
-      notes.push(...wrapNote(label, line => theme.fg("text", line), theme.style("✓ ", { fg: accent, bold: true }), "  "));
+      // A written answer has no marker cell, so its continuation stays flush with it;
+      // a choice continues under its own text, past the check.
+      notes.push(...wrapNote(label, line => theme.fg("text", line), freeform ? "" : choice));
     }
     if (note) notes.push(...wrapNote(`Note: ${note}`, line => theme.fg("muted", line)));
     if (details?.clarification && (!batch || details.activeQuestionIndex === index)) {
