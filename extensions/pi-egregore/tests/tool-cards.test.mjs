@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { writeCapture } from "./captures.mjs";
 import { jiti, source, root, theme, plain, visibleWidth } from "./host.mjs";
 const { ActivityBlocks, toolStateStyle } = await jiti.import(join(source, "activity-blocks.ts"));
+const { toolRows, placeWidth, railRows } = await jiti.import(join(source, "../../lib/frame.ts"));
 const { transcriptDefaults } = await jiti.import(join(source, "transcript-presentation.ts"));
 const host = await import(pathToFileURL(join(root, "@earendil-works/pi-coding-agent/dist/index.js")));
 const { ToolExecutionComponent } = host;
@@ -275,6 +276,36 @@ test('web tool uses transcript identity/status treatment but never matches faile
     assert.match(output(f.node), /■ cancelled/);
     assert.equal(f.node.result.content[0].text, 'stopped');
   } finally { f.blocks.dispose(); }
+});
+
+test('a self-railed suite tool keeps the run place rail at one column', () => {
+  // Tasks, Consult and the question tools draw their own rail for a native Pi host.
+  // Egregore hands them the whole box and returns their rows untouched; narrowing and
+  // railing them again here moved the rail one cell right of the tool rows beside them
+  // and cost the card two columns of text.
+  const definition = {
+    renderShell: 'self',
+    renderCall: () => new Text(''),
+    renderResult: (result, options, th) => ({ invalidate() {}, render(width) {
+      const box = width; width = placeWidth(width);
+      return railRows(toolRows({ theme: th, width, marker: '◉', markerColor: th.colors.accent, railColor: th.colors.accent,
+        name: th.fg('text', 'Started'), target: 'Verify source, nadir', detail: th.fg('dim', '1/3') }), box);
+    } }),
+  };
+  const suite = fixture('tasks', { op: 'update', id: 't2' }, textResult('{}', { plan: { tasks: [] } }), definition);
+  const native = fixture('bash', { command: 'cargo fmt' }, textResult('ok'));
+  try {
+    for (const width of [40, 60, 90]) {
+      const suiteRows = suite.node.render(width).map(plain), nativeRows = native.node.render(width).map(plain);
+      const railAt = rows => rows.find(row => row.includes('Started') || row.includes('Bash')).indexOf('┃');
+      assert.equal(railAt(suiteRows), 1, `suite rail keeps the place rail at ${width}`);
+      assert.equal(railAt(suiteRows), railAt(nativeRows), `suite and native rows share one rail at ${width}`);
+      // The suite tool gets the whole box, so its own card keeps its columns.
+      const row = suiteRows.find(row => row.includes('Started'));
+      assert.equal(visibleWidth(row), width);
+      assert.match(row, /1\/3 ?$/);
+    }
+  } finally { suite.blocks.dispose(); native.blocks.dispose(); }
 });
 
 test('web adapter leaves self-rendering, unfamiliar, and missing custom renderer shapes native', () => {

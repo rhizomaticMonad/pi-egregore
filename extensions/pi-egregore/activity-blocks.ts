@@ -1,6 +1,6 @@
 import { ToolExecutionComponent, createEditToolDefinition, createReadToolDefinition, createWriteToolDefinition, createGrepToolDefinition, createFindToolDefinition, createLsToolDefinition, getLanguageFromPath, renderDiff, type Theme } from "@earendil-works/pi-coding-agent";
 import { Text, parseColor, visibleWidth, type Component } from "@earendil-works/pi-tui";
-import { frameGlyphs, statusPreset, toolRows, type FrameStatus, fitLabel, placeWidth, railRows, RAIL } from "../../lib/frame.ts";
+import { statusPreset, toolRows, type FrameStatus, fitLabel, placeWidth, railRows, RAIL } from "../../lib/frame.ts";
 import { forgetCopyProjection, projectFrameCopy, projectRailCopy, rememberCopyProjection } from "./native/copy-projection.ts";
 import { homedir } from "node:os";
 import { composerRail, composerSurface, quietFrameLabel } from "./composer-style.ts";
@@ -28,7 +28,6 @@ export function toolStateStyle(theme: Theme, state: VisualState, attention = fal
 /** Suite tools that draw their own collapsed rows with Frame's toolRows. Pi puts a
  * spacer above every self-drawn tool; dropping it lets these rows share the rail. */
 const SUITE_ROWS = new Set(["tasks", "consult", "ask_questions", "ask_user_question", "question_queue"]);
-const plainText = (row: string) => row.replace(/\x1b\[[0-9;:]*m/g, "");
 const BUILTINS = new Set(["read", "edit", "write", "bash", "powershell", "grep", "find", "ls", "codemode"]);
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" ? value as Record<string, unknown> : {};
 const str = (value: unknown): string => typeof value === "string" ? value : "";
@@ -226,12 +225,12 @@ export class ActivityBlocks {
         if (web) { framedWidth = width; expandable = !!meta.result; webRows = web.length; return rememberCopyProjection(node, box, railRows(web, box), projectFrameCopy("pi-egregore:tool", box, railRows(web, box), ++copyRevision, { inset: 1, rail: RAIL })); }
         return native;
       }
+      // A suite tool that declares renderShell "self" (tasks, consult, questions) already draws
+      // its own place rail for the native host, so it is given the whole box and its rows are
+      // returned untouched. Narrowing and railing them here a second time put the rail one
+      // column right of every other tool row in the run and cost the card two columns of text.
       if (active && meta && SUITE_ROWS.has(meta.toolName) && definition?.renderShell === "self" && !meta.expanded) {
-        const native = fallback();
-        if (native[0] !== "" || native.length < 2 || !native.slice(1).every(row => plainText(row).startsWith(frameGlyphs().vertical))) return native;
-        const spaced = this.spaced(node, native.slice(1), width);
-        framedWidth = width; expandable = !!meta.result; webRows = spaced.length;
-        return rememberCopyProjection(node, box, railRows(spaced, box), projectRailCopy("pi-egregore:tool", box, railRows(spaced, box), ++copyRevision, RAIL));
+        return original.render.call(node, box);
       }
       if (!active || !meta || customBuiltIn || box < 24 || meta.hideComponent || (definition?.renderShell === "self" && !builtInRenderer) ||
         SUITE_ROWS.has(meta.toolName) ||
