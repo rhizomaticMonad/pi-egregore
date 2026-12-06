@@ -92,7 +92,7 @@
     "ship": "git push && python3 ops/sync/kick.py",
     "test:frame": "node --test packages/pi-frame/test/*.test.mjs",
     "test:contracts": "node --test packages/pi-agent-contracts/test/*.test.mjs",
-    "test:ask": "node --test packages/pi-ask/test/host.test.mjs",
+    "test:ask": "node --test packages/pi-ask/test/host.test.mjs packages/pi-ask/test/waiting-status.test.ts",
     "test:egregore": "node --test extensions/pi-egregore/tests/*.test.mjs",
     "test:tasks": "node --test extensions/pi-tasks/tests/*.test.mjs",
     "test:examples": "node --test examples/minimal-plan-dock/test.mjs",

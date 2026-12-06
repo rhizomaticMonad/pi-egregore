@@ -11,6 +11,7 @@
 import { TabbedQuestions } from "../../../packages/pi-ask/extensions/ask-user-question/batch-ui.ts";
 import { savedAskAppearance } from "../../../packages/pi-ask/extensions/ask-user-question/appearance.ts";
 import { frameQuestion, questionTheme, questionViewport } from "../../../packages/pi-ask/extensions/ask-user-question/question-surface.ts";
+import { waitingQuestions } from "../../../packages/pi-ask/extensions/ask-user-question/standalone-ui.ts";
 
 /**
  * The reported shapes: a long question with its grounds (the phone sheet and the
@@ -46,7 +47,8 @@ async function open(ctx: any): Promise<void> {
 		const palette = questionTheme(theme, savedAskAppearance());
 		const form = new TabbedQuestions(SAMPLE, questionViewport(tui), palette, keybindings, done, ctx.cwd, undefined, false, {});
 		return frameQuestion(form, palette, tui);
-	}, { overlay: false });
+		// The same blocked report the real sheet sends, so the pane shows what Rex shows.
+	}, { overlay: false, blocked: waitingQuestions(SAMPLE.length) });
 }
 
 export default function askPreview(pi: any) {

@@ -222,8 +222,22 @@ type FinishSink = (finish: (value: any) => void) => void;
 let finishSink: FinishSink | undefined;
 export function setFinishSink(sink?: FinishSink): void { finishSink = sink; }
 
-export function customWithAbort<T>(ctx: ExtensionContext, signal: AbortSignal | undefined, factory: (tui: any, theme: any, keybindings: KeybindingsManager, done: (value: T) => void) => any): Promise<T> {
+/** The blocking reason Pi reports to the terminal (OSC 7501) while an Ask sheet waits. */
+export type QuestionBlocked = { kind: "question"; message: string };
+/**
+ * A consult sheet blocks the agent on the person, so the terminal is told. Pi reports blocked status only
+ * for a dialog that declares it, and a message is limited to what the terminal may show: no question text.
+ */
+export const WAITING_QUESTION: QuestionBlocked = { kind: "question", message: "Waiting for your answer" };
+/** A batch says how many questions wait; one sheet keeps the plain message. */
+export function waitingQuestions(count: number): QuestionBlocked {
+	return count > 1 ? { kind: "question", message: `${count} questions waiting` } : WAITING_QUESTION;
+}
+
+export function customWithAbort<T>(ctx: ExtensionContext, signal: AbortSignal | undefined, factory: (tui: any, theme: any, keybindings: KeybindingsManager, done: (value: T) => void) => any, blocked: QuestionBlocked | undefined = WAITING_QUESTION): Promise<T> {
 	let removeAbort = () => {};
+	// The host that runs Ask declares `blocked`; the pinned dev host (1.3.0) predates the field and ignores it.
+	const options: { overlay?: boolean; blocked?: QuestionBlocked } = { overlay: false, blocked };
 	return ctx.ui.custom<T>((tui: any, theme: any, keybindings: KeybindingsManager, done) => {
 		let settled = false;
 		const finish = (value: T) => {
@@ -240,7 +254,7 @@ export function customWithAbort<T>(ctx: ExtensionContext, signal: AbortSignal | 
 		const component = factory(questionViewport(tui), palette, keybindings, finish);
 		if (signal?.aborted) abort();
 		return frameQuestion(component, palette, tui);
-	}, { overlay: false }).finally(() => removeAbort());
+	}, options).finally(() => removeAbort());
 }
 
 function createClarificationEditor(tui: any, theme: any, done: (result: ClarificationRequest) => void, setUnderlyingFocus: (focused: boolean) => void, cwd: string) {

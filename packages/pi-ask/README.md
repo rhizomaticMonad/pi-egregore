@@ -25,6 +25,7 @@ call out the unknown!
 Ask lets the agent bring you into a decision: a focused question when it can't continue without you, or a posted question you can answer later while it keeps working.
 
 - **`consult`** asks one to four questions and waits. One question opens a focused form; several open a sequential form with a Review screen.
+- **The terminal sees the wait.** A consult sheet declares Pi's blocked program status (OSC 7501, kind `question`) while it waits — `Waiting for your answer`, or `3 questions waiting` for a batch — so Rex, `/portal` and the Composer's attention row can show which agent is waiting on you. It clears when the sheet answers, skips, cancels or closes. A posted question does not claim it, because the agent keeps working.
 - **`question_queue`** posts a question for later. It appears at the top of the Tasks dock; your answers reach the agent as one message.
 
 ### Answering posted questions

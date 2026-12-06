@@ -1,7 +1,7 @@
 import { questionCall, questionResult } from "./ask-user-question/question-history.ts";
 import { registerPostedQuestions } from "./ask-user-question/posted.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { askMultiChoice, askSingleChoice, askText, customWithAbort, setFinishSink } from "./ask-user-question/standalone-ui.ts";
+import { askMultiChoice, askSingleChoice, askText, customWithAbort, setFinishSink, waitingQuestions } from "./ask-user-question/standalone-ui.ts";
 import { TabbedQuestions, type BatchUIResult } from "./ask-user-question/batch-ui.ts";
 import { savedAskAppearance, type Curiosity } from "./ask-user-question/appearance.ts";
 import {
@@ -135,7 +135,8 @@ async function askMany(pi: ExtensionAPI, questions: QuestionDef[], signal: Abort
 				reason = "answered";
 			});
 			const result: BatchUIResult = await customWithAbort<any>(ctx, signal,
-				(tui: any, theme: any, kb: any, done: (r: any) => void) => new TabbedQuestions(questions, tui, theme, kb, done, ctx.cwd));
+				(tui: any, theme: any, kb: any, done: (r: any) => void) => new TabbedQuestions(questions, tui, theme, kb, done, ctx.cwd),
+				waitingQuestions(questions.length));
 			setFinishSink(undefined);
 			if (!result) { reason = "cancelled"; return batchCancelledResult(questions); }
 			reason = "answered";
