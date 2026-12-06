@@ -308,13 +308,12 @@ test("real composite Tasks dock cleans frames and padding while preserving provi
     const row = f.rowOf("alpha");
     assert.equal(f.select(row, f.colOf(row, "alpha"), row, f.colOf(row, "alpha") + 5), "alpha");
 
-    // A narrow or short terminal is a phone surface: one summary line, selectable,
-    // with no checklist frame and no provider rows to copy.
+    // A narrow or short pane keeps the checklist: its task rows stay selectable and
+    // the rails stay decoration, so nothing is hidden behind a summary line.
     f.terminal.columns = 40; f.terminal.rows = 32; f.paint();
     const compact = selectDock();
-    assert.ok(compact.includes("Plan | 界面"), compact);
-    assert.ok(!compact.includes("alpha | beta"), "the phone line does not carry the checklist");
-    assert.ok(!compact.split("\n").some(line => /^[┏┡┗┕]/.test(line)), "no frame ink in the phone line");
+    assert.ok(compact.includes("alpha | beta"), compact);
+    assert.ok(!compact.split("\n").some(line => /^[┏┡┗┕]/.test(line)), "no frame ink is copied");
     f.terminal.columns = 12; f.terminal.rows = 24;
     tasks.rows = [{ text: "One | 界", tone: "accent", kind: "task" }, { text: "Two │", tone: "text", kind: "task" }];
     docks.delete("other"); state.activityRows = () => []; state.statusRows = () => [];

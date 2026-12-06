@@ -15,6 +15,7 @@ A visible checklist for substantial work. The agent keeps named plans of tasks i
 ## The dock
 
 - **Rows follow the plan's order** around the work in progress: the task just finished, the active task, what comes next, then any earlier tasks not yet started. Tasks that don't fit become `+ N more`.
+- **Height is fixed, not chat-sized.** The checklist keeps one modest height on every terminal — title rail, up to eight task rows, hint rail — so the tasks you have stay visible while the transcript keeps the rest of the screen. A narrow or short pane no longer folds it to a summary line; only a pane too short for the editor shrinks it further. `+ N more` names what did not fit, and `/tasks` still lists every task.
 - **Glyphs:** `✓` done, `◉` in progress (with `· paused` when the agent isn't running), `!` blocked with its reason, `○` not started (with `· after …` when it waits on another task), `–` dropped.
 - **Phases:** when a plan defines more than one phase, each phase with open work keeps a header in plan order. A phase with more than one task shows its progress (`Research · 2/3`); a one-task phase needs only its name. A finished phase leaves the dock with its tasks: the summary counts it and `/tasks` still browses it.
 - **Session name:** creating, switching, or renaming a plan sets the session name to that plan's title. There is no naming prompt at startup. `/name` still sets a name by hand, and a hand-set name is never overwritten.

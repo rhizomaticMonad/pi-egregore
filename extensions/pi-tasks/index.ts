@@ -7,7 +7,7 @@ import { getAgentDir, type ExtensionAPI, type ExtensionContext, type ExtensionCo
 import { wrapTextWithAnsi, type TUI } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { DOCK, isHost, cleanText, layoutDock, type DockAck, type DockColors, type DockSnapshot } from "pi-agent-contracts/dock";
-import { taskFrame, taskFrameColor } from "../../lib/task-frame.ts";
+import { taskDockBudget, taskFrame, taskFrameColor } from "../../lib/task-frame.ts";
 import { toolRows, placeWidth, railRows } from "../../lib/frame.ts";
 import { taskResultCard, taskResultRows, type TaskCardDetails } from "./transcript.ts";
 import { ENTRY, STATUSES, progressText, taskOverview, type Plan, type Change, type Mutation } from "./state.ts";
@@ -84,8 +84,9 @@ export default function tasks(pi: ExtensionAPI) {
       width = placeWidth(width);
       const th = ctx.ui.theme, current = snapshot();
       if (!current.rows.length) return [];
-      // The checklist may take the pane; only the editor and status keep their rows.
-      const budget = Math.max(3, Math.min(current.rows.length + 2, tui.terminal.rows - 5));
+      // The checklist keeps one modest height on every pane, so the work stays visible while
+      // the transcript keeps the rest. The host and this fallback share the same budget.
+      const budget = taskDockBudget(current.rows.length, tui.terminal.rows);
       const content = layoutDock(current, Math.max(1, width - 4), budget).map(r => {
         const text = cleanText(r.text);
         // A finished task reads struck through, like a checklist.

@@ -31,7 +31,9 @@ After an acknowledgement, suppress your own fallback while `mounted` is true. On
 - A snapshot has at most twelve bounded text rows. Optional `more` is the number of additional records not included in those rows; optional `summary` is a short, quiet right-aligned header label.
 - Every snapshot uses one wrapping rule. `layoutDock` allocates a physical-line budget per row, gives accent (active) text spare lines first, marks clipped text with an ellipsis and omits unused padding rows. There is no provider-selected focus or compact layout: `title`, `summary`, `rows`, `hint` and `more` are shown as sent.
 - `fitDock` reserves a `+ N more · <hint>` row only when necessary, including both host-hidden and provider-omitted rows in the count. Do not send an overflow message as a data row as well.
-- The normal dock fits five items plus an overflow row for a long list. Three-item plans remain fully visible in small panes; a shared height budget applies across multiple providers. Providers supply a command hint for full details.
+- The normal dock fits five items plus an overflow row for a long list. A shared height budget applies across multiple providers. Providers supply a command hint for full details.
+
+The Tasks checklist owns a **fixed** share of the pane in both hosts: `taskDockBudget` in `lib/task-frame.ts` gives it the title rail, up to eight task rows and the hint rail, and never more. It does not grow with the terminal or the transcript, so the work stays visible while the conversation keeps the rest; a plan taller than that keeps its recorded active row and counts the remainder in `+ N more`. Only a pane too short to leave the editor its rows reduces the checklist further. There is no size-triggered fold to a summary line.
 - `mounted` means the host accepted ownership of the display, **not** a guarantee that every row is visible at every terminal size.
 - Widgets and text never mutate task state. A row saying “done” is not a verification event.
 - Terminal controls are stripped and text is measured/clipped by terminal-cell width.

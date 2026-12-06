@@ -6,14 +6,12 @@ import { composerPadding, composerSurface } from "./composer-style.ts";
 import { TaskPanel } from "./task-presentation.ts";
 import { forgetCopyProjection, projectCopyRows, rememberCopyProjection, type CopyRegion } from "../../lib/copy.ts";
 import { placeWidth, railRows, RAIL } from "../../lib/frame.ts";
+import { taskDockBudget } from "../../lib/task-frame.ts";
 
 /** Docks that draw the shared checklist frame. Tasks is the live checklist; Plan
  * Ledger is the spec checklist before approval. Both use the same presentation
  * and the same Tasks appearance settings. */
 const CHECKLIST_DOCKS = new Set(["pi-tasks", "plan-ledger"]);
-/** Below this width or height the dock is a phone surface: one line, not a checklist. */
-const PHONE_WIDTH = 60;
-const SHORT_ROWS = 20;
 
 /** Composer's optional dock sits above the native editor; no art or idle animation. */
 export function createDock(tui: TUI, ctx: () => ExtensionContext, state: EgregoreState,
@@ -54,8 +52,8 @@ export function createDock(tui: TUI, ctx: () => ExtensionContext, state: Egregor
         forgetCopyProjection(component);
         return [];
       }
-      // A phone keeps one line of Tasks; the checklist is one /tasks away.
-      const compact = box < PHONE_WIDTH || terminalRows < SHORT_ROWS;
+      // The checklist is never folded away by terminal size: it keeps one modest height on
+      // every pane, so tasks stay visible while the transcript keeps the rest of the screen.
       const nowMs = now();
       const rows: string[] = [], regions: CopyRegion[] = [];
       // The projection is in the box's columns: railRows adds the left rail before
@@ -70,23 +68,9 @@ export function createDock(tui: TUI, ctx: () => ExtensionContext, state: Egregor
       for (let index = 0; index < providers.length; index++) {
         const dock = providers[index];
         if (CHECKLIST_DOCKS.has(dock.id)) {
-          // The phone line leads with a waiting question, which stays a tap target;
-          // otherwise it names the plan and its count, and /tasks opens the rest.
-          if (compact) {
-            const question = dock.rows.find((row) => row.kind === "question" && row.ref);
-            const text = question
-              ? `${cleanText(question.text)}${dock.hint ? ` · ${cleanText(dock.hint)}` : ""}`
-              : `${cleanText(dock.title)}${dock.summary ? ` · ${cleanText(dock.summary)}` : ""}${dock.hint ? ` · ${cleanText(dock.hint)}` : ""}`;
-            if (question?.ref) targets.set(rows.length, question.ref);
-            rows.push(truncateToWidth(theme.fg(question ? question.tone ?? "warning" : "muted", ` ${text}`), width));
-            content();
-            remaining -= 1;
-            continue;
-          }
-          // The checklist may take the pane; only the editor and status rows keep theirs, so a
-          // working plan is what you see rather than a transcript you are not reading. The third
-          // spare row lets a wide first task wrap in full instead of shortening it.
-          const budget = Math.max(3, Math.min(dock.rows.length + 3, terminalRows - 5));
+          // Tasks bounds its own rows; the shared budget keeps one fixed, chat-favouring height
+          // instead of letting the plan or the pane decide how much transcript survives.
+          const budget = taskDockBudget(dock.rows.length, terminalRows);
           const offset = rows.length;
           const panel = panelFor(dock.id);
           const frame = panel.render(theme, width, dock, state, nowMs, focused(), budget);
