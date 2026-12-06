@@ -86,6 +86,10 @@ function harness(mode = "tui", custom?: Custom, host?: Host) {
 			: {}),
 	};
 
+	// A live TUI installs the terminal listener on session start; each harness is
+	// one such session from the outset. The lifecycle tests emit it themselves.
+	handlers.get("session_start")?.({ type: "session_start" }, ctx);
+
 	const drain = async (): Promise<void> => {
 		while (deferred.length > 0) {
 			const text = deferred.shift()!;
@@ -157,6 +161,14 @@ async function start(h: ReturnType<typeof harness>, text: string, expanded = tex
 	await h.emit("before_agent_start", { messageType: "user", prompt: expanded });
 }
 
+/** Interrupt the running turn the way Shift+Escape does, then let it settle. */
+async function stop(h: ReturnType<typeof harness>) {
+	h.setIdle(false);
+	assert.deepEqual(h.send("\x1b[27;2u"), { consume: true }, "Shift+Escape is consumed before the editor");
+	h.setIdle(true);
+	await h.emit("agent_settled", { aborted: true });
+}
+
 /** The message Pi persists for the run that just started. */
 const userEntry = (id: string, text?: string): Entry => ({ id, type: "message", message: { role: "user" }, text });
 
@@ -179,7 +191,7 @@ const WAIT = () => new Promise((resolve) => setTimeout(resolve, GHOST_DURATION_M
 test("an aborted run puts its prompt back in an empty Composer", async () => {
 	const h = harness();
 	await start(h, "explain the bug");
-	await h.emit("agent_settled", { aborted: true });
+	await stop(h);
 	assert.equal(h.ui.text, "explain the bug");
 });
 
@@ -189,7 +201,7 @@ test("a completed run leaves the Composer alone and does not leak into the next 
 	await h.emit("agent_settled", { aborted: false });
 	assert.equal(h.ui.text, "");
 	await start(h, "next prompt");
-	await h.emit("agent_settled", { aborted: true });
+	await stop(h);
 	assert.equal(h.ui.text, "next prompt");
 });
 
@@ -197,7 +209,7 @@ test("an existing draft is kept below the restored prompt", async () => {
 	const h = harness();
 	h.ui.text = "what I typed while it ran";
 	await start(h, "the interrupted request");
-	await h.emit("agent_settled", { aborted: true });
+	await stop(h);
 	assert.equal(h.ui.text, "the interrupted request\n\nwhat I typed while it ran");
 });
 
@@ -205,7 +217,7 @@ test("an identical draft is not duplicated", async () => {
 	const h = harness();
 	h.ui.text = "same";
 	await start(h, "same");
-	await h.emit("agent_settled", { aborted: true });
+	await stop(h);
 	assert.equal(h.ui.text, "same");
 });
 
@@ -213,7 +225,7 @@ test("a mid-run steer does not replace the prompt that started the run", async (
 	const h = harness();
 	await start(h, "original");
 	await h.emit("input", { source: "interactive", text: "actually, try this", streamingBehavior: "steer" });
-	await h.emit("agent_settled", { aborted: true });
+	await stop(h);
 	assert.equal(h.ui.text, "original");
 });
 
@@ -223,7 +235,7 @@ test("a follow-up that starts its own run is the prompt restored for that run", 
 	await h.emit("agent_settled", { aborted: false });
 	await h.emit("input", { source: "interactive", text: "second", streamingBehavior: "followUp" });
 	await h.emit("before_agent_start", { messageType: "user", prompt: "second" });
-	await h.emit("agent_settled", { aborted: true });
+	await stop(h);
 	assert.equal(h.ui.text, "second");
 });
 
@@ -231,7 +243,7 @@ test("an expanded skill command returns the raw text the person typed", async ()
 	const h = harness();
 	await h.emit("input", { source: "interactive", text: "/skill:review" });
 	await h.emit("before_agent_start", { messageType: "user", prompt: "# Review\n\nDo the review." });
-	await h.emit("agent_settled", { aborted: true });
+	await stop(h);
 	assert.equal(h.ui.text, "/skill:review");
 });
 
@@ -239,7 +251,7 @@ test("stale inputs handled by another extension do not displace the current prom
 	const h = harness();
 	await h.emit("input", { source: "interactive", text: "ping" });
 	await start(h, "real request");
-	await h.emit("agent_settled", { aborted: true });
+	await stop(h);
 	assert.equal(h.ui.text, "real request");
 });
 
@@ -249,7 +261,7 @@ test("an aborted run rewinds to the message that started it, with no summary", a
 	// Pi persists the run's own message after `before_agent_start`.
 	h.append(userEntry("u1", "explain the bug"));
 	h.append({ id: "a1", type: "message", message: { role: "assistant" } });
-	await h.emit("agent_settled", { aborted: true });
+	await stop(h);
 	assert.deepEqual(h.navigations, [{ id: "u1", options: { summarize: false } }]);
 	assert.equal(h.ui.text, "explain the bug");
 });
@@ -261,7 +273,7 @@ test("the rewind starts after the run's own message, not the previous turn", asy
 	await start(h, "second request");
 	h.append(userEntry("u1"));
 	h.append({ id: "a1", type: "message", message: { role: "assistant" } });
-	await h.emit("agent_settled", { aborted: true });
+	await stop(h);
 	assert.deepEqual(h.navigations.map((navigation) => navigation.id), ["u1"], "the earlier turn stays on the branch");
 });
 
@@ -270,7 +282,7 @@ test("a draft typed during the run survives the rewind", async () => {
 	await start(h, "the interrupted request");
 	h.append(userEntry("u1", "the interrupted request"));
 	h.ui.text = "what I typed while it ran";
-	await h.emit("agent_settled", { aborted: true });
+	await stop(h);
 	assert.equal(h.navigations.length, 1);
 	assert.equal(h.ui.text, "the interrupted request\n\nwhat I typed while it ran");
 });
@@ -279,7 +291,7 @@ test("the typed words replace the stored message Pi puts in an empty Composer", 
 	const h = harness("tui", undefined, {});
 	await start(h, "/skill:review", "# Review\n\nDo the review.");
 	h.append(userEntry("u1", "# Review\n\nDo the review."));
-	await h.emit("agent_settled", { aborted: true });
+	await stop(h);
 	assert.equal(h.ui.text, "/skill:review");
 });
 
@@ -288,7 +300,7 @@ test("a cancelled navigation leaves the branch and still returns the text", asyn
 	await start(h, "abandoned");
 	h.append(userEntry("u1"));
 	h.cancelNavigation();
-	await h.emit("agent_settled", { aborted: true });
+	await stop(h);
 	assert.equal(h.navigations.length, 1);
 	assert.equal(h.ui.text, "abandoned");
 });
@@ -298,7 +310,7 @@ test("a refused navigation still returns the text", async () => {
 	await start(h, "abandoned");
 	h.append(userEntry("u1"));
 	h.failNavigation();
-	await h.emit("agent_settled", { aborted: true });
+	await stop(h);
 	assert.equal(h.ui.text, "abandoned");
 });
 
@@ -369,7 +381,7 @@ test("motion off restores immediately and opens no overlay", async () => {
 			return new Promise(() => {});
 		});
 		await start(h, "prompt");
-		await h.emit("agent_settled", { aborted: true });
+		await stop(h);
 		assert.equal(h.ui.text, "prompt");
 		assert.equal(customCalls, 0);
 	});
@@ -389,7 +401,7 @@ test("motion work crosses the ghost band before restoring", async () => {
 			return new Promise(() => {});
 		});
 		await start(h, "prompt");
-		await h.emit("agent_settled", { aborted: true });
+		await stop(h);
 		assert.equal(customCalls, 1);
 		assert.equal(h.ui.text, "", "the text waits for the band to finish");
 		await WAIT();
@@ -409,7 +421,7 @@ test("a new run cancels the ghost restore", async () => {
 			return new Promise(() => {});
 		});
 		await start(h, "prompt");
-		await h.emit("agent_settled", { aborted: true });
+		await stop(h);
 		await h.emit("agent_start");
 		await WAIT();
 		assert.equal(h.ui.text, "", "the next run owns the editor, not the old prompt");
@@ -435,18 +447,15 @@ test("both xterm and Kitty Shift+Escape encodings stop the run", async () => {
 	}
 });
 
-test("a Shift+Escape stop leaves the draft and does not return the prompt", async () => {
+test("a Shift+Escape stop returns the prompt above the draft and rewinds", async () => {
 	const h = harness("tui", undefined, {});
 	await h.emit("session_start");
 	await start(h, "the interrupted request");
-	h.append(userEntry("u1"));
+	h.append(userEntry("u1", "the interrupted request"));
 	h.ui.text = "what I typed while it ran";
-	h.setIdle(false);
-	h.send("\x1b[27;2u");
-	h.setIdle(true);
-	await h.emit("agent_settled", { aborted: true });
-	assert.equal(h.ui.text, "what I typed while it ran");
-	assert.equal(h.navigations.length, 0, "the plain stop leaves the branch alone");
+	await stop(h);
+	assert.equal(h.ui.text, "the interrupted request\n\nwhat I typed while it ran");
+	assert.deepEqual(h.navigations, [{ id: "u1", options: { summarize: false } }]);
 });
 
 test("Shift+Escape while idle keeps its native meaning", async () => {
@@ -456,14 +465,31 @@ test("Shift+Escape while idle keeps its native meaning", async () => {
 	assert.equal(h.aborts, 0);
 });
 
-test("plain Escape is left to Pi and still returns the prompt", async () => {
-	const h = harness();
+test("plain Escape is left to Pi and does not return the prompt", async () => {
+	const h = harness("tui", undefined, {});
 	await h.emit("session_start");
 	await start(h, "original");
+	h.append(userEntry("u1", "original"));
 	h.setIdle(false);
-	assert.equal(h.send("\x1b"), undefined);
+	assert.equal(h.send("\x1b"), undefined, "the raw listener leaves plain Escape alone");
 	assert.equal(h.aborts, 0);
+	h.setIdle(true);
 	await h.emit("agent_settled", { aborted: true });
+	assert.equal(h.ui.text, "");
+	assert.equal(h.navigations.length, 0, "the normal interrupt leaves the branch alone");
+});
+
+test("a plain Escape abort parks its turn for /recall", async () => {
+	const h = harness("tui", undefined, {});
+	await h.emit("session_start");
+	await start(h, "original");
+	h.append(userEntry("u1", "original"));
+	h.setIdle(false);
+	h.send("\x1b");
+	h.setIdle(true);
+	await h.emit("agent_settled", { aborted: true });
+	await h.command("recall");
+	assert.deepEqual(h.navigations, [{ id: "u1", options: { summarize: false } }]);
 	assert.equal(h.ui.text, "original");
 });
 
@@ -476,18 +502,18 @@ test("a Shift+Escape key release is not a stop", async () => {
 	assert.equal(h.aborts, 0);
 });
 
-test("a Shift+Escape stop does not leak into the next run's recall", async () => {
+test("a Shift+Escape recall does not leak into the next run", async () => {
 	const h = harness();
 	await h.emit("session_start");
 	await start(h, "first");
+	await stop(h);
+	assert.equal(h.ui.text, "first");
+	await start(h, "second");
 	h.setIdle(false);
-	h.send("\x1b[27;2u");
+	h.send("\x1b");
 	h.setIdle(true);
 	await h.emit("agent_settled", { aborted: true });
-	assert.equal(h.ui.text, "");
-	await start(h, "second");
-	await h.emit("agent_settled", { aborted: true });
-	assert.equal(h.ui.text, "second");
+	assert.equal(h.ui.text, "first", "the second run's plain stop recalls nothing");
 });
 
 test("session start replaces the terminal listener and shutdown removes it", async () => {

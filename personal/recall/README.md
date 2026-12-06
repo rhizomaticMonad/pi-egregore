@@ -1,18 +1,20 @@
 # Recall
 
-One press of `Escape` interrupts a run. Recall takes the branch back to just
+`Shift+Escape` interrupts a run and recalls it. The branch goes back to just
 before the message that started it — the same move as `/tree` on that message
-with **No summary** — and puts the prompt back into the Composer, above whatever
+with **No summary** — and the prompt returns to the Composer, above whatever
 you typed while the agent was working. Edit it, resend it, or leave it there.
 Resending leaves one copy of the prompt, not two.
 
-`Shift+Escape` is the plain stop. It aborts through Pi's own handler — queued
-messages still come back — and leaves the Composer draft alone. It listens to
-raw terminal input before the editor, so it also stops a run while pi-vim is in
-insert mode, where plain `Escape` only leaves insert mode. The two keys are
-distinct only on terminals that report the modifier (Kitty keyboard protocol or
-xterm `modifyOtherKeys`); a terminal that sends a plain Escape for `Shift+Escape`
-gives it Escape's recall behavior.
+Plain `Escape` stays Pi's own interrupt, exactly as without this package: the
+run stops through Pi's handler, queued messages still come back, the draft and
+the branch are untouched, and no prompt is restored. That aborted turn is
+parked, so `/recall` typed by hand still puts its prompt back. Recall listens to
+raw terminal input before the editor, so `Shift+Escape` also reaches a run while
+pi-vim is in insert mode, where plain `Escape` only leaves insert mode. The two
+keys are distinct only on terminals that report the modifier (Kitty keyboard
+protocol or xterm `modifyOtherKeys`); a terminal that sends a plain Escape for
+`Shift+Escape` gives it Escape's normal stop, and `/recall` is the way back.
 
 ```text
   ✻ working …  (Esc to interrupt)
@@ -21,12 +23,12 @@ gives it Escape's recall behavior.
   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
-Recall never handles plain `Escape`: the abort happens first, then it reacts to
-`agent_settled`. It only watches the raw `Shift+Escape` sequence for the plain
-stop, so Egregore's double-`Escape` (`/paths`), Pi's `doubleEscapeAction` and
-pi-vim's insert-to-normal `Escape` behave as before. A steer sent mid-run is
-left to Pi's own queue restoration; the run's starting prompt is the one that
-comes back.
+Recall never handles plain `Escape`: the abort happens first, and the settled
+event only recalls when the raw `Shift+Escape` sequence asked for it. Plain
+Escape therefore still reaches Egregore's double-`Escape` (`/paths`), Pi's
+`doubleEscapeAction` and pi-vim's insert-to-normal `Escape` unchanged. A steer
+sent mid-run is left to Pi's own queue restoration; the run's starting prompt is
+the one that comes back.
 
 The prompt does not appear all at once. A one-row ghost compresses inside the
 Composer's input row and drops away, then the exact text lands. The band is a
@@ -42,10 +44,10 @@ another extension transformed is restored as the text you typed, before that
 transformation. When a host cannot navigate (a non-TUI session, a refused or
 cancelled traversal) Recall only restores the text, as it always did.
 
-Pi gives tree navigation to command handlers only, so the settled abort hands
-the turn to `/recall`, this package's own command. `/recall` typed by hand
-recalls a turn that is still waiting and otherwise says there is nothing to put
-back.
+Pi gives tree navigation to command handlers only, so a `Shift+Escape` settle
+hands its turn to `/recall`, this package's own command. `/recall` typed by hand
+recalls any turn still waiting — including one a plain `Escape` stopped — and
+otherwise says there is nothing to put back.
 
 ## Tests
 

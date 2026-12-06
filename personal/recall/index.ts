@@ -9,12 +9,13 @@
  * leaves the branch; the words you typed do not.
  *
  * The prompt first crosses a one-row ghost band above the Composer; the exact
- * text is set when the band finishes. Plain Escape stays Pi's interrupt: the
- * abort happens first, then this reacts to `agent_settled`, so Egregore's
- * double-Escape and pi-vim's modes keep their own behavior. Shift+Escape is
- * the explicit stop: it goes through Pi's own abort handler but deliberately
- * skips that restore. A steer sent mid-run is left to Pi's native queue
- * restoration; the run's starting prompt is the one returned.
+ * text is set when the band finishes. Shift+Escape is the recall: it reads raw
+ * terminal input before the editor, so it also reaches a run while pi-vim is in
+ * insert mode, aborts through Pi's own handler and marks the turn for recall.
+ * Plain Escape stays Pi's interrupt and never recalls, so Egregore's
+ * double-Escape and pi-vim's modes keep their own behavior; the turn it aborts
+ * is only parked, for `/recall` typed by hand. A steer sent mid-run is left to
+ * Pi's native queue restoration; the run's starting prompt is the one returned.
  *
  * Pi hands tree navigation to command handlers only, so a settled abort parks
  * its turn and asks for this extension's own command; the rewind then runs
@@ -39,8 +40,12 @@ const RECOVER = "recall";
 /** The turn an aborted run leaves behind, waiting for the command that can rewind it. */
 type Parked = { prompt: string; baseline: string | null | undefined };
 
-/** Shift+Escape is a distinct key only on terminals that report modifiers. */
-function isPlainStop(data: string): boolean {
+/**
+ * Shift+Escape is the recall, and a distinct key only on terminals that report
+ * modifiers. Where one sends a plain Escape instead, the key keeps Pi's normal
+ * stop and `/recall` remains the way to put the prompt back.
+ */
+function isRecallKey(data: string): boolean {
 	return !isKeyRelease(data) && parseKey(data) === "shift+escape";
 }
 
@@ -53,8 +58,8 @@ export default function recall(pi: ExtensionAPI): void {
 	let runBaseline: string | null | undefined;
 	let parked: Parked | undefined;
 	let active: GhostController | undefined;
-	// The next aborted settle came from Shift+Escape, so skip the recall.
-	let plainStop = false;
+	// The next aborted settle came from Shift+Escape, so that turn is recalled.
+	let recallNext = false;
 	let unlisten: (() => void) | undefined;
 	// Incrementing the epoch makes a late animation callback powerless after a
 	// new run, session switch or shutdown has already taken the editor over.
@@ -79,7 +84,7 @@ export default function recall(pi: ExtensionAPI): void {
 		runPrompt = undefined;
 		runBaseline = undefined;
 		parked = undefined;
-		plainStop = false;
+		recallNext = false;
 	};
 
 	/**
@@ -194,26 +199,29 @@ export default function recall(pi: ExtensionAPI): void {
 
 	pi.on("agent_settled", (event, ctx) => {
 		const prompt = runPrompt;
-		const stop = plainStop;
+		const recall = recallNext;
 		const baseline = runBaseline;
 		runPrompt = undefined;
 		runBaseline = undefined;
-		plainStop = false;
-		if (!event.aborted || prompt === undefined || stop || ctx.mode !== "tui") return;
+		recallNext = false;
+		if (!event.aborted || prompt === undefined || ctx.mode !== "tui") return;
+		// A plain Escape still parks its turn, so `/recall` can put the prompt back
+		// by hand; only Shift+Escape asks for the recall on its own.
+		parked = { prompt, baseline };
+		if (!recall) return;
 		// Pi defers work requested from this event until every settled handler finishes,
 		// so the command runs once, with the session idle.
-		parked = { prompt, baseline };
 		pi.sendUserMessage(`/${RECOVER}`, { expandPromptTemplates: true });
 	});
 
 	pi.on("session_start", (_event, ctx) => {
 		reset();
 		unlisten?.();
-		// Raw input runs before the focused editor, so this also stops a run while
+		// Raw input runs before the focused editor, so this also reaches a run while
 		// pi-vim is in insert mode, where plain Escape only changes mode.
 		unlisten = ctx.mode === "tui" ? ctx.ui.onTerminalInput((data) => {
-			if (!isPlainStop(data) || ctx.isIdle()) return;
-			plainStop = true;
+			if (!isRecallKey(data) || ctx.isIdle()) return;
+			recallNext = true;
 			ctx.abort();
 			return { consume: true };
 		}) : undefined;
