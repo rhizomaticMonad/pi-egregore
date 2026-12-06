@@ -83,7 +83,7 @@ runs reuse the worktree.
 machine uses, push to `main` and trigger the sync immediately with:
 
 ```sh
-EGREGORE_HOSTS=studio,pc,vps npm run ship
+npm run ship   # push, then sync every Rex host in parallel and print each one's commit
 ```
 
 The timer is the fallback. See [the sync guide](../sync/README.md) for host

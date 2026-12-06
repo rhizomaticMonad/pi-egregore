@@ -186,32 +186,58 @@ class DependencyReuseTest(unittest.TestCase):
 
 class KickTest(unittest.TestCase):
     def test_builds_rex_and_ssh_commands(self):
-        rex = kick.command("studio", "rex")
-        self.assertEqual(rex[:6], ["rex", "-S", "studio", "run", "--focus=false", "--wait"])
+        rex = kick.command("studio", "rex", "Dev")
+        self.assertEqual(rex[:10], ["rex", "-S", "studio", "run", "--focus=false", "--keep-open", "--json", "-s", "Dev", "--"])
         self.assertIn("sync.py", rex[-1])
+        self.assertIn(kick.MARK, rex[-1], "the check must read the machine's active commit")
         ssh = kick.command("user@host", "ssh")
         self.assertEqual(ssh[0], "ssh")
         self.assertEqual(ssh[1], "user@host")
         self.assertTrue(ssh[2].startswith("sh -lc "), "ssh must not depend on a POSIX login shell")
         self.assertIn("sync.py", ssh[2])
 
-    def test_rejects_shell_hosts_and_reports_no_hosts(self):
+    def test_a_rex_run_without_a_session_still_builds(self):
+        self.assertNotIn("-s", kick.command("studio", "rex"))
+
+    def test_reads_the_last_reported_commit(self):
+        output = "Activated 77dc372\n\nEGREGORE-COMMIT=77dc372abc\n"
+        self.assertEqual(kick.commit_from(output), "77dc372abc")
+        self.assertEqual(kick.commit_from("EMPTY\n\nEGREGORE-COMMIT=none"), "none")
+        self.assertIsNone(kick.commit_from("no answer here"))
+
+    def test_recognises_this_machine_and_keeps_the_rest(self):
+        names = {"jordan-pc.tail570e1d.ts.net", "jordan-pc", "100.125.248.37"}
+        hosts = [
+            ("mac", "https://jordan-mac-rex.tail570e1d.ts.net", True),
+            ("pc", "http://jordan-pc.tail570e1d.ts.net:7297", False),
+            ("vps", "http://agent-vps.tail570e1d.ts.net:7297", True),
+        ]
+        targets, skipped = kick.plan(hosts, names)
+        self.assertEqual([label for label, _e, _r in targets], ["mac", "vps"])
+        self.assertEqual([label for label, _e, _r in skipped], ["pc"])
+        self.assertTrue(kick.is_self("http://127.0.0.1:7297", set()))
+        self.assertTrue(kick.is_self("unix:///run/user/1000/rex/server.sock", set()))
+        self.assertFalse(kick.is_self("https://jordan-mac-rex.tail570e1d.ts.net", names))
+
+    def test_reads_hosts_check_json(self):
+        raw = '{"hosts":[{"label":"mac","endpoint":"https://mac","status":"reachable"},{"label":"pc","endpoint":"http://pc:7297","status":"down"}]}'
+        self.assertEqual(kick.discovered(raw), [("mac", "https://mac", True), ("pc", "http://pc:7297", False)])
+        self.assertEqual(kick.discovered("not json"), [])
+
+    def test_rejects_shell_hosts(self):
         self.assertFalse(kick.valid_host("bad host"))
         self.assertFalse(kick.valid_host("bad;host"))
         self.assertTrue(kick.valid_host("studio"))
         self.assertTrue(kick.valid_host("user@host"))
-        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as error:
-            self.assertEqual(kick.main([]), 2)
-        self.assertIn("EGREGORE_HOSTS", error.getvalue())
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(kick.main(["--hosts", "mac,bad host", "--dry-run"]), 2)
 
-    def test_dry_run_lists_every_host(self):
+    def test_dry_run_lists_every_host_without_running_anything(self):
         with redirect_stdout(io.StringIO()) as output:
-            self.assertEqual(kick.main(["--hosts", "mac,pc", "--dry-run"]), 0)
+            self.assertEqual(kick.main(["--hosts", "mac,pc", "--dry-run", "--no-local"]), 0)
         lines = output.getvalue().splitlines()
         self.assertEqual(len(lines), 2)
         self.assertTrue(all("sync.py" in line for line in lines))
-        with redirect_stderr(io.StringIO()):
-            self.assertEqual(kick.main(["--hosts", "mac,bad host", "--dry-run"]), 2)
 
 
 if __name__ == "__main__":

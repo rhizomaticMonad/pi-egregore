@@ -18,7 +18,7 @@ This checkout is also a **workbench**. `workbench.json` records every loaded pac
 
 Pi stays the host. It owns sessions, the model and tool loop, and the native editor. The root package loads Egregore, Tasks and Ask once and bundles Frame and Contracts as libraries.
 
-Beside the suite, the checkout ships `personal/`, a private second package for portable extensions used on every synced machine: `/sid`, the context meter, `/diff`, the scoped `@` path navigator, Plan Ledger (`/plan`), `/portal` and Recall. `/portal` lists the Pi agents in the current Rex session, waiting first, separates unread results from read-but-still-open ones, and jumps to the chosen pane. Its compact attention summary also appears in the Composer. Recall puts the prompt that started an interrupted run back in the Composer, above any draft, and rewinds the abandoned turn; it is `Shift+Escape` that recalls, while plain `Escape` stays Pi's own interrupt. The shared settings load it separately from the suite, and its declared commands join the sync's activation check.
+Beside the suite, the checkout ships `personal/`, a private second package for portable extensions used on every synced machine: `/sid`, the context meter, `/diff`, the scoped `@` path navigator, Plan Ledger (`/plan`), `/portal` and Recall. `/portal` lists the Pi agents in the current Rex session, waiting first, separates unread results from read-but-still-open ones, and jumps to the chosen pane. Its compact attention summary also appears in the Composer. Recall puts the prompt that started an interrupted run back in the Composer, above any draft, without rewinding the transcript; `Shift+Escape` stops a run without that restore. The shared settings load it separately from the suite, and its declared commands join the sync's activation check.
 
 ## Find your way
 
@@ -54,7 +54,7 @@ Every frame is drawn with one heavy rule, `┏━┓┃`, the weight the rest of
 
 ## Deploying
 
-Pushing to `main` deploys to every machine that runs the sync job. `EGREGORE_HOSTS=studio,pc,vps npm run ship` pushes and triggers the sync immediately; otherwise the timer checks every two minutes. A running Pi process still needs a fresh process to use the new release. See [ops/sync](ops/sync/README.md) for how releases are checked and activated, and how to install the job on a new machine.
+Pushing to `main` deploys to every machine that runs the sync job. `npm run ship` pushes, syncs this machine, and syncs every other Rex host in parallel, printing each machine's active commit and failing when one did not take it; the timer checks every minute as the fallback. A running Pi process still needs a fresh process to use the new release. See [ops/sync](ops/sync/README.md) for how releases are checked and activated, and how to install the job on a new machine.
 
 ## Develop
 

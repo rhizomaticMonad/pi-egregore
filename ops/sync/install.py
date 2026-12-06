@@ -102,7 +102,7 @@ def schedule_macos():
 	<key>StandardOutPath</key>
 	<string>{log}</string>
 	<key>StartInterval</key>
-	<integer>120</integer>
+	<integer>60</integer>
 	<key>WorkingDirectory</key>
 	<string>{STATE}</string>
 </dict>
@@ -133,10 +133,10 @@ ExecStart={sys.executable} %h/.local/share/pi-egregore-sync/sync.py sync
 UMask=0077
 """, encoding="utf-8")
     (units / "pi-egregore-sync.timer").write_text("""[Unit]
-Description=Check for Pi Egregore updates every 2 minutes
+Description=Check for Pi Egregore updates every minute
 
 [Timer]
-OnCalendar=*:0/2
+OnCalendar=minutely
 Persistent=true
 
 [Install]

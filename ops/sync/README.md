@@ -1,9 +1,9 @@
 # Egregore sync
 
-Each machine (Mac, PC under WSL, VPS) checks `main` on GitHub every 2 minutes.
-A push or merge to `main` deploys. To start all machines immediately, run
-`npm run ship` (push, then trigger sync) or `python3 ops/sync/kick.py`; the
-timer is the fallback. To undo a deploy, revert and push; don't rewrite `main`.
+Each machine (Mac, PC under WSL, VPS) checks `main` on GitHub every minute: that
+is the fallback. `npm run ship` pushes and then syncs every machine at once, so a
+shipped commit is live everywhere in a couple of seconds. To undo a deploy,
+revert and push; don't rewrite `main`.
 
 For each new commit the job:
 
@@ -28,23 +28,34 @@ is `pi update` on each machine.
 ## Ship now
 
 `npm run ship` is `git push` followed by `python3 ops/sync/kick.py`. The kick
-runs the installed `sync.py sync` on every configured host:
+finds every machine from `rex hosts check`, skips the one it runs on (matched by
+Tailscale name and address), syncs this machine, and starts the installed
+`sync.py sync` on all the others in parallel. It then reads back each machine's
+active commit and prints one line per machine:
 
-```sh
-EGREGORE_HOSTS=studio,pc,vps npm run ship
+```
+local    ✓ 168be9ab
+mac      ✓ 168be9ab  1.5s
+vps      ✓ 168be9ab  2.8s
+
+All machines on 168be9ab.
 ```
 
-`EGREGORE_HOSTS` is a comma-separated list of Rex host labels (`rex hosts`) or
-SSH targets. Use SSH for machines that are not Rex hosts:
+It exits non-zero when any machine did not take the pushed commit — a host that
+is unreachable, a sync that fails, or a machine still on the old revision — so a
+failed deploy is never reported as a success. Nothing is stored: no host list,
+no credentials. `--dry-run` prints the plan, `--timeout` bounds each machine,
+and `--no-local` skips this machine.
+
+`--hosts` and `--via ssh` remain for machines that are not Rex hosts:
 
 ```sh
 python3 ops/sync/kick.py --hosts studio,pc,vps --via ssh
 python3 ops/sync/kick.py --hosts studio,pc --via ssh --dry-run
 ```
 
-The script never stores credentials or a host list. `ship` pushes the current
-branch; only `main` deploys. If no hosts are configured, the push still lands
-and the timer picks it up.
+`ship` pushes the current branch; only `main` deploys. If `rex` is unavailable,
+the push still lands and the one-minute timer picks it up.
 
 ## Shared configuration
 
@@ -94,7 +105,7 @@ The installer copies `sync.py`, `kick.py`, `test_sync.py` and this guide into
 `~/.local/share/pi-egregore-sync`, activates the first release, points Pi's
 settings at `~/.local/share/pi-egregore-sync/current` and applies the shared
 configuration described above. It replaces the old `pi-workspace-sync` entry
-and keeps its extension filters. It schedules the job every 2 minutes (launchd
+and keeps its extension filters. It schedules the job every minute (launchd
 `io.pi-egregore.sync` on macOS, systemd user timer `pi-egregore-sync.timer` on
 Linux) and turns off the old `pi-workspace-sync` job. The old folder stays until
 you delete it.
