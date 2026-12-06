@@ -9,6 +9,7 @@
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { MAX_DOCK_ROWS } from "pi-agent-contracts/dock";
 import { placeWidth, railRows } from "./frame.ts";
 import { dockSnapshot, frameThemeFrom, paintFrom, planFrame, type DockRow, type PlanView, type UiTheme } from "./presentation.ts";
 
@@ -80,7 +81,9 @@ export function cleanText(text: string): string {
 		.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, " ");
 }
 
-/** Mirror of the contract's `isSnapshot`, minus fields we never send. */
+/** Mirror of the contract's `isSnapshot`, minus fields we never send. The row bound is the
+ * contract's own exported one: a duplicate number here is exactly how a real plan stops
+ * reaching the dock when the producer's limit grows. */
 export function validSnapshot(value: unknown): value is DockWireSnapshot {
 	if (!value || typeof value !== "object") return false;
 	const snapshot = value as DockWireSnapshot;
@@ -95,7 +98,7 @@ export function validSnapshot(value: unknown): value is DockWireSnapshot {
 		(snapshot.summary === undefined || (typeof snapshot.summary === "string" && snapshot.summary.length <= 100)) &&
 		(snapshot.overview === undefined || validOverview(snapshot.overview)) &&
 		Array.isArray(snapshot.rows) &&
-		snapshot.rows.length <= 12 &&
+		snapshot.rows.length <= MAX_DOCK_ROWS &&
 		snapshot.rows.every(
 			(row) =>
 				!!row &&
@@ -115,7 +118,7 @@ export function toWire(snapshot: ReturnType<typeof dockSnapshot>, sessionId: str
 		sessionId,
 		id: snapshot.id,
 		title: cleanText(snapshot.title).slice(0, 400),
-		rows: snapshot.rows.slice(0, 12).map((row) => ({
+		rows: snapshot.rows.slice(0, MAX_DOCK_ROWS).map((row) => ({
 			text: cleanText(row.text).slice(0, 600),
 			tone: row.tone === "dim" ? "muted" : row.tone,
 			kind: "task" as const,

@@ -522,6 +522,40 @@ test("open work rows keep working, blocked and not-started in one order; the hos
   assert.equal(isSnapshot({ ...snapshot, more: -1 }), false);
   assert.equal(isSnapshot({ ...snapshot, summary: 123 }), false);
 });
+test("a taller plan still reaches the dock after a finished one: the whole open checklist validates", async () => {
+  // The failure this covers: a 7-task plan finished, a 10-task/6-phase plan replaced it, and the
+  // dock kept drawing "Plan finished · 7 of 7 done" because every new snapshot was refused by
+  // the wire row bound while the host stayed silent about it.
+  const h = await harness({ egregore: true });
+  try {
+    await h.emit("session_start");
+    let last;
+    h.events.on(DOCK.update, value => last = value);
+    const initial = JSON.parse((await h.call({ op: "list" })).content[0].text);
+    let revision = JSON.parse((await h.call({ op: "create", revision: initial.revision, title: "Design a datamoshed phase",
+      items: Array.from({ length: 7 }, (_, i) => ({ title: `Design step ${i + 1}`, phase: "Design" })) })).content[0].text).revision;
+    for (let id = 1; id <= 7; id++) revision = JSON.parse((await h.call({ op: "update", revision, id: `t${id}`, changes: { status: "done", note: `Done ${id}` } })).content[0].text).revision;
+    const shown = () => [...h.widgets.values()].flatMap(w => w.render(100)).map(plain).join("\n");
+    assert.match(shown(), /7 of 7 done/, "the finished plan reports its count");
+    const items = [
+      { phase: "Ground", title: "Confirm the mechanics" }, { phase: "Ground", title: "Capture the I-frame" },
+      { phase: "Mosh", title: "Macroblock vectors" }, { phase: "Mosh", title: "Duplication count" },
+      { phase: "Tunnel", title: "Recursion into the centre" }, { phase: "Tunnel", title: "The still keyframe tell" },
+      { phase: "Wire", title: "Retime the phase" },
+      { phase: "Verify", title: "Determinism tests" }, { phase: "Verify", title: "Live look in a Rex pane" },
+      { phase: "Land", title: "Update the docs" },
+    ];
+    await h.call({ op: "create", revision, title: "Build phase as a four-beat codec failure", items });
+    assert.equal(last.rows.length, 16, "ten tasks and their six phase headers all travel");
+    assert.equal(isSnapshot(last), true, "the whole open checklist is a valid snapshot");
+    assert.equal(last.overview.planId, "p2");
+    const after = shown();
+    assert.match(after, /Build phase as a four-beat codec failure/, "the new plan's title replaces the finished one");
+    assert.match(after, /0 of 10 done/);
+    assert.match(after, /Confirm the mechanics/);
+    assert.doesNotMatch(after, /7 of 7 done/, "a finished plan does not stay on screen as the current one");
+  } finally { await h.close(); }
+});
 test("tool results show committed checklist state without raw revisions, and updates avoid reprinting the entire plan", async () => {
   const h = await harness();
   try {

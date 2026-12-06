@@ -165,7 +165,15 @@ state.
 `DockSnapshot = { version: 1; sessionId; id; title; rows: DockRow[]; hint?; summary?; more?; overview?: TaskOverview }`,
 `DockRow = { text, tone? }` with `tone: "text" | "muted" | "accent" | "success" | "warning" | "error"`.
 `TaskOverview` carries `revision, planId?, total, done, blocked, cancelled, activeId?, activeRef?, activeTitle?, questions?`. `activeId` is the Tasks task id; `activeRef` is the generic provider item id, so a Plan Ledger step (`S3`) can use the same checklist frame.
-Helpers: `isSnapshot`, `isHost`, `validOverview`, `cleanText`, `layoutDock`, `fitDock`.
+Helpers: `isSnapshot`, `isHost`, `validOverview`, `cleanText`, `layoutDock`, `fitDock`, `MAX_DOCK_ROWS`.
+
+A snapshot carries a provider's whole open list, not one screenful: the host
+bounds physical rows with `layoutDock`/`fitDock` against the terminal. The wire
+bound is `MAX_DOCK_ROWS` (202) — Tasks' 100-task limit, one phase header per
+task, and the two leading question rows — so `isSnapshot` refuses only an
+unbounded payload. A refused snapshot is answered with `DOCK.ack`
+`mounted: false`, and the host withdraws that provider's rows: silence is never
+a mount, or the last accepted plan stays frozen on screen.
 
 The wire IDs keep the historical `pi-home:dock:v1` prefix; the owner is now
 Egregore. A provider that receives no `DOCK.host` must render its own fallback —

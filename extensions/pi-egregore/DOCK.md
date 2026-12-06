@@ -23,12 +23,13 @@ Use `pi.events`:
 
 Register handlers during factory loading; publish only with an active session context. Probe on session start, and republish on an available-host announcement. Egregore also announces when enabled/disabled or its look changes. This handles either extension startup order. Use a stable namespaced provider ID and the current `ctx.sessionManager.getSessionId()`; reject other sessions and unknown protocol versions.
 
-After an acknowledgement, suppress your own fallback while `mounted` is true. On host unavailability, immediately show your fallback again. Remove your rows on shutdown. Pi owns event subscription teardown at runtime replacement; each extension must still release its own UI/resources and stop using old contexts.
+After an acknowledgement, suppress your own fallback while `mounted` is true. A rejected `update` is acknowledged with `mounted: false` (and the host withdraws the rows it can no longer vouch for), so a provider must not treat silence as a mount. On host unavailability, immediately show your fallback again. Remove your rows on shutdown. Pi owns event subscription teardown at runtime replacement; each extension must still release its own UI/resources and stop using old contexts.
 
 ## Bounds and semantics
 
 - The host accepts at most six provider IDs, in insertion order.
-- A snapshot has at most twelve bounded text rows. Optional `more` is the number of additional records not included in those rows; optional `summary` is a short, quiet right-aligned header label.
+- A snapshot carries the provider's **whole open list**, not one screenful: the host decides what fits. Optional `more` is the number of additional records the provider itself omitted from those rows; optional `summary` is a short, quiet right-aligned header label.
+- The wire bound is `MAX_DOCK_ROWS` (202) exported by `pi-agent-contracts/dock`: Tasks' 100-task plan limit, one phase header per task, and the two question rows that lead the list. It exists only to stop an unbounded payload, so it must clear the largest list a provider can legitimately produce — a producer limit must stay below it. `isSnapshot` rejects anything larger.
 - Every snapshot uses one wrapping rule. `layoutDock` allocates a physical-line budget per row, gives accent (active) text spare lines first, marks clipped text with an ellipsis and omits unused padding rows. There is no provider-selected focus or compact layout: `title`, `summary`, `rows`, `hint` and `more` are shown as sent.
 - `fitDock` reserves a `+ N more · <hint>` row only when necessary, including both host-hidden and provider-omitted rows in the count. Do not send an overflow message as a data row as well.
 - The normal dock fits five items plus an overflow row for a long list. A shared height budget applies across multiple providers. Providers supply a command hint for full details.

@@ -25,6 +25,12 @@ export interface TaskOverview {
   activeRef?: string; activeTitle?: string; questions?: { blocking: number; deferred: number };
 }
 export interface DockAck { version: 1; sessionId: string; id: string; mounted: boolean }
+/** A snapshot carries a provider's whole open list, not one screenful: the host decides what
+ * fits. This bound only stops an unbounded payload, so it must clear the largest list a
+ * provider can legitimately produce. For Tasks that is its 100-task plan limit, one phase
+ * header per task (a phase may hold a single task), and the two question rows that lead the
+ * list. Raise the producer's own limit before this one, or a real plan is silently refused. */
+export const MAX_DOCK_ROWS = 202;
 export function validOverview(v: TaskOverview): boolean {
   return !!v && typeof v === "object" && typeof v.revision === "string" && v.revision.length <= 200 &&
     (v.planId === undefined || typeof v.planId === "string" && /^p[1-9]\d*$/.test(v.planId)) &&
@@ -46,7 +52,7 @@ export function isSnapshot(value: unknown): value is DockSnapshot {
     (v.summary === undefined || typeof v.summary === "string" && v.summary.length <= 100) &&
     (v.overview === undefined || validOverview(v.overview)) &&
     (v.more === undefined || Number.isSafeInteger(v.more) && v.more >= 0 && v.more <= 10000) &&
-    Array.isArray(v.rows) && v.rows.length <= 12 && v.rows.every((r) => r && typeof r.text === "string" && r.text.length <= 600 &&
+    Array.isArray(v.rows) && v.rows.length <= MAX_DOCK_ROWS && v.rows.every((r) => r && typeof r.text === "string" && r.text.length <= 600 &&
       (r.tone === undefined || ["text", "muted", "accent", "success", "warning", "error"].includes(r.tone)) &&
       (r.kind === undefined || ["question", "task", "header"].includes(r.kind)) &&
       (r.ref === undefined || typeof r.ref === "string" && /^[\w:-]{1,80}$/.test(r.ref)));

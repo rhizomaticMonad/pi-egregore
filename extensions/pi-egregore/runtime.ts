@@ -157,13 +157,29 @@ export default function egregore(pi: ExtensionAPI) {
     wake();
   });
   pi.events.on(DOCK.update, (value) => {
-    if (!isSnapshot(value) || !context || value.sessionId !== context.sessionManager.getSessionId()) return;
+    if (!context) return;
+    const sessionId = context.sessionManager.getSessionId();
+    const envelope = value as { version?: unknown; sessionId?: unknown; id?: unknown } | undefined;
+    if (!envelope || envelope.version !== 1 || envelope.sessionId !== sessionId) return;
+    if (!isSnapshot(value)) {
+      // A refused snapshot must not leave the provider believing the host mounted it: the ack
+      // is what suppresses its own fallback, so silence freezes the last accepted rows on
+      // screen forever (a finished plan looked current while a new one was being written).
+      // Withdraw what we cannot vouch for and hand the display back to the provider.
+      const id = typeof envelope.id === "string" && /^[\w:-]{1,80}$/.test(envelope.id) ? envelope.id : undefined;
+      if (id) {
+        docks.delete(id);
+        pi.events.emit(DOCK.ack, { version: 1, sessionId, id, mounted: false });
+        refresh();
+      }
+      return;
+    }
     const accepted = installed && (docks.has(value.id) || docks.size < 6);
     // Tasks keeps its last snapshot while hidden so the composer can show the active-task hint;
     // other providers release their slot as soon as they have nothing to render.
     if (accepted && (value.rows.length || value.id === "pi-tasks")) docks.set(value.id, structuredClone(value));
     else docks.delete(value.id);
-    pi.events.emit(DOCK.ack, { version: 1, sessionId: value.sessionId, id: value.id, mounted: accepted && !!value.rows.length });
+    pi.events.emit(DOCK.ack, { version: 1, sessionId, id: value.id, mounted: accepted && !!value.rows.length });
     refresh();
   });
 

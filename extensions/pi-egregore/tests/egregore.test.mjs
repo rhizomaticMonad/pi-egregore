@@ -28,6 +28,7 @@ const { KeybindingsManager } = await import(pathToFileURL(join(host, "core/keybi
 const { visibleWidth, CURSOR_MARKER, setKeybindings } = await import(pathToFileURL(join(root, "@earendil-works/pi-tui/dist/index.js")));
 const { createEventBus } = await import(pathToFileURL(join(host, "core/event-bus.js")));
 const { loadExtensions } = await import(pathToFileURL(join(host, "core/extensions/loader.js")));
+const { DOCK, MAX_DOCK_ROWS } = await jiti.import("pi-agent-contracts/dock");
 initTheme("dark", false);
 // Same optional pi-vim compatibility alias documented in docs/INSTALL.md.
 const nativeKb = new KeybindingsManager();
@@ -680,6 +681,30 @@ test("Composer off/on leaves old queued components inert without replacing the c
     h.editor.setText("Current draft 界面");
     assert.deepEqual(stale.render(100), []);
     assert.equal(h.editor.getText(), "Current draft 界面");
+  } finally { await h.close(); }
+});
+
+test("a refused dock snapshot withdraws the stale panel and hands the display back", async () => {
+  const h = await harness();
+  const acks = [];
+  const row = (i) => ({ text: `○ Beat ${i}`, tone: "text", kind: "task" });
+  const snapshot = (rows) => ({ version: 1, sessionId: "egregore-test", id: "pi-tasks", title: "Build phase", rows,
+    summary: `${rows.length} open`, overview: { revision: "r1", planId: "p2", total: 203, done: 0, blocked: 0, cancelled: 0 } });
+  try {
+    await h.emit("session_start");
+    h.events.on(DOCK.ack, (value) => acks.push(value));
+    const drawn = () => h.widgets.get("pi-egregore:dock").render(100).map(plain).join("\n");
+    h.events.emit(DOCK.update, snapshot([row(1), row(2)]));
+    assert.equal(acks.at(-1)?.mounted, true, "a valid snapshot is mounted");
+    assert.match(drawn(), /Build phase/);
+    // The failure this covers: above the bound, the host used to return before acking, so the
+    // provider kept `mounted` true, suppressed its own fallback, and the last accepted plan was
+    // frozen on screen while a new one was being written.
+    h.events.emit(DOCK.update, snapshot(Array.from({ length: MAX_DOCK_ROWS + 1 }, (_, i) => row(i))));
+    assert.deepEqual(acks.at(-1), { version: 1, sessionId: "egregore-test", id: "pi-tasks", mounted: false });
+    assert.doesNotMatch(drawn(), /Build phase/, "rows the host cannot vouch for are withdrawn, not left frozen");
+    h.events.emit(DOCK.update, { ...snapshot([row(3)]), sessionId: "other-session" });
+    assert.equal(acks.length, 2, "another session's snapshot is still ignored outright");
   } finally { await h.close(); }
 });
 

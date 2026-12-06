@@ -10,11 +10,13 @@
 import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { DOCK, isHost, isSnapshot, validOverview, type DockHost, type DockSnapshot } from "pi-agent-contracts/dock";
+import { DOCK, MAX_DOCK_ROWS, isHost, isSnapshot, validOverview, type DockHost, type DockSnapshot } from "pi-agent-contracts/dock";
 
 const TOOL = "example_plan";
 const ENTRY = "example-plan:v1";
 const SNAPSHOT_ID = "example-plan";
+/** This example's own plan size, not the wire bound: it demonstrates a small plan, while a
+ * snapshot may carry up to `MAX_DOCK_ROWS` (see pi-agent-contracts/dock). */
 const MAX_ITEMS = 12;
 
 type Item = { title: string; doneWhen?: string };
@@ -71,7 +73,7 @@ export default function examplePlanDock(pi: ExtensionAPI) {
     const open = plan.items;
     const snapshot: DockSnapshot = {
       version: 1, sessionId: sessionId(), id: SNAPSHOT_ID, title: plan.title,
-      rows: open.slice(0, MAX_ITEMS).map(item => ({ text: item.title, tone: "text" as const })),
+      rows: open.slice(0, MAX_DOCK_ROWS).map(item => ({ text: item.title, tone: "text" as const })),
       hint: "/example-plan",
       overview: { revision: plan.revision, total: open.length, done: 0, blocked: 0, cancelled: 0 },
     };
