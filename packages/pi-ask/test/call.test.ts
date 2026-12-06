@@ -50,6 +50,24 @@ test("a call uses exact option labels and folds unambiguous case differences", (
   assert.throws(() => normalizeCall(call({ option: ["SQLite"] }), opts, "single-select", true), /one option/);
 });
 
+test("a rejected label comes back with the legal labels and the nearest one", () => {
+  const opts = normalizeOptions([{ label: "Config, docs, VPS rex" }, { label: "Docs only" }, { label: "Config only" }]);
+  // A phrase that merges two options: the message must name the list it belongs to, and point at the closest fit.
+  assert.throws(
+    () => normalizeCall(call({ option: "Config and docs" }), opts, "single-select", true),
+    /Options: "Config, docs, VPS rex", "Docs only", "Config only"\. Nearest: "Config, docs, VPS rex"\./,
+  );
+});
+
+test("a pick folded out of the option list is listed, not guessed", () => {
+  // The observed failure: the option the call named was deleted while the question was rewritten.
+  const opts = normalizeOptions([{ label: "Fleet fix + upgrade the VPS's rex" }, { label: "AGENTS.md only" }]);
+  assert.throws(
+    () => normalizeCall(call({ option: "Fleet only (config)" }), opts, "single-select", true),
+    /Options: "Fleet fix \+ upgrade the VPS's rex", "AGENTS\.md only"\. The pick stays on the list/,
+  );
+});
+
 test("the call renders above the choices, names its option once, and keeps a tradeoff subordinate", () => {
   const opts = options();
   const lines: string[] = [];
@@ -67,6 +85,14 @@ test("the call renders above the choices, names its option once, and keeps a tra
   assert.match(view, /SQLite +· my call/);
   assert.match(view, /Tradeoff: Parity now, plus a server to run now\./);
   assert.doesNotMatch(view, /Assistant's take/);
+});
+
+test("the call's own option shows its tradeoff too", () => {
+  const opts = normalizeOptions([{ label: "SQLite", tradeoff: "No concurrency story for later." }]);
+  const list = new WrappedChoiceList(opts, "Something else…", 5, getKeybindings(), theme, call());
+  const view = text(list.render(76));
+  assert.match(view, /SQLite +· my call/);
+  assert.match(view, /Tradeoff: No concurrency story for later\./);
 });
 
 test("a null call renders no winner and its test", () => {

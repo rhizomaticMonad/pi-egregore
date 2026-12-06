@@ -27,7 +27,7 @@ export interface AskOption {
 	label: string;
 	value: string;
 	description?: string;
-	/** What choosing this option costs, shown only on options the call does not name. */
+	/** What choosing this option costs, shown subordinate on any option that has one, the call's pick included. */
 	tradeoff?: string;
 	/** Legacy input retained for compatibility; never shown as an endorsement. */
 	recommended?: boolean;
@@ -153,23 +153,23 @@ export const OptionSchema = Type.Object({
 	),
 	description: Type.Optional(Type.String({ description: "Optional extra detail shown below the option." })),
 	tradeoff: Type.Optional(Type.String({
-		description: "What choosing this option costs, in one line. Show it only on options the call does not name; do not endorse every option.",
+		description: "What choosing this option costs, in one line. Any option may carry one, the option your call names included; it reads as a cost, never a second endorsement.",
 	})),
 });
 
 export const CallSchema = Type.Object({
 	option: Type.Union([
-		Type.String({ description: "Exact label of the option you would pick." }),
+		Type.String({ description: "Exact label of one of this question's `options`. Never your own phrase, and never a summary of several options." }),
 		Type.Array(Type.String(), { description: "Exact labels you would pick together, for a multiple-choice question.", minItems: 1 }),
 		Type.Null({ description: "No option genuinely wins. Requires a test that would settle it." }),
-	], { description: "The option this call names. It must match an option label exactly, or be null when nothing honestly wins." }),
+	], { description: "The option this call names, copied from `options`. It must match an option label exactly, or be null when nothing honestly wins." }),
 	why: Type.String({ description: "Why this wins now: the mechanism, not a preference. One or two clauses.", pattern: "\\S" }),
 	buys: Type.Optional(Type.String({ description: "What it buys later: the future it compounds into, or the class of work it removes. Required unless option is null.", pattern: "\\S" })),
 	reversible: Type.Boolean({ description: "True if the choice can be undone cheaply." }),
 	confidence: Type.Union([Type.Literal("low"), Type.Literal("medium"), Type.Literal("high")], { description: "Your confidence in the call, stated honestly." }),
 	revisit: Type.Optional(Type.String({ description: "The trigger that would flip this call. Required unless option is null.", pattern: "\\S" })),
 	test: Type.Optional(Type.String({ description: "Required when option is null: the cheapest test or piece of evidence that would break the tie.", pattern: "\\S" })),
-}, { description: "One committed recommendation per decision question. Alternatives carry a tradeoff, not their own endorsement." });
+}, { description: "One committed recommendation per decision question. The call points at an option you listed, so that option stays in `options` rather than moving into the question text. The others carry a tradeoff, not their own endorsement; the chosen one may carry one too." });
 
 export const AskUserQuestionParams = Type.Object({
 	question: Type.String({
@@ -262,6 +262,51 @@ export function normalizeOptions(options: Array<{ label: string; value?: string;
 		.filter((option) => option.label.length > 0);
 }
 
+const LABEL_STOPWORDS = new Set(["and", "or", "the", "of", "to", "for", "only", "just", "plus", "with", "my", "it", "is"]);
+
+/** Comparison tokens for a label: lowercase, singular, without filler words. */
+function labelTokens(value: string): string[] {
+	return value
+		.toLowerCase()
+		.split(/[^a-z0-9]+/)
+		.filter((token) => token.length > 1 && !LABEL_STOPWORDS.has(token))
+		.map((token) => (token.length > 3 && token.endsWith("s") ? token.slice(0, -1) : token));
+}
+
+function tokensMatch(a: string, b: string): boolean {
+	const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+	return short === long || (short.length >= 4 && long.startsWith(short));
+}
+
+/** The listed label a rejected call most plausibly meant; nothing when no candidate clearly leads. */
+function closestLabel(wanted: string, options: AskOption[]): string | undefined {
+	const want = labelTokens(wanted);
+	if (!want.length) return undefined;
+	const scored = options
+		.map((option) => {
+			const tokens = labelTokens(option.label);
+			const shared = want.filter((token) => tokens.some((candidate) => tokensMatch(token, candidate))).length;
+			return { label: option.label, shared, size: want.length + tokens.length };
+		})
+		.sort((a, b) => b.shared - a.shared || a.size - b.size);
+	const [best, runnerUp] = scored;
+	if (!best || best.shared < 2) return undefined;
+	if (runnerUp && runnerUp.shared === best.shared) return undefined;
+	return best.label;
+}
+
+/** A rejection that carries the legal labels, so one retry can land on one of them. */
+function notAnOptionMessage(wanted: string, options: AskOption[]): string {
+	const shown = options.slice(0, 8);
+	const listed = shown.length
+		? `Options: ${shown.map((option) => `"${option.label}"`).join(", ")}`
+		: "This question has no options.";
+	const overflow = options.length > shown.length ? ` (+${options.length - shown.length} more)` : "";
+	const nearest = closestLabel(wanted, options);
+	const hint = nearest ? ` Nearest: "${nearest}".` : "";
+	return `The call names "${wanted}", which is not an option. ${listed}${overflow}.${hint} The pick stays on the list: name one of those exactly, or null when nothing wins.`;
+}
+
 /**
  * Normalize and validate one question's call. A single-select decision question
  * must carry one; legacy posted records without a call are still readable.
@@ -289,7 +334,7 @@ export function normalizeCall(
 		if (exact) return exact.label;
 		const folded = options.filter((option) => option.label.toLowerCase() === wanted.toLowerCase());
 		if (folded.length === 1) return folded[0].label;
-		throw new Error(`The call names "${wanted}", which is not an option. Use an exact label, or null when nothing wins.`);
+		throw new Error(notAnOptionMessage(wanted, options));
 	};
 	if (call.option === null) {
 		const test = call.test?.trim();

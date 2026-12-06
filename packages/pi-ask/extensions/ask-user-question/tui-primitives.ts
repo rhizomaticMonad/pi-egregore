@@ -666,7 +666,7 @@ export class WrappedChoiceList {
 			item.description ? this.theme.fg("muted", item.description) : undefined,
 			width, wrappedPrefix, wrappedPrefix,
 		);
-		if (item.option?.tradeoff && !isCall) {
+		if (item.option?.tradeoff) {
 			addWrappedWithPrefix(lines, wrappedPrefix, this.theme.fg("muted", `Tradeoff: ${sanitizeDisplayText(item.option.tradeoff)}`), width, wrappedPrefix);
 		}
 		if (suggestion?.basis?.trim()) {

@@ -24,10 +24,18 @@ const SAMPLE = [
 		mode: "single-select" as const,
 		details: "A reviewer asked whether the stated claim as written can stand without the supporting grounds attached to it. The claim bounds what this release may do; the grounds record why that boundary is the right one, and the reviewer read both before answering. Two constraints follow from that: any answer here changes a boundary downstream work already treats as settled, and the reasoning trail is what makes that boundary auditable later.",
 		options: [
-			{ label: "Claim plus grounds", value: "with-grounds", description: "Keep the boundary and the reasoning that produced it." },
+			{ label: "Claim plus grounds", value: "with-grounds", description: "Keep the boundary and the reasoning that produced it.", tradeoff: "A page the release notes have to carry and keep current." },
 			{ label: "Claim only", value: "claim-only", description: "Carry the boundary on its own." },
 			{ label: "Claim plus the next question it opens", value: "with-next", description: "Carry the boundary and the question it makes askable." },
 		],
+		call: {
+			option: "Claim plus grounds",
+			why: "The claim bounds what this release may do, and only the grounds say why that boundary is the right one.",
+			buys: "A boundary anyone can audit later without reopening this conversation.",
+			reversible: true,
+			confidence: "high" as const,
+			revisit: "Flip to claim only once the reasoning lives somewhere a reviewer already reads.",
+		},
 	},
 	{ question: "What should I look for?", label: "Target", mode: "text" as const, options: [] },
 	{
