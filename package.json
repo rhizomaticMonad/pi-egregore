@@ -102,7 +102,7 @@
     "test:harness": "node --test eval/harness/*.test.mjs",
     "test:ledger": "node personal/plan-ledger/test/run.mjs && node personal/plan-ledger/test/smoke.mjs",
     "test:recall": "node personal/recall/test/run.mjs",
-    "test:personal": "node --test tests/personal-package.test.mjs personal/at-path-navigation/tests/*.test.ts personal/text-me/tests/*.test.mjs",
+    "test:personal": "node --test tests/personal-package.test.mjs personal/pi-diff/*.test.ts personal/at-path-navigation/tests/*.test.ts personal/text-me/tests/*.test.mjs",
     "test:text-me": "node --test ops/text-me/test/*.test.mjs personal/text-me/tests/*.test.mjs",
     "eval:harness": "node eval/harness/cli.mjs",
     "pack:check": "npm pack --dry-run --workspace=pi-embeddable-frame && npm pack --dry-run --workspace=pi-ask && npm pack --dry-run",

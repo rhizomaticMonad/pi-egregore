@@ -1,23 +1,20 @@
-// Full-viewport diff review overlay for pi-diff: file sidebar, framed
-// syntax-highlighted diff pane, inline notes, and a compose pane for
-// plannotator-style review feedback.
+// Full-viewport diff review overlay for pi-diff: file sidebar, a framed diff
+// pane drawn in the edit tool's own grammar, inline notes, and a compose pane
+// for plannotator-style review feedback.
 
 import type { ExtensionUIContext, KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import {
   Editor,
-  backgroundAnsi,
-  getTerminalColorMode,
   matchesKey,
-  mixColors,
   truncateToWidth,
   visibleWidth,
   wrapTextWithAnsi,
   type EditorTheme,
   type TUI,
 } from "@earendil-works/pi-tui";
-import { hunkHeader, type FileDiffStatus, type Hunk } from "./diff.ts";
+import { type FileDiffStatus, type Hunk } from "./diff.ts";
 import { composeFeedback, type DiffComment } from "./feedback.ts";
-import { hunkChangeSpans, insertSpanBg, type Span } from "./highlight.ts";
+import { changeSpans, wrapSpans, type Span } from "./emphasis.ts";
 import { fallbackFrame, loadFrameRows, type FrameRowsFn } from "./frame.ts";
 
 export interface ViewerFile {
@@ -26,8 +23,6 @@ export interface ViewerFile {
   baseline: string | null;
   current: string | null;
   diff: import("./diff.ts").FileDiff;
-  oldHl: string[];
-  newHl: string[];
 }
 
 export type SendFeedback = (text: string) => void;
@@ -66,30 +61,6 @@ function diffEditorTheme(theme: Theme): EditorTheme {
       scrollInfo: (text) => theme.fg("muted", text),
       noMatch: (text) => theme.fg("muted", text),
     },
-  };
-}
-
-/** Pre-rendered background SGR sequences for diff line tints and span emphasis. */
-interface BandPalette {
-  bandAdd: string;
-  bandDel: string;
-  spanAdd: string;
-  spanDel: string;
-}
-
-function highlightPalette(theme: Theme): BandPalette {
-  const c = theme.colors;
-  const mode = getTerminalColorMode();
-  // Span emphasis blends the band toward the vivid fg color, NOT toward the
-  // text color: mixing toward `text` produced near-white spans in dark themes
-  // (white text on white bg). Building on the band keeps the emphasis
-  // appearance-correct — more saturated than the band, still dark enough
-  // (light enough on light themes) for the line's text to stay readable.
-  return {
-    bandAdd: backgroundAnsi(c.toolSuccessBg, mode),
-    bandDel: backgroundAnsi(c.toolErrorBg, mode),
-    spanAdd: backgroundAnsi(mixColors(c.toolSuccessBg, c.success, 0.55), mode),
-    spanDel: backgroundAnsi(mixColors(c.toolErrorBg, c.error, 0.55), mode),
   };
 }
 
@@ -254,13 +225,15 @@ export class DiffViewer {
 
     const framesH = Math.max(1, rows - 2 - extras.length);
     const interior = Math.max(1, framesH - 2);
-    const sw = Math.min(34, Math.max(18, Math.floor(width / 4)));
+    // Fit the sidebar to the names it holds, then yield the rest to the diff.
+    const longestName = Math.max(0, ...this.files.map((f) => f.displayPath.length));
+    const wantedSidebar = Math.max(18, Math.min(34, longestName + 14));
+    const sw = Math.max(14, Math.min(wantedSidebar, width - 40));
     const dw = Math.max(16, width - sw);
 
     const file = this.files[this.selFile] ?? this.files[0]!;
-    const pal = highlightPalette(theme);
     const contentW = Math.max(8, dw - 6); // reserve a scrollbar column
-    const content = this.buildContent(file, contentW, pal);
+    const content = this.buildContent(file, contentW);
     this.lastContentLen = content.lines.length;
     this.lastInterior = interior;
     this.lastHunkStarts = content.hunkStarts;
@@ -370,7 +343,7 @@ export class DiffViewer {
     return padRow(`${marker}${letterStyled} ${nameStyled}`, w - countsRaw.length - noteRaw.length) + counts + noteMark;
   }
 
-  private buildContent(file: ViewerFile, w: number, pal: BandPalette): { lines: string[]; hunkStarts: number[] } {
+  private buildContent(file: ViewerFile, w: number): { lines: string[]; hunkStarts: number[] } {
     const theme = this.theme;
     const lines: string[] = [];
     const hunkStarts: number[] = [];
@@ -388,49 +361,41 @@ export class DiffViewer {
       );
     }
 
-    const oldW = Math.max(1, String(Math.max(1, file.oldHl.length)).length);
-    const newW = Math.max(1, String(Math.max(1, file.newHl.length)).length);
+    // Pi prints every number right-aligned to one width; keep that width so the
+    // elision rows line up with the lines they separate.
+    const numW = Math.max(
+      1,
+      ...file.diff.hunks.flatMap((hunk) => hunk.lines.map((line) => line.gutter.length)),
+    );
+    const bodyW = Math.max(1, w - numW - 2);
 
     file.diff.hunks.forEach((hunk, hi) => {
-      hunkStarts.push(lines.length);
+      const elision = theme.fg("toolDiffContext", `${" ".repeat(numW + 2)}...`);
+      if ((hi === 0 && hunk.elidedBefore) || hi > 0) lines.push(elision);
       for (const c of this.comments) {
         if (c.file === file.path && c.hunkIndex === hi) lines.push(...this.noteLines(c, w));
       }
-      lines.push(theme.fg("muted", hunkHeader(hunk)));
-      const changeSpans = this.spansFor(file, hi, hunk);
-      for (const [li, l] of hunk.lines.entries()) {
-        const bodyW = Math.max(1, w - oldW - newW - 4);
-        const src =
-          l.kind === "del"
-            ? (file.oldHl[(l.oldLine ?? 1) - 1] ?? l.text)
-            : (file.newHl[(l.newLine ?? 1) - 1] ?? l.text);
-        const changed = l.kind !== "ctx";
-        const gutter =
-          String(l.oldLine ?? "").padStart(oldW) + " " + String(l.newLine ?? "").padStart(newW);
-        const gutterStyled = changed
-          ? theme.bold(theme.fg(l.kind === "add" ? "success" : "error", `${gutter} `))
-          : theme.fg("dim", `${gutter} `);
-        const sign = l.kind === "add" ? "+" : l.kind === "del" ? "-" : " ";
-        const signStyled =
-          l.kind === "add"
-            ? theme.fg("success", sign)
-            : l.kind === "del"
-              ? theme.fg("error", sign)
-              : theme.fg("dim", sign);
-        const body = truncateToWidth(src, bodyW);
-        let rendered: string;
-        if (changed) {
-          const bandSgr = l.kind === "add" ? pal.bandAdd : pal.bandDel;
-          const spanSgr = l.kind === "add" ? pal.spanAdd : pal.spanDel;
-          const spans = changeSpans.get(li);
-          const banded =
-            spans && spans.length > 0 ? insertSpanBg(body, spans, spanSgr, bandSgr) : bandSgr + body;
-          rendered = padRow(banded, bodyW) + "\x1b[49m";
-        } else {
-          rendered = body;
+      hunkStarts.push(lines.length);
+      const spans = this.spansFor(file, hi, hunk);
+      hunk.lines.forEach((line, li) => {
+        // The edit tool's own foreground roles, so a diff reads the same in the
+        // transcript and in this pane: red removed, green added, dim context.
+        const role =
+          line.kind === "add" ? "toolDiffAdded" : line.kind === "del" ? "toolDiffRemoved" : "toolDiffContext";
+        const text = line.text.replace(/\t/g, "   ");
+        const changed = spans.get(li);
+        const body = changed ? wrapSpans(text, changed, (chunk) => theme.inverse(chunk)) : text;
+        const head = `${line.prefix}${line.gutter} `;
+        // Wrap like a transcript tool row instead of cutting the code off at the
+        // frame edge; continuation rows keep the text column aligned.
+        for (const [index, row] of wrapTextWithAnsi(body, bodyW).entries()) {
+          // Close every row: a wrapped emphasis span stays open across the
+          // physical rows, and a leaking reverse video would paint the rest of
+          // the row and the frame's padding as a white block.
+          lines.push(theme.fg(role, (index === 0 ? head : " ".repeat(head.length)) + row) + "\x1b[0m");
         }
-        lines.push(gutterStyled + signStyled + " " + rendered);
-      }
+      });
+      if (hi === file.diff.hunks.length - 1 && hunk.elidedAfter) lines.push(elision);
     });
 
     return { lines, hunkStarts };
@@ -444,7 +409,7 @@ export class DiffViewer {
     }
     let spans = perFile.get(hunkIndex);
     if (!spans) {
-      spans = hunkChangeSpans(hunk);
+      spans = changeSpans(hunk.lines);
       perFile.set(hunkIndex, spans);
     }
     return spans;

@@ -1,20 +1,42 @@
-// Line-level Myers diff producing review hunks for pi-diff.
+// Diff model for pi-diff, built on Pi's own diff presentation.
+//
+// The rows come from the host's public `generateDiffString` — the same
+// function that draws the edit tool's card — so /diff and a transcript tool
+// row show one grammar: a right-aligned line number, a "+"/"-"/" " prefix,
+// four context lines, and "..." between distant changes. `generateUnifiedPatch`
+// supplies each hunk's real header for notes and feedback.
+//
+// The diff is always baseline -> current disk content, so it stays honest
+// across sequential edits, manual tweaks and reverts. A null baseline means the
+// file did not exist; a null current means it no longer does.
+
+import { generateDiffString, generateUnifiedPatch } from "@earendil-works/pi-coding-agent";
+
+export type DiffLineKind = "add" | "del" | "ctx";
 
 export interface DiffLine {
-  kind: "add" | "del" | "ctx";
-  /** 1-based line number in the baseline (old) file. */
+  kind: DiffLineKind;
+  /** Pi's display prefix: `+`, `-` or a space. */
+  prefix: string;
+  /** Right-padded line-number field exactly as Pi printed it. */
+  gutter: string;
+  /** 1-based line in the file this line comes from: new for add/ctx, old for del. */
+  line: number;
+  /** 1-based old-file line, when the line exists there. */
   oldLine?: number;
-  /** 1-based line number in the current (new) file. */
+  /** 1-based new-file line, when the line exists there. */
   newLine?: number;
   text: string;
 }
 
 export interface Hunk {
-  /** Unified-diff start in the old file (0 when the hunk begins with pure additions at the top). */
-  oldStart: number;
-  /** Unified-diff start in the new file (0 when the hunk begins with pure deletions at the top). */
-  newStart: number;
+  /** Unified-diff header from Pi's patch, e.g. `@@ -12,5 +13,9 @@`. */
+  header: string;
   lines: DiffLine[];
+  /** Pi printed an elision row before this hunk. */
+  elidedBefore: boolean;
+  /** Pi printed an elision row after this hunk. */
+  elidedAfter: boolean;
 }
 
 export type FileDiffStatus = "modified" | "created" | "deleted" | "unchanged";
@@ -24,150 +46,149 @@ export interface FileDiff {
   hunks: Hunk[];
   additions: number;
   deletions: number;
+  /** Unified patch of the whole change, used for feedback and copy-out. */
+  patch: string;
 }
 
-/** Split file content into diff lines; a trailing newline does not create an extra empty line. */
-function toLines(content: string | null): string[] {
-  if (content === null || content === "") return [];
-  const lines = content.split("\n");
-  if (lines[lines.length - 1] === "") lines.pop();
-  return lines;
+/** Context lines shown around a change, matching the edit tool's card. */
+export const CONTEXT_LINES = 4;
+
+const DISPLAY_LINE = /^([+\- ])(\s*\d*)\s(.*)$/;
+
+/** Parse one row of Pi's display diff; null for an elision or malformed row. */
+function parseDisplayLine(raw: string): DiffLine | null {
+  const match = DISPLAY_LINE.exec(raw);
+  if (!match) return null;
+  const [, prefix, gutter, text] = match;
+  const line = Number.parseInt(gutter.trim(), 10);
+  if (!Number.isFinite(line) || gutter.trim() === "") return null;
+  const kind: DiffLineKind = prefix === "+" ? "add" : prefix === "-" ? "del" : "ctx";
+  return { kind, prefix, gutter, line, text };
 }
 
-type Op = { kind: "add" | "del" | "ctx"; aLine?: number; bLine?: number; text: string };
-
-function diffOps(a: string[], b: string[]): Op[] {
-  const N = a.length;
-  const M = b.length;
-  const max = N + M;
-  if (max === 0) return [];
-
-  const offset = max;
-  let v = new Int32Array(2 * max + 1);
-  const trace: Int32Array[] = [];
-
-  for (let d = 0; d <= max; d++) {
-    trace.push(v.slice());
-    for (let k = -d; k <= d; k += 2) {
-      let x: number;
-      if (k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1])) {
-        x = v[offset + k + 1];
-      } else {
-        x = v[offset + k - 1] + 1;
-      }
-      let y = x - k;
-      while (x < N && y < M && a[x] === b[y]) {
-        x++;
-        y++;
-      }
-      v[offset + k] = x;
-      if (x >= N && y >= M) return backtrack(trace, a, b, d, offset);
-    }
+function unifiedHeaders(patch: string): string[] {
+  const headers: string[] = [];
+  for (const raw of patch.split("\n")) {
+    if (raw.startsWith("@@ ")) headers.push(raw);
   }
-  return []; // unreachable for valid inputs
+  return headers;
 }
 
-function backtrack(trace: Int32Array[], a: string[], b: string[], dFinal: number, offset: number): Op[] {
-  const ops: Op[] = [];
-  let x = a.length;
-  let y = b.length;
+const HUNK_HEADER = /^@@ -(\d+),\d+ \+(\d+),\d+ @@$/;
 
-  for (let d = dFinal; d > 0; d--) {
-    const v = trace[d]!;
-    const k = x - y;
-    let prevK: number;
-    if (k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1])) {
-      prevK = k + 1;
+/**
+ * Attach both file line numbers to every row. Pi's display prints only one
+ * (old for context/removed, new for added), so a deletion-only hunk would
+ * otherwise have no new-file anchor for a note. Walk from the patch header's
+ * starts to recover the pair.
+ */
+function numberLines(hunk: Hunk): void {
+  const match = HUNK_HEADER.exec(hunk.header);
+  if (!match) return;
+  let oldLine = Number(match[1]);
+  let newLine = Number(match[2]);
+  for (const line of hunk.lines) {
+    if (line.kind === "ctx") {
+      line.oldLine = oldLine++;
+      line.newLine = newLine++;
+    } else if (line.kind === "del") {
+      line.oldLine = oldLine++;
     } else {
-      prevK = k - 1;
-    }
-    const prevX = v[offset + prevK]!;
-    const prevY = prevX - prevK;
-    while (x > prevX && y > prevY) {
-      x--;
-      y--;
-      ops.push({ kind: "ctx", aLine: x + 1, bLine: y + 1, text: a[x]! });
-    }
-    if (prevK === k - 1) {
-      x--;
-      ops.push({ kind: "del", aLine: x + 1, text: a[x]! });
-    } else {
-      y--;
-      ops.push({ kind: "add", bLine: y + 1, text: b[y]! });
+      line.newLine = newLine++;
     }
   }
-  while (x > 0 && y > 0) {
-    x--;
-    y--;
-    ops.push({ kind: "ctx", aLine: x + 1, bLine: y + 1, text: a[x]! });
-  }
-  ops.reverse();
-  return ops;
 }
 
-function buildHunks(ops: Op[], context: number): Hunk[] {
-  const changeIdx: number[] = [];
-  for (let i = 0; i < ops.length; i++) {
-    if (ops[i]!.kind !== "ctx") changeIdx.push(i);
+/**
+ * Header for a hunk whose patch header could not be matched by position.
+ * Context rows carry both numbers, so the starts are recoverable by walking
+ * back from the first context line by the removes and adds that precede it.
+ */
+function derivedHeader(lines: DiffLine[]): string {
+  const firstContext = lines.find((l) => l.kind === "ctx");
+  let oldStart: number;
+  let newStart: number;
+  if (firstContext) {
+    const before = lines.slice(0, lines.indexOf(firstContext));
+    oldStart = firstContext.line - before.filter((l) => l.kind === "del").length;
+    newStart = firstContext.line - before.filter((l) => l.kind === "add").length;
+  } else {
+    oldStart = lines.some((l) => l.kind === "del") ? (lines.find((l) => l.kind === "del")?.line ?? 0) : 0;
+    newStart = lines.some((l) => l.kind === "add") ? (lines.find((l) => l.kind === "add")?.line ?? 0) : 0;
   }
-  if (changeIdx.length === 0) return [];
-
-  // Group changes whose context windows would touch (gap <= 2 * context), like unified diff.
-  const groups: Array<[number, number]> = [];
-  let start = changeIdx[0]!;
-  let end = changeIdx[0]!;
-  for (const i of changeIdx.slice(1)) {
-    if (i - end <= context * 2) {
-      end = i;
-    } else {
-      groups.push([start, end]);
-      start = i;
-      end = i;
-    }
-  }
-  groups.push([start, end]);
-
-  return groups.map(([cs, ce]) => {
-    const from = Math.max(0, cs - context);
-    const to = Math.min(ops.length - 1, ce + context);
-    const lines: DiffLine[] = [];
-    for (let i = from; i <= to; i++) {
-      const op = ops[i]!;
-      lines.push({ kind: op.kind, oldLine: op.aLine, newLine: op.bLine, text: op.text });
-    }
-    const oldStart = lines.find((l) => l.oldLine !== undefined)?.oldLine ?? 0;
-    const newStart = lines.find((l) => l.newLine !== undefined)?.newLine ?? 0;
-    return { oldStart, newStart, lines };
-  });
+  const oldCount = lines.filter((l) => l.kind !== "add").length;
+  const newCount = lines.filter((l) => l.kind !== "del").length;
+  return `@@ -${oldStart},${oldCount} +${newStart},${newCount} @@`;
 }
 
 /**
  * Diff a baseline snapshot against the current file content.
  * `baseline === null` means the file did not exist (created);
  * `current === null` means the file no longer exists (deleted).
+ *
+ * Trailing-newline-only changes are changes: the bytes differ, and Pi's
+ * display diff says so.
  */
-export function computeFileDiff(baseline: string | null, current: string | null, context = 3): FileDiff {
-  const ops = diffOps(toLines(baseline), toLines(current));
+export function computeFileDiff(
+  baseline: string | null,
+  current: string | null,
+  displayPath = "file",
+  context = CONTEXT_LINES,
+): FileDiff {
+  const oldText = baseline ?? "";
+  const newText = current ?? "";
+  const { diff } = generateDiffString(oldText, newText, context);
+  const patch = generateUnifiedPatch(displayPath, oldText, newText, context);
+
+  const groups: Array<{ lines: DiffLine[]; elidedBefore: boolean; elidedAfter: boolean }> = [];
+  let group: DiffLine[] = [];
+  let elidedBefore = false;
+  let elidedAfter = false;
+  for (const raw of diff === "" ? [] : diff.split("\n")) {
+    const line = parseDisplayLine(raw);
+    if (!line) {
+      if (group.length > 0) {
+        elidedAfter = true;
+        groups.push({ lines: group, elidedBefore, elidedAfter });
+        group = [];
+        elidedBefore = true;
+        elidedAfter = false;
+      } else {
+        // A marker before the first hunk, or after the last one.
+        elidedBefore = true;
+        if (groups.length > 0) groups[groups.length - 1]!.elidedAfter = true;
+      }
+      continue;
+    }
+    group.push(line);
+  }
+  if (group.length > 0) groups.push({ lines: group, elidedBefore, elidedAfter });
+
+  const headers = unifiedHeaders(patch);
+  const hunks: Hunk[] = groups.map((g, i) => ({
+    header: headers[i] ?? derivedHeader(g.lines),
+    lines: g.lines,
+    elidedBefore: g.elidedBefore,
+    elidedAfter: g.elidedAfter,
+  }));
+  for (const hunk of hunks) numberLines(hunk);
+
   let additions = 0;
   let deletions = 0;
-  for (const op of ops) {
-    if (op.kind === "add") additions++;
-    else if (op.kind === "del") deletions++;
+  for (const hunk of hunks) {
+    for (const line of hunk.lines) {
+      if (line.kind === "add") additions++;
+      else if (line.kind === "del") deletions++;
+    }
   }
+
   if (additions === 0 && deletions === 0) {
-    return { status: "unchanged", hunks: [], additions: 0, deletions: 0 };
+    return { status: "unchanged", hunks: [], additions: 0, deletions: 0, patch };
   }
 
   let status: FileDiffStatus = "modified";
   if (baseline === null && current !== null) status = "created";
   else if (current === null && baseline !== null) status = "deleted";
 
-  return { status, hunks: buildHunks(ops, context), additions, deletions };
-}
-
-/** Format a hunk's unified-diff header, e.g. `@@ -12,5 +13,9 @@`. */
-export function hunkHeader(hunk: Hunk): string {
-  const oldLines = hunk.lines.filter((l) => l.oldLine !== undefined).length;
-  const newLines = hunk.lines.filter((l) => l.newLine !== undefined).length;
-  return `@@ -${hunk.oldStart},${oldLines} +${hunk.newStart},${newLines} @@`;
+  return { status, hunks, additions, deletions, patch };
 }

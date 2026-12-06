@@ -1,8 +1,8 @@
 // Composes plannotator-style review feedback from pi-diff annotations.
-// Anchors carry the file, the hunk's unified header, and the quoted changed
-// lines so the agent can locate each note exactly.
+// Anchors carry the file, the hunk's real unified header, and the quoted
+// changed lines so the agent can locate each note exactly.
 
-import { hunkHeader, type FileDiff } from "./diff.ts";
+import type { FileDiff } from "./diff.ts";
 
 export interface DiffComment {
   /** Absolute file path (map key shared with tracked files). */
@@ -58,11 +58,11 @@ export function composeFeedback(files: FeedbackFile[], comments: DiffComment[]):
       if (!hunk) continue;
       const adds = hunk.lines.filter((l) => l.kind === "add").length;
       const dels = hunk.lines.filter((l) => l.kind === "del").length;
-      const anchor = hunk.lines.find((l) => l.kind === "add")?.newLine ?? hunk.newStart;
-      out.push(
-        "",
-        `**Hunk @ new line ${anchor}** — \`${hunkHeader(hunk)}\` (+${adds} −${dels}):`,
-      );
+      const anchor =
+        hunk.lines.find((l) => l.kind === "add")?.newLine ??
+        hunk.lines.find((l) => l.kind === "ctx")?.newLine ??
+        1;
+      out.push("", `**Hunk @ new line ${anchor}** — \`${hunk.header}\` (+${adds} −${dels}):`);
       const quoted = quoteHunk(file.diff, c.hunkIndex);
       if (quoted.length > 0) {
         out.push("", "```", ...quoted, "```");

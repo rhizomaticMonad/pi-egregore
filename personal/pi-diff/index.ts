@@ -12,7 +12,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getLanguageFromPath, highlightCode } from "@earendil-works/pi-coding-agent";
 import { computeFileDiff } from "./diff.ts";
 import { runDiffViewer, type ViewerFile } from "./viewer.ts";
 
@@ -79,15 +78,13 @@ export default function (pi: ExtensionAPI) {
           current = null;
         }
         const relative = path.relative(ctx.cwd, abs);
-        const lang = getLanguageFromPath(abs);
+        const displayPath = relative.startsWith("..") ? abs : relative;
         files.push({
           path: abs,
-          displayPath: relative.startsWith("..") ? abs : relative,
+          displayPath,
           baseline,
           current,
-          diff: computeFileDiff(baseline, current),
-          oldHl: baseline !== null ? highlightCode(baseline, lang) : [],
-          newHl: current !== null ? highlightCode(current, lang) : [],
+          diff: computeFileDiff(baseline, current, displayPath),
         });
       }
       files.sort((a, b) => a.displayPath.localeCompare(b.displayPath));
