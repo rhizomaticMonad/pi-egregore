@@ -9,7 +9,7 @@ import { Type } from "typebox";
 import { DOCK, isHost, cleanText, layoutDock, type DockAck, type DockColors, type DockSnapshot } from "pi-agent-contracts/dock";
 import { taskDockBudget, taskFrame, taskFrameColor } from "../../lib/task-frame.ts";
 import { toolRows, placeWidth, railRows } from "../../lib/frame.ts";
-import { taskFailureRows, taskResultCard, taskResultRows, type TaskCardDetails } from "./transcript.ts";
+import { taskCardRows, taskFailureRows, taskResultCard, taskResultRows, type TaskCardDetails } from "./transcript.ts";
 import { ENTRY, STATUSES, progressText, taskOverview, openTaskList, changeFromParams, type Plan, type Change, type Mutation } from "./state.ts";
 import { questionAttentionSummary } from "./typography.ts";
 import { BOOK_ENTRY, COMPLETION_MS, emptyBook, migratePlan, restoreBook, mutateBook, selectedPlan, resultPlan, planInfo, bookContext, isPlanClosed,
@@ -235,8 +235,9 @@ export default function tasks(pi: ExtensionAPI) {
         return { invalidate() {}, render(width: number) {
           const box = width;
           width = placeWidth(width);
-          const rows = options.expanded ? taskResultCard(details, context.args, true, theme, width) : taskResultRows(details, context.args, theme, width);
-          return railRows(rows, box);
+          // The card's rows are a pure function of what it is handed, so the wrapper keeps
+          // the last paint and Pi's per-frame render costs nothing while nothing changed.
+          return railRows(taskCardRows(details, context.args, options.expanded === true, theme, width), box);
         } };
       },
     });

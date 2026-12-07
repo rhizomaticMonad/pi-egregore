@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { jiti, source, root, theme, plain, visibleWidth } from "./host.mjs";
 const { ActivityBlocks, toolLocation } = await jiti.import(join(source, "activity-blocks.ts"));
+const { copyProjectionOf } = await jiti.import(join(source, "native/copy-projection.ts"));
 const { SentMessageFrames } = await jiti.import(join(source, "sent-messages.ts"));
 const { placeWidth, railRows } = await jiti.import(join(source, "../../lib/frame.ts"));
 const { composerFrame, composerRail, composerSurface } = await jiti.import(join(source, "composer-style.ts"));
@@ -17,6 +18,35 @@ function result(node, text, error = false, partial = false) { node.updateResult(
 const text = rows => rows.map(plain).join("\n");
 function click(node, rows, y = 0, x = 2, width = 90) { return node.handleMouse({ type: "click", button: "left", x, y, width, height: rows.length, screenX: x, screenY: y, shift: false, alt: false, ctrl: false }); }
 const assistant = (content, hide = false) => new AssistantMessageComponent({ role: "assistant", content, stopReason: "stop", model: "test", provider: "test", timestamp: 1 }, hide);
+
+test("a still tool card republishes neither its rows nor its copy projection", () => {
+  // Pi renders every transcript child on every animated frame, so a card that re-projects
+  // unchanged rows makes a still screen cost grow with the transcript (measured: 55 ms/frame
+  // at 249 children, one core while idle). Painting is per change, not per frame.
+  const root = new Container(), node = tool("read", { path: "a.ts" }), blocks = new ActivityBlocks(() => theme, () => {});
+  // Asking the native card what it draws is part of a paint, not of every frame's check.
+  let nativeDraws = 0;
+  const native = node.render.bind(node);
+  node.render = width => { nativeDraws++; return native(width); };
+  try {
+    node.markExecutionStarted(); result(node, "line 1\nline 2");
+    root.addChild(node);
+    blocks.sync(root);
+    const rows = node.render(90), projection = copyProjectionOf(node);
+    assert.equal(nativeDraws, 1, "the paint asks the native card once");
+    assert.ok(projection, "the painted card publishes its copyable cells");
+    assert.equal(node.render(90), rows, "an unchanged card returns the rows it already painted");
+    assert.equal(copyProjectionOf(node), projection, "and keeps the projection that describes them");
+    assert.equal(nativeDraws, 1, "an unchanged frame never asks the native card to draw again");
+    result(node, "line 1\nline 2\nline 3");
+    const changed = node.render(90);
+    assert.notEqual(changed, rows, "a real change repaints");
+    assert.notEqual(copyProjectionOf(node), projection, "and republishes its projection");
+    assert.match(text(changed), /Read/);
+    node.setExpanded(true);
+    assert.match(text(node.render(90)), /line 2/, "expansion still paints on demand");
+  } finally { blocks.dispose(); }
+});
 
 test("adjacent tool calls are one run of rows: identity, counts, live output, expansion", () => {
   const root = new Container(), a = tool("read", { path: "a.ts" }), b = tool("bash", { command: "cargo fmt" });

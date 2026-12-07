@@ -709,6 +709,20 @@ test("Pi transcript replaces a pending Tasks call with its final result, includi
   } finally { await h.close(); }
 });
 
+test("a still task card republishes neither its rows nor a repaint", async () => {
+  // Pi renders every transcript child on every frame and hands the same result back each
+  // time, so an unchanged card must return the rows it already painted.
+  const { taskCardRows } = await jiti.import(join(source, "transcript.ts"));
+  const details = { plan: { title: "Plan", tasks: [{ id: "t1", title: "One", status: "active" }] } };
+  const args = { op: "list" };
+  for (const expanded of [false, true]) {
+    const rows = taskCardRows(details, args, expanded, theme, 100);
+    assert.equal(taskCardRows(details, args, expanded, theme, 100), rows, "unchanged inputs reuse the painted rows");
+    assert.notEqual(taskCardRows(details, args, expanded, theme, 120), rows, "a narrower card repaints");
+    assert.notEqual(taskCardRows(details, { op: "list", title: "x" }, expanded, theme, 100), rows, "new arguments repaint");
+  }
+});
+
 test("Tasks summaries use semantic theme colors without changing status text or source state", async () => {
   const { taskResultCard } = await jiti.import(join(source, "transcript.ts"));
   const tasks = ["done", "active", "blocked", "pending", "cancelled"].map((status, i) => ({

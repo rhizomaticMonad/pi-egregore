@@ -166,3 +166,16 @@ export function taskResultRows(details: TaskCardDetails, args: Args & { title?: 
     default: return row("·", "muted", "Tasks", theme.fg("text", plan));
   }
 }
+
+/** Pi renders every transcript child on every frame and hands the same result object back
+ * each time. A card whose inputs did not change returns the rows it painted last time, so a
+ * still transcript does not re-wrap its plan; a changed input repaints. Identity keys the
+ * cache, so a miss costs a paint and can never show a stale row. */
+const painted = new WeakMap<object, { args: unknown; expanded: boolean; theme: Theme; width: number; rows: string[] }>();
+export function taskCardRows(details: TaskCardDetails, args: Args, expanded: boolean, theme: Theme, width: number): string[] {
+  const hit = painted.get(details);
+  if (hit && hit.args === args && hit.expanded === expanded && hit.theme === theme && hit.width === width) return hit.rows;
+  const rows = expanded ? taskResultCard(details, args, true, theme, width) : taskResultRows(details, args, theme, width);
+  painted.set(details, { args, expanded, theme, width, rows });
+  return rows;
+}

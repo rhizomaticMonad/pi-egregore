@@ -200,9 +200,8 @@ export class ActivityBlocks {
     const original = { render: node.render, handleMouse: node.handleMouse, invalidate: node.invalidate };
     const own = { render: Object.hasOwn(node, "render"), handleMouse: Object.hasOwn(node, "handleMouse"), invalidate: Object.hasOwn(node, "invalidate") };
     let active = true, framedWidth = -1, expandable = false, raw = this.rawMode, rawRow = -1, rawLabelWidth = 0, webRows = 0, copyRevision = 0, openCard = false;
-    let cache: { args: unknown; result: unknown; expanded: boolean; width: number; theme: Theme; version: number; state: string; labels: string; rows: string[]; expandable: boolean; rawRow: number } | undefined;
+    let cache: { args: unknown; result: unknown; expanded: boolean; width: number; theme: Theme; version: number; state: string; labels: string; rows: string[]; painted: string[]; expandable: boolean; rawRow: number } | undefined;
     const render = (width: number): string[] => {
-      forgetCopyProjection(node);
       // Draw inside the place: the rightmost column stays free for the host's scrollbar.
       // `box` stays the node's own width: framing thresholds and the copy projection key
       // on it, while drawing narrows by the rail.
@@ -210,7 +209,20 @@ export class ActivityBlocks {
       width = placeWidth(width);
       framedWidth = -1; rawRow = -1; webRows = 0;
       const meta = info(node), definition = meta?.toolDefinition;
+      /** Place a card's rows and publish their copyable cells. Building a projection
+       * reads and measures every row's cells, so it belongs to a repaint: a card whose
+       * rows did not change returns the rows it already published, projection intact.
+       * Pi asks every child to render on every animated frame, so re-projecting here
+       * made a still screen cost grow with the transcript (measured: one core). */
+      const paint = (rows: string[], framed: boolean) => {
+        const place = railRows(rows, box);
+        return rememberCopyProjection(node, box, place, framed
+          ? projectFrameCopy("pi-egregore:tool", box, place, ++copyRevision, { inset: 1, rail: RAIL })
+          : projectRailCopy("pi-egregore:tool", box, place, ++copyRevision, RAIL));
+      };
       const fallback = () => {
+        // Native rows describe themselves: the card's projection no longer matches them.
+        forgetCopyProjection(node);
         const rows = original.render.call(node, width);
         // Image protocols carry placement payloads; never append cells to those rows.
         return hasGraphics(rows) ? rows : railRows(rows, box);
@@ -231,12 +243,12 @@ export class ActivityBlocks {
           notes: error ? [theme.fg("error", sourceText(error))] : [] });
         const spaced = this.spaced(node, rows, width);
         framedWidth = width; expandable = !!meta.result; webRows = spaced.length;
-        return rememberCopyProjection(node, box, railRows(spaced, box), projectRailCopy("pi-egregore:tool", box, railRows(spaced, box), ++copyRevision, RAIL));
+        return paint(spaced, false);
       }
       if (active && meta && !customBuiltIn && isWebTool(meta.toolName)) {
         const native = fallback();
         const web = renderWebToolFrame(meta, this.theme(), width, native, this.labels(), this.presentation());
-        if (web) { framedWidth = width; expandable = !!meta.result; webRows = web.length; return rememberCopyProjection(node, box, railRows(web, box), projectFrameCopy("pi-egregore:tool", box, railRows(web, box), ++copyRevision, { inset: 1, rail: RAIL })); }
+        if (web) { framedWidth = width; expandable = !!meta.result; webRows = web.length; return paint(web, true); }
         return native;
       }
       // A suite tool that declares renderShell "self" (tasks, consult, questions) already draws
@@ -247,6 +259,7 @@ export class ActivityBlocks {
       // jump a column and add a blank row under the click. Pi's one blank row above a
       // self-drawn tool goes with it: the run's own edge spacing is the rhythm every row follows.
       if (active && meta && SUITE_ROWS.has(meta.toolName) && definition?.renderShell === "self") {
+        forgetCopyProjection(node);
         const drawn = original.render.call(node, box);
         return this.spaced(node, drawn[0] === "" ? drawn.slice(1) : drawn, box);
       }
@@ -255,10 +268,6 @@ export class ActivityBlocks {
         (!BUILTINS.has(meta.toolName) && (definition?.renderCall || definition?.renderResult)) ||
         meta.result?.content?.some(c => c.type !== "text")) return fallback();
       // Preserve non-text graphics supplied by another decorator too.
-      const native = original.render.call(node, width);
-      if (!native.length) return native;
-      // Image protocols carry placement payloads; never append cells to those rows.
-      if (hasGraphics(native)) return native;
       const theme = this.theme(), children = this.nested.get(meta.toolCallId), state = phase(meta), pinned = ALWAYS_OPEN.has(meta.toolName);
       const expanded = pinned || meta.expanded === true;
       const version = children?.version ?? -1;
@@ -269,9 +278,22 @@ export class ActivityBlocks {
       const styleKey = `${appearance?.tools.identity ?? "quiet"}:${labels}:${this.density()}:${edges?.first}:${edges?.last}:${clock}`;
       if (cache && cache.args === meta.args && cache.result === meta.result && cache.expanded === expanded && cache.width === width && cache.theme === theme && cache.version === version && cache.state === state && cache.labels === styleKey) {
         framedWidth = width; expandable = cache.expandable; rawRow = cache.rawRow;
-        return expanded ? rememberCopyProjection(node, box, railRows(cache.rows, box), projectFrameCopy("pi-egregore:tool", box, railRows(cache.rows, box), ++copyRevision, { inset: 1, rail: RAIL }))
-          : rememberCopyProjection(node, box, railRows(cache.rows, box), projectRailCopy("pi-egregore:tool", box, railRows(cache.rows, box), ++copyRevision, RAIL));
+        // These are the very rows this card published, with their projection, so nothing
+        // between the two paints can have changed them: return them untouched.
+        return cache.painted;
       }
+      /** Store exactly what this paint returns, so the next unchanged frame costs nothing.
+       * `body` is the card's own rows, which the click bounds measure. */
+      const store = (painted: string[], body: string[], canExpand: boolean, hitRow: number) => {
+        cache = { args: meta.args, result: meta.result, expanded, width, theme, version, state, labels: styleKey, rows: body, painted, expandable: canExpand, rawRow: hitRow };
+        return painted;
+      };
+      // What the native card draws is a property of the card and its args, not of the frame:
+      // asking it here keeps that question inside the paint instead of on every frame.
+      const native = original.render.call(node, width);
+      // A card the host draws nothing for, or one carrying image placement payloads, keeps
+      // its native rows exactly; appending frame cells to a graphics payload would corrupt it.
+      if (!native.length || hasGraphics(native)) { forgetCopyProjection(node); return store(native, native, !!meta.result, -1); }
       const a = record(meta.args), details = record(meta.result?.details), inner = width - 4;
       const error = state === "failed" || state === "cancelled";
       // Persisted Codemode summaries survive reload. Event-only summaries are a
@@ -375,10 +397,8 @@ export class ActivityBlocks {
         }
         expandable = !!meta.result || Object.keys(a).length > 0 || !!childCalls?.length;
         framedWidth = width;
-        cache = { args: meta.args, result: meta.result, expanded, width, theme, version, state, labels: styleKey, rows, expandable, rawRow: -1 };
         const spaced = this.spaced(node, rows, width);
-        cache = { ...cache!, rows: spaced };
-        return rememberCopyProjection(node, box, railRows(spaced, box), projectRailCopy("pi-egregore:tool", box, railRows(spaced, box), ++copyRevision, RAIL));
+        return store(paint(spaced, false), spaced, expandable, -1);
       }
       if (expanded && raw) {
         section("Raw output", textRows(outputText(meta.result) || "(no text output)"));
@@ -500,8 +520,7 @@ export class ActivityBlocks {
       // rows, so the raw-payload hit row moves with it.
       const spaced = this.spaced(node, rows, width);
       if (rawRow >= 0 && this.runEdges.get(node)?.first) rawRow++;
-      cache = { args: meta.args, result: meta.result, expanded, width, theme, version, state, labels: styleKey, rows: spaced, expandable, rawRow };
-      return rememberCopyProjection(node, box, railRows(spaced, box), projectFrameCopy("pi-egregore:tool", box, railRows(spaced, box), ++copyRevision, { inset: 1, rail: RAIL }));
+      return store(paint(spaced, true), spaced, expandable, rawRow);
     };
     const handleMouse: ToolExecutionComponent["handleMouse"] = event => {
       // Both the row bounds and the click target come from the width actually painted.
