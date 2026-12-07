@@ -259,13 +259,15 @@ test("t retries the answer in view, I inserts the whole thread, and i stays one 
   h.panel.handleInput("i"); assert.deepEqual(h.log.at(-1), ["send", ["Second?"]]);
 });
 
-test("live tool activity, sources and a no-prose note are visible without becoming the answer", () => {
-  const exchange = { id: "1", question: "Why?", answer: "", at: 1, activity: "read lib/frame.ts", sources: ["lib/frame.ts"], note: "The model returned no text (stop: stop). Press t to try again." };
+test("live tool activity and a no-prose note are visible without becoming the answer; what it read is recorded but not drawn", () => {
+  const exchange = { id: "1", question: "Why?", answer: "", at: 1, activity: "read lib/frame.ts", sources: ["lib/frame.ts", "$ git log --oneline -n 5"], note: "The model returned no text (stop: stop). Press t to try again." };
   const h = panelHarness([{ id: "a", exchanges: [exchange] }]);
   h.running.add(exchange);
   assert.match(h.view(), /⟡ read lib\/frame\.ts/);
-  assert.match(h.view(), /↳ lib\/frame\.ts/);
+  assert.doesNotMatch(h.view(), /↳/, "the sources rail is not drawn under an answer");
+  assert.doesNotMatch(h.view(), /git log --oneline/);
   assert.match(h.view(), /Press t to try again/);
+  assert.deepEqual(exchange.sources, ["lib/frame.ts", "$ git log --oneline -n 5"], "the record survives for i/I and the next question");
 });
 
 test("a failed answer shows its reason and the retry key instead of a dead end", () => {

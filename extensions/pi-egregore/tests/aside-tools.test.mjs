@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { join } from "node:path";
 import { jiti, source } from "./host.mjs";
 const {
-  asideTools, decodeEntities, fetchPage, htmlToText, publicUrl, readOnlyCommand, shellSyntax, splitCommand, toolActivity, toolSource,
+  asideTools, decodeEntities, fetchPage, htmlToText, publicUrl, readOnlyCommand, shellDescription, shellSyntax, splitCommand, toolActivity, toolSource,
 } = await jiti.import(join(source, "aside-tools.ts"));
 
 const allowed = command => readOnlyCommand(command).argv ?? [];
@@ -111,6 +111,27 @@ test("the aside tool set is Pi's readers plus the safe shell and fetch", () => {
   for (const tool of tools) {
     assert.equal(tool.parameters.type, "object", tool.name);
     assert.ok(tool.description.length > 40, tool.name);
+  }
+});
+
+test("process and socket readers are available; nothing that signals a process is", () => {
+  assert.deepEqual(allowed("ps aux"), ["ps", "aux"]);
+  assert.deepEqual(allowed("pgrep -fl vite"), ["pgrep", "-fl", "vite"]);
+  assert.deepEqual(allowed("lsof -nP -i :3000"), ["lsof", "-nP", "-i", ":3000"]);
+  assert.deepEqual(allowed("lsof -i -sTCP:LISTEN"), ["lsof", "-i", "-sTCP:LISTEN"]);
+  assert.match(denied("pkill -f vite"), /not a read-only command/);
+  assert.match(denied("kill 1234"), /not a read-only command/);
+});
+
+test("the shell description is generated from the allowlist it enforces", () => {
+  const description = shellDescription();
+  const plain = /Allowed first words: (.*), and:/.exec(description)[1].split(", ");
+  assert.deepEqual(plain.filter(name => ["ps", "pgrep", "lsof"].includes(name)).sort(), ["lsof", "pgrep", "ps"], "the readers answer a port question");
+  for (const name of plain) assert.deepEqual(allowed(name), [name], `promised and accepted: ${name}`);
+  const bullets = [...description.matchAll(/^- (\S+) (.+)$/gm)].map(match => [match[1], match[2]]);
+  assert.deepEqual(bullets.map(([name]) => name).sort(), ["git", "node", "npm"], "a command with a subcommand is described, not just listed");
+  for (const sub of bullets.find(([name]) => name === "npm")[1].split(", ")) {
+    assert.deepEqual(allowed(`npm ${sub}`), ["npm", sub], `the bullet offers what the check allows: npm ${sub}`);
   }
 });
 

@@ -99,10 +99,16 @@ export function shellSyntax(command: string): string | undefined {
 }
 
 /** Commands allowed as the first word, and the flags that make them something other than a
- * reader. A base command may never be path-qualified, so `/tmp/rg` cannot impersonate `rg`. */
-type Rule = { deny?: string[]; subcommands?: string[]; requiresArgs?: string[] };
+ * reader. A base command may never be path-qualified, so `/tmp/rg` cannot impersonate `rg`.
+ * This table is the whole contract: the check below and the description the model reads are both
+ * generated from it, so a command cannot be promised in prose and refused when it is run. */
+type Rule = {
+  deny?: string[]; subcommands?: string[]; requiresArgs?: string[];
+  /** How the description names this command when its bare name is not the whole contract. */
+  describe?: (rule: Rule) => string;
+};
 const RULES: Record<string, Rule> = {
-  cat: {}, head: {}, tail: {}, wc: {}, ls: {}, grep: {}, file: {}, stat: {}, which: {},
+  cat: {}, head: {}, tail: {}, wc: {}, ls: {}, ps: {}, pgrep: {}, lsof: {}, grep: {}, file: {}, stat: {}, which: {},
   rg: { deny: ["--pre", "--pre-glob", "--hostname-bin"] },
   find: { deny: ["-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fls", "-fprintf"] },
   node: { requiresArgs: ["-v", "--version"] },
@@ -113,8 +119,18 @@ const RULES: Record<string, Rule> = {
       "cherry", "count-objects", "branch", "tag", "remote"],
     deny: ["-c", "--config-env", "--exec-path", "--upload-pack", "--receive-pack", "--output", "--ext-diff",
       "--textconv", "-O", "--open-files-in-pager", "--filters", "--path"],
+    describe: rule => `with ${rule.subcommands!.join(", ")}, and the listing forms of branch/tag/remote ` +
+      "(no flag that creates, deletes or moves refs; no pager, helper or output flag)",
   },
 };
+
+/** One command's line in the description, or nothing when its bare name says it all. */
+function ruleLine(name: string, rule: Rule): string | undefined {
+  if (rule.describe) return `${name} ${rule.describe(rule)}`;
+  if (rule.subcommands) return `${name} ${rule.subcommands.join(", ")}`;
+  if (rule.requiresArgs) return `${name} ${rule.requiresArgs.join(", ")}`;
+  return undefined;
+}
 const GIT_BRANCHING: Record<string, string[]> = {
   branch: ["-d", "-D", "-m", "-M", "-c", "-C", "-f", "--delete", "--move", "--copy", "--force", "--set-upstream-to",
     "-u", "--unset-upstream", "--edit-description", "--track", "--no-track", "--create-reflog"],
@@ -165,7 +181,9 @@ export function readOnlyCommand(command: string): { argv: string[] } | { error: 
   }
   if (base === "npm") {
     const sub = rest[0];
-    if (!sub || !rule.subcommands!.includes(sub)) return { error: "npm is limited to `ls`, `view` and `--version` in an aside." };
+    if (!sub || !rule.subcommands!.includes(sub)) {
+      return { error: `npm is limited to ${rule.subcommands!.map(s => `\`${s}\``).join(", ")} in an aside.` };
+    }
   }
   if (base === "git") {
     const sub = rest[0];
@@ -349,11 +367,17 @@ export async function fetchPage(raw: string, signal?: AbortSignal, request: type
   }
 }
 
-const SHELL_DESCRIPTION = `Run one read-only command in the workspace. No shell is started: the command is split into words and run directly, so pipes, redirection, chaining, substitutions, background jobs and glob expansion are unavailable. Allowed first words: rg, grep, find, cat, head, tail, wc, ls, file, stat, jq, which, and:
-- git with log, show, diff, status, blame, grep, rev-parse, describe, shortlog, ls-files, ls-tree, show-ref, for-each-ref, reflog, whatchanged, merge-base, name-rev, cherry, count-objects, and the listing forms of branch/tag/remote (no flag that creates, deletes or moves refs; no pager, helper or output flag)
-- npm ls, npm view, npm --version
-- node --version
-Refused commands return the reason; use read/grep/find/ls or fetch instead.`;
+/** The shell tool's description, generated from the rule table so the words and the check cannot
+ * disagree. `ps`, `pgrep` and `lsof` only read process and socket tables: none of them signals a
+ * process, and `kill`/`pkill` are not in the table at all. */
+export function shellDescription(): string {
+  const lines = Object.entries(RULES).map(([name, rule]) => ruleLine(name, rule));
+  const plain = Object.keys(RULES).filter((name, i) => !lines[i]);
+  const described = lines.filter((line): line is string => !!line);
+  return `Run one read-only command in the workspace. No shell is started: the command is split into words and run directly, so pipes, redirection, chaining, substitutions, background jobs and glob expansion are unavailable. Allowed first words: ${plain.join(", ")}, and:\n${described.map(line => `- ${line}`).join("\n")}\nRefused commands return the reason; use read/grep/find/ls or fetch instead.`;
+}
+
+const SHELL_DESCRIPTION = shellDescription();
 
 const FETCH_DESCRIPTION = `Read one public web page as plain text. Pass an absolute http or https URL. The page is fetched once, bounded to about 2 MB, and reduced to title and readable text before it is returned. Private, local and link-local addresses are refused. This reads a URL you name; it does not search the web.`;
 

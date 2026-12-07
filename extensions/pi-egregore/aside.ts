@@ -384,7 +384,6 @@ export class AsidePanel implements Component {
         body.push(theme.fg("dim", "t retry"));
       }
       if (e.note) body.push("", ...wrapTextWithAnsi(theme.fg("dim", e.note), inner));
-      if (e.sources?.length) body.push(...wrapTextWithAnsi(theme.fg("muted", `↳ ${e.sources.join(" · ")}`), inner));
       if (e.stopped) body.push(theme.fg("dim", "Stopped."));
     }
     if (!body.length) body.push(theme.fg("dim", thread?.name ? "No side questions here yet. Type one below." : "Type a side question below."));
