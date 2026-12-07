@@ -8,11 +8,10 @@ dist/
 *.tmp
 
 # Pi runtime state and secrets must never enter this source repository.
-# Project-local prompts and their note are shared tooling, not personal state.
+# The project-local note is shared tooling, not personal state.
 .pi/
 !.pi/
 .pi/*
-!.pi/prompts/
 !.pi/README.md
 .env
 .env.*
