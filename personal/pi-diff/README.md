@@ -16,7 +16,7 @@ hunk, commit, stash, or step back a turn.
   anchor to a file, a hunk, or one exact `path:line`; the send sheet carries the
   person's question plus every attached note into one message to the live agent.
 - **The activity ledger.** One bottom drawer records agent edits, git commands
-  and their results, review marks, notes, sends and checkpoints. `@` toggles it;
+  and their results, review marks, notes and sends. `@` toggles it;
   collapsed, the footer always carries the last action. It is a projection, not
   a second state store: git owns undo, Pi owns the conversation.
 - **The git operations.** `ops.ts` runs one argv-only command per action: file
@@ -34,9 +34,9 @@ the lines use Pi's `toolDiffAdded`, `toolDiffRemoved` and `toolDiffContext`
 foreground roles. Changed words are emphasised with reverse video, paired k-th
 removed with k-th added inside a change run only when the counts match.
 
-Per-turn workspace snapshots and the `/tree` / `/fork` restore prompt are a
-separate owner, **Checkpoints** (`personal/checkpoints`). `/diff` only reads its
-sidecar to show checkpoint rows in the ledger; it does not implement undo.
+It does not own undo. Git owns that: discarded changes, stashes and the soft
+undo of a commit are the operations above, and none of them restores a file to
+an earlier turn.
 
 ## Sources and what they show
 
@@ -79,7 +79,6 @@ session's edit baselines and draws only Changes and the review stream.
 14:05  you    mark   src/foo.ts · hunk 2     reviewed
 14:06  git    stage  src/foo.ts:18 hunk      git apply --cached …
 14:07  you    send   2 notes                 Why is this here?
-14:08  checkpoint     before turn
 ```
 
 `@` opens the drawer, `↑`/`↓` move through actions, `@` or `Esc` closes it.

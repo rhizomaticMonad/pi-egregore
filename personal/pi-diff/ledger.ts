@@ -3,7 +3,7 @@
 // store and not an undo stack. Git owns undo; Pi owns the conversation; this is
 // the readable record that tells the person what just happened.
 
-export type LedgerActor = "agent" | "you" | "git" | "checkpoint";
+export type LedgerActor = "agent" | "you" | "git";
 
 export interface LedgerEvent {
   at: number;

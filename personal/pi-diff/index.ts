@@ -33,7 +33,6 @@ import {
 } from "./viewer.ts";
 import * as ops from "./ops.ts";
 import type { LedgerEvent } from "./ledger.ts";
-import { checkpointDir, readStore } from "../checkpoints/snapshot.ts";
 
 const ENTRY_TYPE = "pi-diff-file";
 
@@ -101,7 +100,6 @@ function message(error: unknown): string {
 export default function (pi: ExtensionAPI) {
   const tracked = new Map<string, TrackedEntry>();
   const activity: LedgerEvent[] = [];
-  let checkpointsSeeded = false;
 
   pi.on("session_start", (_event, ctx) => {
     tracked.clear();
@@ -204,19 +202,6 @@ export default function (pi: ExtensionAPI) {
           undoCommit: (signal) => ops.undoCommit(repoRoot, signal),
         };
       })();
-
-      if (!checkpointsSeeded) {
-        try {
-          const checkpoints = await readStore(checkpointDir(ctx.sessionManager.getSessionId()));
-          for (const checkpoint of checkpoints.checkpoints.slice(-4)) {
-            activity.push({ at: checkpoint.at, actor: "checkpoint", verb: "checkpoint", target: "before turn" });
-          }
-          activity.sort((a, b) => a.at - b.at);
-        } catch {
-          // A missing checkpoint record is not an error; the ledger simply has no rows.
-        }
-        checkpointsSeeded = true;
-      }
 
       const data: WorkbenchData = {
         repo: snapshot ? toRepoView(snapshot, ctx.cwd) : null,

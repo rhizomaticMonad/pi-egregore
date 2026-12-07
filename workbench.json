@@ -22,7 +22,6 @@
       "extensions": [
         "personal/session-id.ts",
         "personal/context/index.ts",
-        "personal/checkpoints/index.ts",
         "personal/pi-diff/index.ts",
         "personal/plan-ledger/index.ts",
         "personal/portal/index.ts",
@@ -41,7 +40,6 @@
     { "id": "ask", "path": "packages/pi-ask", "owns": "consult, question_queue, answer semantics, temporary input, posted-question state and question transcript cards." },
     { "id": "plan-ledger", "path": "personal/plan-ledger", "owns": "Plan Ledger: /plan, the append-only plan document, plan tools, review, inspector and plan dock/status." },
     { "id": "context", "path": "personal/context", "owns": "The /context overlay and its local context attribution." },
-    { "id": "checkpoints", "path": "personal/checkpoints", "owns": "Per-turn workspace snapshots in a shadow git repository, the sidecar map and the /tree and /fork restore prompt. Pi owns the conversation; this owner owns only the files." },
     { "id": "pi-diff", "path": "personal/pi-diff", "owns": "The /diff repo workbench (Changes, Branches, Commits, Stash), its read model, review stream and marks, the activity ledger, the daily git operations and this session's edit/write baselines." },
     { "id": "portal", "path": "personal/portal", "owns": "The /portal Rex roster, visit book and the published attention snapshot." },
     { "id": "recall", "path": "personal/recall", "owns": "Taking back your last message — Shift+Escape recalls an interrupted run, or the branch's last sent message when nothing runs — through the non-capturing ghost band." },
