@@ -54,7 +54,8 @@ Pi host: session, model loop, native editor, tool execution, MCP, resource loadi
 Beside the suite, the `personal` package loads portable extensions. They use the same laws and the same record, but they do not become suite owners just because they ship together:
 
 - **Context** (`/context`): a panel over the transcript; local attribution only.
-- **Pi Diff** (`/diff`): a panel that reviews this session's edit/write baselines.
+- **Checkpoints**: per-turn workspace snapshots in a shadow git repository; `/tree` and `/fork` offer a previewed restore.
+- **Pi Diff** (`/diff`): the repository workbench (Changes, Branches, Commits, Stash), the review stream, the activity ledger and this session's edit/write baselines.
 - **Plan Ledger** (`/plan`): planning state and its own transcript surfaces; approval hands live status to Tasks.
 - **Portal** (`/portal`): a Rex roster; it publishes attention and keeps its visit book, but Egregore owns the Composer presentation.
 - **Recall**: returns an interrupted prompt to the Composer through a one-row, non-capturing ghost band.

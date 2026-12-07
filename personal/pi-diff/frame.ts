@@ -31,6 +31,8 @@ export interface FrameRowsOptions {
   textColor?: Color | string;
   inset?: number;
   minWidth?: number;
+  /** Heavy for the focused pane; light for the rest. */
+  weight?: "light" | "heavy";
 }
 
 export type FrameRowsFn = (options: FrameRowsOptions) => string[];

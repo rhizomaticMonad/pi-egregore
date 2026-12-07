@@ -8,6 +8,7 @@
     "extensions": [
       "./session-id.ts",
       "./context/index.ts",
+      "./checkpoints/index.ts",
       "./pi-diff/index.ts",
       "./plan-ledger/index.ts",
       "./portal/index.ts",
