@@ -4,7 +4,7 @@ Available in Composer after a fresh Pi process. Rendering uses no classifier, ne
 
 ## Collapsed: one row per call
 
-A collapsed call is a single row on a left rail: status marker, tool name, target, and a quiet detail at the right edge. Adjacent calls share the rail and read as one block, with a blank line before and after the run. Assistant turns that draw no rows (tool calls only, for example) don't break a run; a visible thinking frame does. Tasks, Consult and the question tools declare `renderShell: "self"` and draw that rail themselves for a native Pi host, so Egregore hands them the whole box and returns their rows untouched; narrowing and railing them here as well moved their rail one column off the run.
+A collapsed call is a single row on a left rail: status marker, tool name, target, and a quiet detail at the right edge. Adjacent calls share the rail and read as one block, with a blank line before and after the run. Assistant turns that draw no rows (tool calls only, for example) don't break a run; a visible thinking frame does. Tasks, Consult and the question tools declare `renderShell: "self"` and draw that rail themselves for a native Pi host, so Egregore hands them the whole box and returns their rows untouched — collapsed and expanded alike, with Pi's own blank row above a self-drawn tool replaced by the run's edge spacing. Narrowing and railing them here as well moved their rail one column off the run; doing it only after a click made the card jump a column and gain a blank row while showing nothing new.
 
 ```
 ┃ ✓ Read     extensions/pi-tasks/typography.ts          22 lines

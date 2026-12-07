@@ -595,6 +595,55 @@ test("tool results show committed checklist state without raw revisions, and upd
     assert.match(single, /○ Four/);
   } finally { await h.close(); }
 });
+test("an update accepts the shapes a caller actually sends and refuses the rest out loud", async () => {
+  const h = await harness();
+  try {
+    await h.emit("session_start");
+    await h.call({ op: "create", title: "Call shapes", items: [{ title: "One" }, { title: "Two" }] });
+    // A bare status name, and the change object as JSON text: both are one change.
+    assert.equal(JSON.parse((await h.call({ op: "update", id: "t1", changes: "active" })).content[0].text).tasks[0].status, "active");
+    assert.equal(JSON.parse((await h.call({ op: "update", id: "t1", changes: JSON.stringify({ status: "done", note: "Read it" }) })).content[0].text).tasks[0].status, "done");
+    // The same fields flat beside id, and one flat field alone.
+    assert.equal(JSON.parse((await h.call({ op: "update", id: "t2", status: "active", note: "Working" })).content[0].text).tasks[0].status, "active");
+    assert.equal(JSON.parse((await h.call({ op: "update", id: "t2", note: "Still working" })).content[0].text).tasks[0].note, "Still working");
+    // add takes one title, and a string change is never counted as a change that did nothing.
+    const added = await h.call({ op: "add", title: "Three" });
+    assert.equal(JSON.parse(added.content[0].text).tasks.at(-1).title, "Three");
+    assert.match(h.tools.get("tasks").renderResult(added, {}, theme, { args: { op: "add", title: "Three" } }).render(80).map(plain).join("\n"), /\+ Added +Three +1\/3/, "one flat title is one added task, in the row");
+    assert.equal(JSON.parse((await h.call({ op: "list" })).content[0].text).counts, "1 of 3 done");
+    assert.equal(JSON.parse((await h.call({ op: "list" })).content[0].text).tasks.find((t) => t.id === "t2").status, "active", "a string change applied nothing before; it applies now");
+    // Refusals name the open work and the shape that would work.
+    await assert.rejects(() => h.call({ op: "update", id: "t2", changes: {} }), /Send at least one of title, status/);
+    await assert.rejects(() => h.call({ op: "update", status: "done" }), /update needs the task id\. Open: t2 Two, t3 Three/);
+    await assert.rejects(() => h.call({ op: "update", id: "t9", status: "done" }), /Unknown task t9\. Open: t2 Two, t3 Three/);
+    await assert.rejects(() => h.call({ op: "update", id: "t2", changes: { status: "finished" } }), /Unknown status "finished"\. Use pending, active, blocked, done, cancelled/);
+    await assert.rejects(() => h.call({ op: "update", id: "t2", changes: { stauts: "done" } }), /changes does not take stauts/);
+    // A misspelt flat field refuses the whole call: its neighbours must not apply alone.
+    await assert.rejects(() => h.call({ op: "update", id: "t2", statuss: "done", note: "typo" }), /update does not take statuss/);
+    assert.equal(JSON.parse((await h.call({ op: "list" })).content[0].text).tasks.find((t) => t.id === "t2").note, "Still working", "a refused call changes nothing");
+    await assert.rejects(() => h.call({ op: "update", id: "t2", changes: "finish it" }), /changes must be an object of title, status/);
+  } finally { await h.close(); }
+});
+test("a refused call reads its reason in the row and the whole report in the card", async () => {
+  const h = await harness();
+  try {
+    await h.emit("session_start");
+    const tool = h.tools.get("tasks");
+    const report = `Validation failed for tool "tasks":\n  - changes: expected object, got string\n\nReceived arguments:\n{\n  "op": "update",\n  "id": "t3",\n  "changes": "done"\n}`;
+    const failed = { content: [{ type: "text", text: report }], isError: true };
+    const collapsed = tool.renderResult(failed, { expanded: false }, theme, { args: {} }).render(80).map(plain).join("\n");
+    assert.match(collapsed, /× Tasks +failed/);
+    assert.match(collapsed, /changes: expected object, got string/);
+    assert.doesNotMatch(collapsed, /Validation failed for tool|Received arguments/, "the row carries the reason, not the host preamble");
+    const expanded = tool.renderResult(failed, { expanded: true }, theme, { args: {} }).render(80).map(plain).join("\n");
+    assert.match(expanded, /^ ┏ Tasks /, "expanding a refusal shows a card");
+    assert.match(expanded, /Received arguments:/);
+    assert.match(expanded, /"changes": "done"/);
+    assert.notEqual(expanded, collapsed, "clicking the row shows something new");
+    for (const width of [12, 30, 80, 120]) for (const options of [{ expanded: false }, { expanded: true }])
+      assert.ok(tool.renderResult(failed, options, theme, { args: {} }).render(width).every((line) => visibleWidth(line) <= width));
+  } finally { await h.close(); }
+});
 test("task transcript cards wrap full titles and show status without a row cutoff", async () => {
   const h = await harness();
   try {

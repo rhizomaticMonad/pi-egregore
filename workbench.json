@@ -134,7 +134,8 @@
   "previews": [
     { "id": "ask", "source": "ops/dev/preview/ask.ts", "surface": "ask.consult" },
     { "id": "diff", "source": "ops/dev/preview/diff.ts", "surface": "diff.viewer" },
-    { "id": "portal", "source": "ops/dev/preview/portal.ts", "surface": "portal.roster" }
+    { "id": "portal", "source": "ops/dev/preview/portal.ts", "surface": "portal.roster" },
+    { "id": "tool-rail", "source": "ops/dev/preview/tool-rail.ts", "surface": "tasks.tool" }
   ],
   "vendored": [
     { "path": "personal/plan-ledger/frame.ts", "source": "packages/pi-frame/primitives.js", "reason": "The personal package loads outside the suite package resolution root. The copy must track the shared grammar and is audited by personal/plan-ledger/test/frame.test.ts." }

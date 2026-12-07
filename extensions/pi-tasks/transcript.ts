@@ -8,8 +8,15 @@ import type { planInfo } from "./book.ts";
 import { WORK_STATUS as STATES, planWord } from "./typography.ts";
 
 type Row = { text: string; tone?: Tone; bold?: boolean; indent?: number; prose?: boolean; glyph?: string; glyphTone?: Tone };
+/** A refusal's report is bounded like every other card; the tail says what was left out. */
+const MAX_FAILURE_ROWS = 60;
 export type TaskCardDetails = { plan?: Plan; title?: string; plans?: ReturnType<typeof planInfo>[]; addedIds?: string[] };
-type Args = { op?: string; id?: string; items?: unknown[]; changes?: { status?: string } };
+type Args = { op?: string; id?: string; items?: unknown[]; status?: string; changes?: { status?: string } | string };
+/** The status this call asked for, however it was sent: flat, grouped, or as a bare name. */
+function askedStatus(args: Args): string | undefined {
+  const asked = typeof args.changes === "string" ? args.changes : args.changes?.status;
+  return asked ?? args.status;
+}
 
 function field(rows: Row[], label: string, value: string) {
   rows.push({ text: "" }, { text: label, tone: "muted", indent: 2 }, { text: value, indent: 2, prose: true });
@@ -42,6 +49,50 @@ function summary(tasks: Task[], theme: Theme, updated: boolean): string {
     ["active", "blocked", "cancelled"].filter(s => count(s)).map(s => theme.fg(STATES[s as Status].tone, ` · ${count(s)} ${s === "active" ? "working" : s}`)).join("");
 }
 
+/** Every card row shares one place: a lead glyph or indent, then text wrapped inside it. */
+function cardContent(rows: Row[], theme: Theme, width: number): string[] {
+  const available = Math.max(1, width - (width >= 12 ? 2 : 0));
+  const inset = width >= 12 ? 1 : 0;
+  const usable = Math.max(1, available - inset);
+  return rows.flatMap(row => {
+    if (!row.text && !row.glyph) return [""];
+    const indent = Math.min(row.indent ?? 0, Math.max(0, usable - 3));
+    const prefix = row.glyph ? `${row.glyph} ` : " ".repeat(indent);
+    const prefixWidth = Math.min(visibleWidth(prefix), Math.max(0, usable - 2));
+    const room = Math.max(1, usable - prefixWidth);
+    const measure = row.prose ? Math.min(80, room) : room;
+    // Split paragraphs first: wrapTextWithAnsi is a line wrapper, not a document parser.
+    return row.text.split(/\r?\n/).flatMap(line => wrapTextWithAnsi(cleanText(line), measure)).map((line, i) => {
+      const lead = row.glyph && i === 0 ? theme.fg(row.glyphTone ?? "muted", truncateToWidth(prefix, prefixWidth, "")) : " ".repeat(prefixWidth);
+      return truncateToWidth(" ".repeat(inset) + lead + theme.style(line, { fg: row.tone ?? "text", bold: !!row.bold }), available, "");
+    });
+  });
+}
+
+/** A refused call has to be readable, not merely red. Collapsed it is one row carrying the
+ * reason; expanded it is the whole report — the findings and the arguments the host or the
+ * tool received, which is the only place a wrong call shape becomes visible. */
+export function taskFailureRows(message: string, expanded: boolean, theme: Theme, width: number): string[] {
+  // Split first: cleanText turns control characters, newlines included, into spaces, so it
+  // would flatten the host's report into one unreadable line before we ever looked at it.
+  const lines = message.replace(/^Validation failed for tool "[^"]+":\s*/, "").replace(/\r\n?/g, "\n")
+    .split("\n").map(line => cleanText(line).replace(/\s+$/, ""));
+  while (lines.length && !lines[0].trim()) lines.shift();
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  const first = lines.find(line => line.trim()) ?? "The call was refused";
+  const reason = first.trim().replace(/^-\s*/, "") || "The call was refused";
+  if (!expanded) return toolRows({ theme, width, marker: "×", markerColor: theme.colors.error, railColor: theme.colors.error,
+    name: theme.fg("text", "Tasks"), detail: theme.fg("error", "failed"), notes: [theme.fg("error", reason)] });
+  const rows: Row[] = [];
+  for (const line of lines.slice(0, MAX_FAILURE_ROWS)) {
+    if (!line.trim()) { rows.push({ text: "" }); continue; }
+    const indent = Math.min(4, line.length - line.trimStart().length), finding = line.trimStart().startsWith("- ");
+    rows.push({ text: line.trimStart(), tone: line === first || finding ? "error" : "muted", bold: line === first, indent });
+  }
+  if (lines.length > MAX_FAILURE_ROWS) rows.push({ text: `… ${lines.length - MAX_FAILURE_ROWS} more lines`, tone: "muted" });
+  return taskFrame(theme, width, cardContent(rows, theme, width), "Tasks", "failed");
+}
+
 /** Display-only Tasks adapter. No state writes, input ownership, or new appearance authority. */
 export function taskResultCard(details: TaskCardDetails, args: Args, expanded: boolean, theme: Theme, width: number): string[] {
   if (width <= 0) return [];
@@ -59,7 +110,7 @@ export function taskResultCard(details: TaskCardDetails, args: Args, expanded: b
       if ((args.op === "add" || args.op === "create") && changed.length) {
         rows.push({ text: `+ Added ${changed.length} task${changed.length === 1 ? "" : "s"} · not started`, tone: "accent" }, { text: "" });
       } else if (changed.length) {
-        detail = summary(changed, theme, args.op === "update" && !args.changes?.status);
+        detail = summary(changed, theme, args.op === "update" && !askedStatus(args));
       }
       workRows(rows, changed, expanded);
     }
@@ -67,23 +118,7 @@ export function taskResultCard(details: TaskCardDetails, args: Args, expanded: b
   if (!rows.length) rows.push({ text: args.op === "plans" ? "No saved plans" : args.op === "list" && !details.title ? "No current plan" : "No tasks", tone: "muted" });
   // Tiny unframed cards keep the textual summary rather than relying on color or a clipped rail.
   if (width < 12 && detail) rows.unshift({ text: detail, tone: "muted" }, { text: "" });
-  const available = Math.max(1, width - (width >= 12 ? 2 : 0));
-  const inset = width >= 12 ? 1 : 0;
-  const usable = Math.max(1, available - inset);
-  const content = rows.flatMap(row => {
-    if (!row.text && !row.glyph) return [""];
-    const indent = Math.min(row.indent ?? 0, Math.max(0, usable - 3));
-    const prefix = row.glyph ? `${row.glyph} ` : " ".repeat(indent);
-    const prefixWidth = Math.min(visibleWidth(prefix), Math.max(0, usable - 2));
-    const room = Math.max(1, usable - prefixWidth);
-    const measure = row.prose ? Math.min(80, room) : room;
-    // Split paragraphs first: wrapTextWithAnsi is a line wrapper, not a document parser.
-    return row.text.split(/\r?\n/).flatMap(line => wrapTextWithAnsi(cleanText(line), measure)).map((line, i) => {
-      const lead = row.glyph && i === 0 ? theme.fg(row.glyphTone ?? "muted", truncateToWidth(prefix, prefixWidth, "")) : " ".repeat(prefixWidth);
-      return truncateToWidth(" ".repeat(inset) + lead + theme.style(line, { fg: row.tone ?? "text", bold: !!row.bold }), available, "");
-    });
-  });
-  return taskFrame(theme, width, content, "Tasks", detail);
+  return taskFrame(theme, width, cardContent(rows, theme, width), "Tasks", detail);
 }
 
 const VERBS: Record<string, { name: string; glyph: string; tone: Tone }> = {
@@ -119,7 +154,7 @@ export function taskResultRows(details: TaskCardDetails, args: Args & { title?: 
     case "update": {
       const task = p.tasks.find(t => t.id === args.id);
       if (!task) return row("·", "muted", "Updated", theme.fg("muted", args.id ?? "task"));
-      const verb = args.changes?.status ? VERBS[task.status] ?? VERBS.pending : { name: "Updated", glyph: "·", tone: "muted" as Tone };
+      const verb = askedStatus(args) ? VERBS[task.status] ?? VERBS.pending : { name: "Updated", glyph: "·", tone: "muted" as Tone };
       const label = task.status === "done" || task.status === "cancelled" ? theme.strikethrough(theme.fg("dim", title(task))) : theme.fg("text", title(task));
       const notes = task.status === "blocked" && task.reason ? [theme.fg("warning", cleanText(task.reason))] : [];
       return row(verb.glyph, verb.tone, verb.name, label, progress(p), notes);

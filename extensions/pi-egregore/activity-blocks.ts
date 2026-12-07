@@ -241,10 +241,14 @@ export class ActivityBlocks {
       }
       // A suite tool that declares renderShell "self" (tasks, consult, questions) already draws
       // its own place rail for the native host, so it is given the whole box and its rows are
-      // returned untouched. Narrowing and railing them here a second time put the rail one
-      // column right of every other tool row in the run and cost the card two columns of text.
-      if (active && meta && SUITE_ROWS.has(meta.toolName) && definition?.renderShell === "self" && !meta.expanded) {
-        return original.render.call(node, box);
+      // returned untouched — collapsed and expanded alike. Narrowing and railing them here a
+      // second time put the rail one column right of every other tool row in the run and cost
+      // the card two columns of text; doing it only once the row was expanded made the card
+      // jump a column and add a blank row under the click. Pi's one blank row above a
+      // self-drawn tool goes with it: the run's own edge spacing is the rhythm every row follows.
+      if (active && meta && SUITE_ROWS.has(meta.toolName) && definition?.renderShell === "self") {
+        const drawn = original.render.call(node, box);
+        return this.spaced(node, drawn[0] === "" ? drawn.slice(1) : drawn, box);
       }
       if (!active || !meta || customBuiltIn || box < 24 || meta.hideComponent || (definition?.renderShell === "self" && !builtInRenderer) ||
         SUITE_ROWS.has(meta.toolName) ||

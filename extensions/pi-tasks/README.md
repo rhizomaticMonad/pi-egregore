@@ -35,7 +35,7 @@ Each Tasks call is one row on the shared tool rail. The verb is the change, and 
 ┃   waiting for the shop to reopen
 ```
 
-Click a row, or press Pi's expand key, to see the full checklist with notes and evidence.
+Click a row, or press Pi's expand key, to see the full checklist with notes and evidence. A refused call reads `× Tasks … failed` with its reason beneath; expanding it shows the whole report — what was wrong, and the arguments Pi or the tool actually received.
 
 ## Commands
 
@@ -65,9 +65,10 @@ Everything else lives in the panel's keys (press `?` there): switch to a plan (`
 The `tasks` tool takes one operation:
 
 - `create` with a goal-level `title` and optional `items` starts a plan and makes it current. Use `phase` on items for stages when the plan has more than one.
-- `add` appends `items` to the current plan.
-- `update` changes one task by `id`: `status` (`pending`, `active`, `blocked` with a `reason`, `done` with a `note`, or `cancelled`), `title`, `phase`, `doneWhen`, `dependsOn`, `note`, `evidence`.
+- `add` appends `items`, or one task when you pass just a `title`.
+- `update` names one task with `id` and passes its change **flat**: `status` (`pending`, `active`, `blocked` with a `reason`, `done` with a `note`, or `cancelled`), `title`, `phase`, `doneWhen`, `dependsOn`, `note`, `evidence`. The same fields also work grouped in `changes`, and `changes` also accepts a bare status name or that object as JSON text, so a call written either way applies. A call whose change is empty or names a field that does not exist is refused rather than reported as an update.
 - `list` and `plans` read; `select`, `rename` and `archive` manage plans.
+- A refusal names the open tasks (`Unknown task t9. Open: t1 Read the brief, t2 Verify`) so the next call needs no extra read.
 
 One task is active at a time. Only you can reopen a task you closed, restore an archive or regenerate a plan you cleared. Questions for later go through Ask's `question_queue` with `planId` and `taskIds`; their answers arrive as messages, and the agent updates the tasks itself.
 

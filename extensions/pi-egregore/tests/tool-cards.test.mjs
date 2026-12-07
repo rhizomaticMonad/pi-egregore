@@ -324,6 +324,56 @@ test('a self-railed suite tool keeps the run place rail at one column', () => {
   } finally { suite.blocks.dispose(); native.blocks.dispose(); }
 });
 
+test('an expanded self-railed suite tool keeps the run rail, the whole box and the run rhythm', () => {
+  // The same card, opened: Pi's native expansion must not put Egregore back on the path
+  // that narrows the width and rails the rows a second time. That showed as a one-column
+  // indent under the click and a blank row, with nothing else changed.
+  const row = (th, width, target) => toolRows({ theme: th, width, marker: '◉', markerColor: th.colors.accent,
+    railColor: th.colors.accent, name: th.fg('text', 'Started'), target, detail: th.fg('dim', '1/3') });
+  const definition = {
+    renderShell: 'self',
+    renderCall: () => new Text(''),
+    renderResult: (result, options, th) => ({ invalidate() {}, render(width) {
+      const box = width, narrow = placeWidth(box);
+      const rows = [...row(th, narrow, 'Verify source, nadir')];
+      if (options.expanded) rows.push(...row(th, narrow, 'Checkpoint the energy'));
+      return railRows(rows, box);
+    } }),
+  };
+  const root = new Container(), add = (name, args, def, details) => {
+    const node = new ToolExecutionComponent(name, `call-${++id}`, args, { showImages: false }, def, { requestRender() {} }, '/tmp');
+    node.markExecutionStarted();
+    if (details) node.updateResult(details);
+    root.addChild(node); return node;
+  };
+  const suite = add('tasks', { op: 'update', id: 't2' }, definition, textResult('{}', { plan: { tasks: [] } }));
+  add('bash', { command: 'cargo fmt' }, definitions.bash, textResult('ok'));
+  const blocks = new ActivityBlocks(() => theme, () => {});
+  try {
+    blocks.sync(root);
+    const run = (width) => root.render(width).map(plain).map((line) => line.trimEnd());
+    const collapsed = run(90);
+    assert.equal(collapsed.length, 4, 'one run: spacer, two rows, spacer');
+    assert.equal(collapsed[0], ''); assert.equal(collapsed[3], '');
+    assert.match(collapsed[1], /Started/); assert.match(collapsed[2], /Bash/, 'no blank row between two calls of one run');
+    suite.setExpanded(true);
+    for (const width of [40, 90]) {
+      const drawn = root.render(width).map(plain);
+      const started = drawn.filter((line) => line.includes('Started'));
+      assert.equal(started.length, 2, 'expansion shows the rest of the card');
+      for (const line of started) {
+        assert.equal(line.indexOf('┃'), 1, `the expanded card keeps the run rail at ${width}`);
+        assert.equal(visibleWidth(line), width, `the expanded card keeps the whole box at ${width}`);
+      }
+      if (width >= 90) assert.ok(drawn.some((line) => line.includes('Checkpoint the energy')), 'the rest of the card is what expansion adds');
+      assert.equal(drawn[0].trimEnd(), '', 'one spacer at the run edge, not one per row');
+      assert.equal(drawn.at(-1).trimEnd(), '', 'and one at its end');
+    }
+    suite.setExpanded(false);
+    assert.deepEqual(run(90), collapsed, 'closing the card returns the run exactly as it was');
+  } finally { blocks.dispose(); }
+});
+
 test('web adapter leaves self-rendering, unfamiliar, and missing custom renderer shapes native', () => {
   for (const [name, definition] of [
     ['web_search', { renderShell: 'self', renderCall: () => new Text('SELF'), renderResult: () => new Text('RESULT') }],

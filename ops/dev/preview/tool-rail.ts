@@ -4,14 +4,16 @@
  *   ops/dev/pi -e ops/dev/preview/tool-rail.ts
  *
  * It mounts the real adapter (`ActivityBlocks`) over real `ToolExecutionComponent`s:
- * Pi's own read and Bash rows beside the Tasks card, whose `renderShell: "self"`
- * renderer draws its own place rail exactly as pi-tasks does. The rule this preview
- * exists for is the rail: every row in a run shares one column, so a self-rendering
- * suite tool must not be narrowed and railed a second time by the host. Resize the
- * pane: the rails stay together at every width. The synthetic Edit and Write cards
- * show the other rule here: their content is the call, so they draw open with no
- * disclosure, and the Edit's counts wear /diff's green/red. The calls and the plan are
- * synthetic: nothing is executed, recorded or answered, and no model turn starts.
+ * Pi's own read, Bash, Edit and Write rows beside the Tasks cards, whose
+ * `renderShell: "self"` renderer draws its own place rail exactly as pi-tasks does.
+ * The rules this preview exists for: every row in a run shares one column, so a
+ * self-rendering suite tool must not be narrowed and railed a second time by the host in
+ * either state; a refused call must name the next call in its row and show the whole
+ * report in its card; and Edit and Write draw open with no disclosure, their content
+ * being the call (the Edit's counts wear /diff's green/red). Click a refused card to
+ * expand it; resize the pane and the rails stay together at every width. The calls and
+ * the plan are synthetic: nothing is executed, recorded or answered, and no model turn
+ * starts.
  */
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
@@ -24,7 +26,7 @@ import {
 import { Container } from "@earendil-works/pi-tui";
 import { ActivityBlocks } from "../../../extensions/pi-egregore/activity-blocks.ts";
 import { activeTranscript } from "../../../extensions/pi-egregore/transcript-presentation.ts";
-import { taskResultRows } from "../../../extensions/pi-tasks/transcript.ts";
+import { taskFailureRows, taskResultRows } from "../../../extensions/pi-tasks/transcript.ts";
 import { placeWidth, railRows } from "../../../lib/frame.ts";
 import { loadEgregorePrefs } from "../../../extensions/pi-egregore/settings-files.ts";
 
@@ -40,7 +42,6 @@ const plan = {
 	],
 };
 const text = (value: string) => ({ content: [{ type: "text" as const, text: value }], isError: false });
-/** The edit's own unified patch, as the tool reports it: two lines changed, one added. */
 /** The edit's own `details.diff` grammar, as Pi reports it: a gutter prefix, the line
  * number, then the content. The numbers are not decoration — the diff grammar keys its
  * colours off them, so a sample without them draws every line as context (grey). */
@@ -51,7 +52,7 @@ const EDIT_DIFF = [
 	"+35 // Nothing behind a click needs finding.",
 	" 35 const body: string[] = [];",
 ].join("\n");
-const tasks = (op: string, id: string, status: string) => ({ op, id, changes: { status } });
+const tasks = (op: string, id: string, status: string) => ({ op, id, status });
 
 /** pi-tasks' own tool definition shape: the result renderer narrows and rails itself. */
 const tasksDefinition = (theme: () => any) => ({
@@ -60,6 +61,10 @@ const tasksDefinition = (theme: () => any) => ({
 	renderResult: (result: any, options: any) => ({ invalidate() {}, render: (width: number) => {
 		// pi-tasks' renderResult verbatim: narrow to the place, then rail its own rows.
 		const box = width;
+		if (!result.details?.plan) {
+			const message = (result.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
+			return railRows(taskFailureRows(message, options.expanded, theme(), placeWidth(box)), box);
+		}
 		return railRows(taskResultRows(result.details, result.details.args ?? options.args ?? {}, theme(), placeWidth(box)), box);
 	} }),
 });
@@ -83,6 +88,16 @@ async function mount(ctx: ExtensionContext): Promise<void> {
 			const args = tasks("update", id, status);
 			add("tasks", args, card, { ...text("{}"), details: { plan, title: "Checkpoint the energy", args } });
 		}
+		// Two refusals of the class this preview exists for: a call the schema accepted while the
+		// tool ignored the argument, and one that names no task. Both are pi-tasks' own words.
+		add("tasks", { op: "update", id: "t3", statuss: "done" }, card, {
+			content: [{ type: "text" as const, text: "update does not take statuss. Send title, status, phase, doneWhen, dependsOn, reason, blockerOwner, unblockWhen, note, evidence beside id." }],
+			isError: true,
+		});
+		add("tasks", { op: "update", status: "done" }, card, {
+			content: [{ type: "text" as const, text: "update needs the task id. Open: t2 Verify source, nadir, t3 Checkpoint the energy" }],
+			isError: true,
+		});
 		add("bash", { command: "cargo fmt" }, createBashToolDefinition(ctx.cwd), text("Formatted 24 files"));
 		// Edit and Write draw open: what they changed is the call, not a detail behind a click.
 		add("edit", { path: `${ctx.cwd}/extensions/pi-egregore/activity-blocks.ts`, edits: [{ oldText: "collapsed", newText: "open" }] },

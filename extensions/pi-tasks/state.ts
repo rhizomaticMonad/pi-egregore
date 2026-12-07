@@ -18,6 +18,50 @@ export interface Change {
 }
 export type Mutation = { op: "add"; items: NewTask[] } | { op: "update"; id: string; changes: Change } | { op: "clear" };
 const LIMIT = 100;
+/** Every field a task update may carry. `changes` takes exactly these, and the same names
+ * also work as flat arguments, because that is the shape a caller naturally sends. */
+export const CHANGE_FIELDS = ["title", "status", "phase", "doneWhen", "dependsOn", "reason", "blockerOwner", "unblockWhen", "note", "evidence"] as const;
+
+/** Everything an update call may carry beside the change fields: the arguments every op shares,
+ * then the change itself. An argument outside this set is a call that silently did less, so it
+ * is named rather than dropped. */
+const UPDATE_ARGUMENTS = new Set<string>(["op", "planId", "revision", "offset", "limit", "items", "id", "changes", ...CHANGE_FIELDS]);
+
+/** Open work in one clause, so a refusal teaches the next call instead of only rejecting it. */
+export function openTaskList(plan: Plan | undefined, limit = 8): string {
+  const open = plan ? plan.tasks.filter((t) => !["done", "cancelled"].includes(t.status)) : [];
+  if (!open.length) return plan?.tasks.length ? "no open tasks; every task is done or dropped" : "this plan has no tasks yet";
+  const shown = open.slice(0, limit).map((t) => `${t.id} ${cleanText(t.title).slice(0, 60)}`);
+  return shown.join(", ") + (open.length > limit ? ` +${open.length - limit} more` : "");
+}
+
+/** One change, from the shapes a caller actually writes: the change object, that object as
+ * JSON text, a bare status name, or the same fields as flat arguments. A call that would
+ * change nothing is refused, never counted as an update that did something. */
+export function changeFromParams(params: Record<string, unknown>): Change {
+  // A misspelt field would otherwise be ignored while its neighbours apply: a call that
+  // reports success having done only some of what it asked. Refuse it before the split.
+  const ignored = Object.keys(params).filter((key) => !UPDATE_ARGUMENTS.has(key));
+  if (ignored.length) throw new Error(`update does not take ${ignored.join(", ")}. Send ${CHANGE_FIELDS.join(", ")} beside id.`);
+  const raw = params.changes;
+  let changes: Record<string, unknown> = {};
+  if (raw !== undefined && raw !== null) {
+    if (typeof raw === "string") {
+      const text = raw.trim();
+      let parsed: unknown;
+      if (text.startsWith("{")) { try { parsed = JSON.parse(text); } catch { parsed = undefined; } }
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) changes = { ...(parsed as Record<string, unknown>) };
+      else if ((STATUSES as readonly string[]).includes(text)) changes = { status: text };
+      else throw new Error(`changes must be an object of ${CHANGE_FIELDS.join(", ")}, a status name (${STATUSES.join(", ")}), or that object as JSON text; got "${text.slice(0, 60)}".`);
+    } else if (typeof raw === "object" && !Array.isArray(raw)) changes = { ...(raw as Record<string, unknown>) };
+    else throw new Error(`changes must be an object of ${CHANGE_FIELDS.join(", ")}.`);
+  }
+  for (const field of CHANGE_FIELDS) if (changes[field] === undefined && params[field] !== undefined) changes[field] = params[field];
+  const unknown = Object.keys(changes).filter((key) => !(CHANGE_FIELDS as readonly string[]).includes(key));
+  if (unknown.length) throw new Error(`changes does not take ${unknown.join(", ")}. Use ${CHANGE_FIELDS.join(", ")}.`);
+  if (!Object.keys(changes).length) throw new Error(`Send at least one of ${CHANGE_FIELDS.join(", ")}, e.g. {"status": "active"}.`);
+  return changes as Change;
+}
 export function emptyPlan(): Plan {
   return { version: 1, revision: randomUUID(), nextId: 1, tasks: [], userCleared: false };
 }
@@ -74,7 +118,7 @@ export function mutate(base: Plan, revision: string, mutation: Mutation, actor: 
     if (actor === "user") plan.userCleared = false;
   } else {
     const task = plan.tasks.find((t) => t.id === mutation.id);
-    if (!task) throw new Error(`Unknown task ${mutation.id}. Read tasks first.`);
+    if (!task) throw new Error(`Unknown task ${mutation.id}. Open: ${openTaskList(plan)}.`);
     const c = mutation.changes;
     if (c.title !== undefined) task.title = text(c.title, 200, "title", true);
     if (c.phase !== undefined) task.phase = text(c.phase, 80, "phase");
@@ -89,7 +133,7 @@ export function mutate(base: Plan, revision: string, mutation: Mutation, actor: 
     if (c.note !== undefined) { task.note = text(c.note, 1200, "note"); task.noteBy = actor; }
     if (c.evidence !== undefined) task.evidence = text(c.evidence, 1200, "evidence");
     if (c.status !== undefined) {
-      if (!STATUSES.includes(c.status)) throw new Error("Unknown task status.");
+      if (!STATUSES.includes(c.status)) throw new Error(`Unknown status ${JSON.stringify(c.status)}. Use ${STATUSES.join(", ")}.`);
       if (actor === "agent" && task.userClosed && ["done", "cancelled"].includes(task.status) && c.status !== task.status) {
         throw new Error("Only the user can reopen a task they closed.");
       }

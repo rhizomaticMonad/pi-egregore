@@ -9,8 +9,8 @@ import { Type } from "typebox";
 import { DOCK, isHost, cleanText, layoutDock, type DockAck, type DockColors, type DockSnapshot } from "pi-agent-contracts/dock";
 import { taskDockBudget, taskFrame, taskFrameColor } from "../../lib/task-frame.ts";
 import { toolRows, placeWidth, railRows } from "../../lib/frame.ts";
-import { taskResultCard, taskResultRows, type TaskCardDetails } from "./transcript.ts";
-import { ENTRY, STATUSES, progressText, taskOverview, type Plan, type Change, type Mutation } from "./state.ts";
+import { taskFailureRows, taskResultCard, taskResultRows, type TaskCardDetails } from "./transcript.ts";
+import { ENTRY, STATUSES, progressText, taskOverview, openTaskList, changeFromParams, type Plan, type Change, type Mutation } from "./state.ts";
 import { questionAttentionSummary } from "./typography.ts";
 import { BOOK_ENTRY, COMPLETION_MS, emptyBook, migratePlan, restoreBook, mutateBook, selectedPlan, resultPlan, planInfo, bookContext, isPlanClosed,
   type PlanBook, type BookMutation } from "./book.ts";
@@ -22,19 +22,26 @@ import { attentionDockRows } from "./attention-dock.ts";
 const TOOL = "tasks", WIDGET = "pi-tasks:fallback", MEMORY = "pi-tasks:context-v1";
 const NewItem = Type.Object({ title: Type.String({ maxLength: 200 }), phase: Type.Optional(Type.String({ maxLength: 80, description: "Stage name; use it when the plan has more than one stage." })),
   doneWhen: Type.Optional(Type.String({ maxLength: 400 })), dependsOn: Type.Optional(Type.Array(Type.String(), { maxItems: 20 })) });
+const ChangeFields = { status: Type.Optional(StringEnum(STATUSES)),
+  phase: Type.Optional(Type.String({ maxLength: 80 })), doneWhen: Type.Optional(Type.String({ maxLength: 400 })),
+  dependsOn: Type.Optional(Type.Array(Type.String(), { maxItems: 20 })),
+  reason: Type.Optional(Type.String({ maxLength: 800, description: "Why the task is blocked. Required for blocked." })),
+  note: Type.Optional(Type.String({ maxLength: 1200 })), evidence: Type.Optional(Type.String({ maxLength: 1200 })) };
+const Changes = Type.Object({ title: Type.Optional(Type.String({ maxLength: 200 })), ...ChangeFields,
+  blockerOwner: Type.Optional(StringEnum(["user", "agent", "external"] as const)), unblockWhen: Type.Optional(Type.String({ maxLength: 800 })) });
 const Params = Type.Object({
   op: StringEnum(["plans", "create", "select", "rename", "archive", "list", "add", "update"] as const),
   planId: Type.Optional(Type.String({ description: "Plan ID (p1, p2…). list can read history without selecting it; task writes target the current plan." })),
-  title: Type.Optional(Type.String({ maxLength: 120, description: "Goal-level name required for create or rename." })),
+  title: Type.Optional(Type.String({ maxLength: 120, description: "Goal-level name required for create or rename; on update it renames the task." })),
   offset: Type.Optional(Type.Integer({ minimum: 0, description: "List/history page offset; default 0." })),
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 20, description: "List/history page size; default 20." })),
   items: Type.Optional(Type.Array(NewItem, { maxItems: 100 })),
   id: Type.Optional(Type.String({ description: "Task ID within the selected plan, for update." })),
-  changes: Type.Optional(Type.Object({ title: Type.Optional(Type.String({ maxLength: 200 })), status: Type.Optional(StringEnum(STATUSES)),
-    phase: Type.Optional(Type.String({ maxLength: 80 })), doneWhen: Type.Optional(Type.String({ maxLength: 400 })),
-    dependsOn: Type.Optional(Type.Array(Type.String(), { maxItems: 20 })),
-    reason: Type.Optional(Type.String({ maxLength: 800, description: "Why the task is blocked. Required for blocked." })),
-    note: Type.Optional(Type.String({ maxLength: 1200 })), evidence: Type.Optional(Type.String({ maxLength: 1200 })) })),
+  // An update's fields work flat, exactly where a caller naturally puts them. `changes` keeps
+  // the same fields grouped, and also takes that group as JSON text or a bare status name.
+  ...ChangeFields,
+  changes: Type.Optional(Type.Union([Changes, Type.String({ maxLength: 4000, description: "The change object as JSON text, or a status name." })],
+    { description: "The change, grouped. The same fields work flat beside id." })),
 });
 
 export default function tasks(pi: ExtensionAPI) {
@@ -139,7 +146,7 @@ export default function tasks(pi: ExtensionAPI) {
   function registerTool() {
     pi.registerTool({
       name: TOOL, label: "Plan", renderShell: "self", parameters: Params, exposure: enabled ? "direct" : "hidden", executionMode: "sequential",
-      description: "Keep a visible checklist for substantial work. create starts a named plan for the goal with pending items; title the plan at the goal's altitude and use phase for its stages. add appends; update changes a task (status pending, active, blocked with a reason, done with a note, or cancelled). Keep one task active at a time. list and plans read. Skip trivial requests.",
+      description: "Keep a visible checklist for substantial work. create starts a named plan for the goal with pending items; title the plan at the goal's altitude and use phase for its stages. add appends (items, or one title); update names a task with id and passes its change flat — status, note, reason, title, phase, doneWhen, dependsOn, evidence — or grouped in changes. status is pending, active, blocked with a reason, done with a note, or cancelled. Keep one task active at a time. list and plans read. Skip trivial requests.",
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       async execute(_callId, params, signal, _onUpdate, context) {
         if (!enabled) throw new Error("Tasks are off. Only the user can enable them with /tasks on.");
@@ -161,11 +168,16 @@ export default function tasks(pi: ExtensionAPI) {
           } else {
             let mutation: Mutation;
             if (params.op === "add") {
-              if (!params.items?.length) throw new Error("add requires items.");
-              mutation = { op: "add", items: params.items };
+              const items = params.items?.length ? params.items : params.title ? [{ title: params.title }] : [];
+              if (!items.length) throw new Error("add needs items, or a single title.");
+              mutation = { op: "add", items };
             } else {
-              if (!params.id || !params.changes || !Object.keys(params.changes).length) throw new Error("update requires id and nonempty changes.");
-              mutation = { op: "update", id: params.id, changes: params.changes };
+              // Refuse with the open work named, so the next call needs no extra read.
+              if (!params.id) {
+                const target = book.plans.find((saved) => saved.id === requestedPlanId) ?? selectedPlan(book);
+                throw new Error(`update needs the task id. Open: ${openTaskList(target?.state)}.`);
+              }
+              mutation = { op: "update", id: params.id, changes: changeFromParams(params as unknown as Record<string, unknown>) };
             }
             action = { op: "task", planId: params.planId, mutation };
           }
@@ -181,7 +193,10 @@ export default function tasks(pi: ExtensionAPI) {
         }
         const p = params.op === "create" ? selectedPlan(book) : requestedPlanId ? book.plans.find((p) => p.id === requestedPlanId) : selectedPlan(book);
         if (params.planId && !p) throw new Error(`Unknown plan ${params.planId}. Use plans.`);
-        const plan = resultPlan(book, p), n = params.items?.length ?? 0;
+        const plan = resultPlan(book, p);
+        // The tasks this call added: `add` takes items or one title.
+        const added = params.op === "add" ? params.items ?? (params.title ? [{ title: params.title }] : []) : params.op === "create" ? params.items ?? [] : [];
+        const n = added.length;
         const changed = params.op === "list" ? plan.tasks : params.op === "update" ? plan.tasks.filter((t) => t.id === params.id)
           : params.op === "add" || params.op === "create" ? n ? plan.tasks.slice(-n) : [] : [];
         const page = changed.slice(offset, offset + limit).map((t) => ({ ...t,
@@ -207,13 +222,16 @@ export default function tasks(pi: ExtensionAPI) {
       },
       renderResult(result, options, theme, context) {
         const details = result.details as TaskCardDetails | undefined;
-        if (!details?.plan) return { invalidate() {}, render(width: number) {
-          const box = width;
-          width = placeWidth(width);
-          const error = cleanText(result.content.filter(c => c.type === "text").map(c => c.text).join("\n"));
-          return railRows(toolRows({ theme, width, marker: "×", markerColor: theme.colors.error, railColor: theme.colors.error,
-            name: theme.fg("text", "Tasks"), detail: theme.fg("error", "failed"), notes: [theme.fg("error", error.split("\n")[0] ?? "")] }), box);
-        } };
+        if (!details?.plan) {
+          const message = result.content.filter(c => c.type === "text").map(c => c.text).join("\n");
+          return { invalidate() {}, render(width: number) {
+            const box = width;
+            width = placeWidth(width);
+            // The reason in the row; the host's whole report — findings and the arguments it
+            // received — in the card, so expanding a refusal actually shows what went wrong.
+            return railRows(taskFailureRows(message, options.expanded, theme, width), box);
+          } };
+        }
         return { invalidate() {}, render(width: number) {
           const box = width;
           width = placeWidth(width);
