@@ -1,0 +1,25 @@
+#!/bin/sh
+# Global pre-push hook installed by ops/sync/install.py.
+#
+# A push to this project's main deploys every machine: the hook only arms
+# ops/sync/after_push.py in the background, so `git push` still returns at once.
+# Any other repository, and any commit that is not main, is left alone.
+#
+# `core.hooksPath` points every clone at this file, so a repository's own
+# pre-push hook is chained here and keeps its veto.
+set -u
+repo=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+refs=$(cat 2>/dev/null) || refs=
+
+own="$repo/.git/hooks/pre-push"
+if [ -x "$own" ] && ! cmp -s "$own" "$0" 2>/dev/null; then
+	printf '%s\n' "$refs" | "$own" "$@" || exit $?
+fi
+
+[ -f "$repo/ops/sync/after_push.py" ] || exit 0
+sha=$(printf '%s\n' "$refs" | awk '$3 == "refs/heads/main" { print $2; exit }')
+[ -n "$sha" ] || exit 0
+
+# Detached on purpose: the deploy must never hold up the push.
+nohup "${EGREGORE_PYTHON:-python3}" "$repo/ops/sync/after_push.py" --wait "$sha" >/dev/null 2>&1 &
+exit 0

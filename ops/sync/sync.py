@@ -224,16 +224,18 @@ def main():
     setup.add_argument("--replace", help="Replace this existing source without changing its filters")
     args = parser.parse_args()
     with (STATE / "sync.lock").open("a") as lock:
+        if args.action == "sync":
+            # A deploy can arrive from two Rex endpoints for one machine, or from two
+            # pushes close together. The second waits and then finds the release current
+            # instead of reporting the commit it saw before the first finished.
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            sync()
+            return
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            if args.action == "sync":
-                return
             raise RuntimeError("Sync is running; try registration again shortly") from None
-        if args.action == "sync":
-            sync()
-        else:
-            register(args.settings, args.replace)
+        register(args.settings, args.replace)
 
 
 if __name__ == "__main__":

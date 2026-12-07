@@ -8,9 +8,13 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+import after_push
 import apply
 import kick
+import shutil
 import sync
+import time
+from unittest import mock
 
 
 class SharedConfigTest(unittest.TestCase):
@@ -212,12 +216,45 @@ class KickTest(unittest.TestCase):
             ("pc", "http://jordan-pc.tail570e1d.ts.net:7297", False),
             ("vps", "http://agent-vps.tail570e1d.ts.net:7297", True),
         ]
-        targets, skipped = kick.plan(hosts, names)
+        targets, skipped, duplicates = kick.plan(hosts, names)
         self.assertEqual([label for label, _e, _r in targets], ["mac", "vps"])
         self.assertEqual([label for label, _e, _r in skipped], ["pc"])
+        self.assertEqual(duplicates, [])
         self.assertTrue(kick.is_self("http://127.0.0.1:7297", set()))
         self.assertTrue(kick.is_self("unix:///run/user/1000/rex/server.sock", set()))
         self.assertFalse(kick.is_self("https://jordan-mac-rex.tail570e1d.ts.net", names))
+
+    def test_one_machine_reached_by_two_endpoints_is_synced_once(self):
+        """The real fleet: `pc` by Tailscale name and `wsl` by its address are the same box."""
+        addresses = {"jordan-pc.tail570e1d.ts.net": {"100.125.248.37"}, "100.125.248.37": {"100.125.248.37"}}
+        with mock.patch.object(kick, "resolve", lambda host: addresses.get(host, set())), \
+                mock.patch.dict(kick.RESOLVED, {}, clear=True):
+            hosts = [
+                ("pc", "http://jordan-pc.tail570e1d.ts.net:7297", True),
+                ("vps", "http://agent-vps.tail570e1d.ts.net:7297", True),
+                ("wsl", "http://100.125.248.37:7297", True),
+            ]
+            targets, skipped, duplicates = kick.plan(hosts, {"jordan-mac-rex.tail570e1d.ts.net"})
+        self.assertEqual([label for label, _e, _r in targets], ["pc", "vps"])
+        self.assertEqual([label for label, _e, _r in duplicates], ["wsl"], "a second endpoint for the same box")
+        self.assertEqual(skipped, [])
+
+    def test_a_different_machine_on_the_same_port_is_kept(self):
+        with mock.patch.object(kick, "resolve", lambda host: {"10.0.0.1"} if host == "pc" else {"10.0.0.2"}), \
+                mock.patch.dict(kick.RESOLVED, {}, clear=True):
+            targets, _skipped, duplicates = kick.plan(
+                [("pc", "http://pc:7297", True), ("studio", "http://studio:7297", True)], set(),
+            )
+        self.assertEqual([label for label, _e, _r in targets], ["pc", "studio"])
+        self.assertEqual(duplicates, [])
+
+    def test_two_labels_for_one_name_are_merged_without_dns(self):
+        with mock.patch.object(kick, "resolve", lambda host: set()), mock.patch.dict(kick.RESOLVED, {}, clear=True):
+            targets, _skipped, duplicates = kick.plan(
+                [("pc", "http://pc:7297", True), ("pc-alias", "http://pc:7297", True)], set(),
+            )
+        self.assertEqual([label for label, _e, _r in targets], ["pc"])
+        self.assertEqual([label for label, _e, _r in duplicates], ["pc-alias"])
 
     def test_reads_hosts_check_json(self):
         raw = '{"hosts":[{"label":"mac","endpoint":"https://mac","status":"reachable"},{"label":"pc","endpoint":"http://pc:7297","status":"down"}]}'
@@ -238,6 +275,92 @@ class KickTest(unittest.TestCase):
         lines = output.getvalue().splitlines()
         self.assertEqual(len(lines), 2)
         self.assertTrue(all("sync.py" in line for line in lines))
+
+
+class AfterPushTest(unittest.TestCase):
+    def test_waits_until_github_serves_the_pushed_commit(self):
+        seen = []
+        moved = "9f2c1ab0"
+
+        def probe():
+            seen.append(1)
+            return moved if len(seen) >= 3 else "old00000"
+
+        self.assertTrue(after_push.wait_for(moved, probe=probe, timeout=5, poll=0.01))
+
+    def test_gives_up_when_the_push_never_lands(self):
+        self.assertFalse(after_push.wait_for("deadbee", probe=lambda: "old00000", timeout=0.05, poll=0.01))
+
+    def test_the_failure_line_names_the_commit(self):
+        text = after_push.failed("9f2c1ab0ff", "vps  ✗ unreachable")
+        self.assertIn("did not take 9f2c1ab0", text)
+        self.assertIn("vps  ✗ unreachable", text)
+
+
+@unittest.skipUnless(shutil.which("sh") and shutil.which("cmp"), "a POSIX shell runs the hook")
+class HookTest(unittest.TestCase):
+    """The installed pre-push hook reads the refs git hands it and arms the deploy."""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        self.repo = self.root / "repo"
+        (self.repo / "ops/sync").mkdir(parents=True)
+        (self.repo / ".git/hooks").mkdir(parents=True)
+        (self.repo / "ops/sync/after_push.py").write_text("")
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        self.hook = after_push.HERE / "hooks/pre-push"
+        self.armed = self.root / "armed"
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def run_hook(self, refs, repo=None):
+        """Run the hook with a stub interpreter that records what it was asked to deploy."""
+        stub = self.root / "python"
+        stub.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$@\" > {self.armed}\n")
+        stub.chmod(0o755)
+        return subprocess.run(
+            [str(self.hook), "origin", "git@github.com:udarealjordan/pi-egregore.git"],
+            input=refs, cwd=str(repo or self.repo), capture_output=True, text=True, timeout=30,
+            env={**os.environ, "EGREGORE_PYTHON": str(stub)},
+        )
+
+    def wait_armed(self):
+        for _ in range(100):
+            if self.armed.exists():
+                return self.armed.read_text()
+            time.sleep(0.02)
+        return ""
+
+    def test_a_push_to_main_arms_the_deploy_with_that_commit(self):
+        result = self.run_hook("refs/heads/main 9f2c1ab0ff refs/heads/main 0000000000\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = self.wait_armed().split()
+        self.assertIn("--wait", args)
+        self.assertEqual(args[args.index("--wait") + 1], "9f2c1ab0ff")
+
+    def test_another_branch_arms_nothing(self):
+        result = self.run_hook("refs/heads/work 9f2c1ab0ff refs/heads/work 0000000000\n")
+        self.assertEqual(result.returncode, 0)
+        self.assertFalse(self.armed.exists(), "only main deploys")
+
+    def test_a_repository_without_this_project_is_left_alone(self):
+        other = self.root / "other"
+        (other / ".git/hooks").mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(other)], check=True)
+        result = self.run_hook("refs/heads/main 9f2c1ab0ff refs/heads/main 0000000000\n", repo=other)
+        self.assertEqual(result.returncode, 0)
+        self.assertFalse(self.armed.exists())
+
+    def test_a_repositorys_own_hook_still_runs_and_can_refuse(self):
+        own = self.repo / ".git/hooks/pre-push"
+        own.write_text("#!/bin/sh\necho own-hook-ran >&2\nexit 1\n")
+        own.chmod(0o755)
+        result = self.run_hook("refs/heads/main 9f2c1ab0ff refs/heads/main 0000000000\n")
+        self.assertEqual(result.returncode, 1, "the chained hook keeps its veto")
+        self.assertIn("own-hook-ran", result.stderr)
+        self.assertFalse(self.armed.exists())
 
 
 if __name__ == "__main__":

@@ -80,11 +80,7 @@ runs reuse the worktree.
 ## Release, not preview
 
 `npm run dev` and `ops/dev/remote.py` are previews. For the version every
-machine uses, push to `main` and trigger the sync immediately with:
-
-```sh
-npm run ship   # push, then sync every Rex host in parallel and print each one's commit
-```
-
-The timer is the fallback. See [the sync guide](../sync/README.md) for host
-configuration, the installed sync job and the fresh-process boundary.
+machine uses, run the tests, commit, and `git push` to `main`: the installed
+`pre-push` hook deploys every Rex host in the background, and nothing polls. See
+[the sync guide](../sync/README.md) for the hook, the deploy log and the
+fresh-process boundary.

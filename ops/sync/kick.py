@@ -142,12 +142,53 @@ def check_hosts():
     return result.stdout
 
 
+def resolve(host):
+    """Every address a host name means, or an empty set."""
+    try:
+        return {info[4][0] for info in socket.getaddrinfo(host, None)}
+    except (OSError, UnicodeError):
+        return set()
+
+
+RESOLVED = {}
+
+
+def machine_key(endpoint):
+    """The addresses an endpoint means; two endpoints are one machine when they share one.
+
+    `pc` and `wsl` are the same box reached by a Tailscale name and by its address.
+    A name that does not resolve keeps its own string, so machines merge only on
+    evidence, and nothing is merged when DNS cannot answer.
+    """
+    host = endpoint_hostname(endpoint)
+    if not host:
+        return frozenset()
+    if host not in RESOLVED:
+        RESOLVED[host] = frozenset(resolve(host)) or frozenset({host})
+    return RESOLVED[host]
+
+
 def plan(hosts, names):
-    """Split discovered hosts into the ones to sync and the ones already here."""
-    targets, skipped = [], []
+    """Split discovered hosts into the ones to sync, this machine, and one machine reached twice.
+
+    Two labels for one box would mean two syncs of it: the second waits on the first
+    one's lock (sync.py now blocks rather than skipping), so it is only slower, but it
+    is still one machine wearing two names.
+    """
+    targets, skipped, duplicates = [], [], []
+    seen = []
     for label, endpoint, reachable in hosts:
-        (skipped if is_self(endpoint, names) else targets).append((label, endpoint, reachable))
-    return targets, skipped
+        if is_self(endpoint, names):
+            skipped.append((label, endpoint, reachable))
+            continue
+        key = machine_key(endpoint)
+        if key and any(key & other for other in seen):
+            duplicates.append((label, endpoint, reachable))
+            continue
+        if key:
+            seen.append(key)
+        targets.append((label, endpoint, reachable))
+    return targets, skipped, duplicates
 
 
 def session_for(host, timeout):
@@ -279,15 +320,15 @@ def main(argv=None):
     names = self_names()
     if explicit:
         targets = [(host, "", True) for host in explicit]
-        skipped = []
+        skipped, duplicates = [], []
     else:
         raw = check_hosts()
         if raw is None:
-            print("rex is not available; set EGREGORE_HOSTS or pass --hosts, or let the timer pick the push up.", file=sys.stderr)
+            print("rex is not available; set EGREGORE_HOSTS or pass --hosts.", file=sys.stderr)
             return 2
-        targets, skipped = plan(discovered(raw), names)
+        targets, skipped, duplicates = plan(discovered(raw), names)
         if not targets:
-            print("No other machines found. This push deploys here only; the timer covers the rest.", file=sys.stderr)
+            print("No other machines found. This deploy covers this machine only.", file=sys.stderr)
 
     wanted = expected_commit()
     if args.dry_run:
@@ -327,9 +368,11 @@ def main(argv=None):
 
     for label, _endpoint, _reachable in skipped:
         print(f"{label:8} · {LOCAL}", file=sys.stderr)
+    for label, endpoint, _reachable in duplicates:
+        print(f"{label:8} · same machine as another Rex host ({endpoint})", file=sys.stderr)
 
     if failures:
-        print(f"\n{len(failures)} machine(s) did not take {short(wanted)}. The timer retries; push nothing else over it.", file=sys.stderr)
+        print(f"\n{len(failures)} machine(s) did not take {short(wanted)}. Run this again to retry.", file=sys.stderr)
         return 1
     print(f"\nAll machines on {short(wanted)}.")
     return 0

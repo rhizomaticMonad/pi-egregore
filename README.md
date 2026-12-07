@@ -54,7 +54,7 @@ Every frame is drawn with one heavy rule, `┏━┓┃`, the weight the rest of
 
 ## Deploying
 
-Pushing to `main` deploys to every machine that runs the sync job. `npm run ship` pushes, syncs this machine, and syncs every other Rex host in parallel, printing each machine's active commit and failing when one did not take it; the timer checks every minute as the fallback. A running Pi process still needs a fresh process to use the new release. See [ops/sync](ops/sync/README.md) for how releases are checked and activated, and how to install the job on a new machine.
+Pushing to `main` deploys to every machine by itself: a global `pre-push` hook starts the fan-out in the background, so the push returns at once and every Rex host is on the commit a second or two later. The report lands in `~/.local/share/pi-egregore-sync/ship.log`, and a machine that did not take the commit opens a `deploy ✗ …` Rex tab. A running Pi process still needs a fresh process to use the new release. See [ops/sync](ops/sync/README.md) for how releases are checked and activated, and how to install the hook on a machine.
 
 ## Develop
 

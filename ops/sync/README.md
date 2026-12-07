@@ -1,9 +1,9 @@
 # Egregore sync
 
-Each machine (Mac, PC under WSL, VPS) checks `main` on GitHub every minute: that
-is the fallback. `npm run ship` pushes and then syncs every machine at once, so a
-shipped commit is live everywhere in a couple of seconds. To undo a deploy,
-revert and push; don't rewrite `main`.
+A push to `main` deploys every machine. The global `pre-push` hook arms
+`ops/sync/after_push.py` in the background, so `git push` returns at once and
+the fleet is on the commit a second or two later; nothing polls. To undo a
+deploy, revert and push; don't rewrite `main`.
 
 For each new commit the job:
 
@@ -25,27 +25,37 @@ or export changes need a new process.
 The job never syncs credentials, updates Pi itself or restarts Pi. Updating Pi
 is `pi update` on each machine.
 
-## Ship now
+## Push deploys
 
-`npm run ship` is `git push` followed by `python3 ops/sync/kick.py`. The kick
-finds every machine from `rex hosts check`, skips the one it runs on (matched by
-Tailscale name and address), syncs this machine, and starts the installed
-`sync.py sync` on all the others in parallel. It then reads back each machine's
-active commit and prints one line per machine:
+`git push` is the whole deploy. The hook installed by `install.py` reads the ref
+being pushed, and when it is `refs/heads/main` starts `after_push.py` detached
+with that commit. It waits for GitHub to serve that commit, then runs
+`python3 ops/sync/kick.py`: the kick finds every machine from
+`rex hosts check`, skips the one it runs on (matched by Tailscale name and
+address) and any second endpoint for a machine it already has, syncs this
+machine, and starts the installed `sync.py sync` on all the others in parallel.
+It then reads back each machine's active commit:
 
 ```
 local    ✓ 168be9ab
 mac      ✓ 168be9ab  1.5s
 vps      ✓ 168be9ab  2.8s
+wsl      · same machine as another Rex host (http://jordan-pc.tail570e1d.ts.net:7297)
 
 All machines on 168be9ab.
 ```
 
-It exits non-zero when any machine did not take the pushed commit — a host that
-is unreachable, a sync that fails, or a machine still on the old revision — so a
-failed deploy is never reported as a success. Nothing is stored: no host list,
-no credentials. `--dry-run` prints the plan, `--timeout` bounds each machine,
-and `--no-local` skips this machine.
+The report goes to `~/.local/share/pi-egregore-sync/ship.log`. A machine that
+did not take the commit — unreachable, a failed sync, still on the old revision
+— also opens a Rex tab labelled `deploy ✗ <commit>` with the report, so a failed
+deploy is never silent and costs you nothing when it works. Nothing is stored:
+no host list, no credentials.
+
+Only `main` deploys. A push to another branch, a rejected push and a `--dry-run`
+arm nothing: the waiter gives up when GitHub never serves the commit. Want the
+report in the terminal instead of the tab? Run `python3 ops/sync/kick.py`
+yourself after the push; `--dry-run` prints the plan, `--timeout` bounds each
+machine, and `--no-local` skips this machine.
 
 `--hosts` and `--via ssh` remain for machines that are not Rex hosts:
 
@@ -53,9 +63,6 @@ and `--no-local` skips this machine.
 python3 ops/sync/kick.py --hosts studio,pc,vps --via ssh
 python3 ops/sync/kick.py --hosts studio,pc --via ssh --dry-run
 ```
-
-`ship` pushes the current branch; only `main` deploys. If `rex` is unavailable,
-the push still lands and the one-minute timer picks it up.
 
 ## Shared configuration
 
@@ -101,23 +108,30 @@ From a checkout of this repository:
 python3 ops/sync/install.py
 ```
 
-The installer copies `sync.py`, `kick.py`, `test_sync.py` and this guide into
-`~/.local/share/pi-egregore-sync`, activates the first release, points Pi's
-settings at `~/.local/share/pi-egregore-sync/current` and applies the shared
-configuration described above. It replaces the old `pi-workspace-sync` entry
-and keeps its extension filters. It schedules the job every minute (launchd
-`io.pi-egregore.sync` on macOS, systemd user timer `pi-egregore-sync.timer` on
-Linux) and turns off the old `pi-workspace-sync` job. The old folder stays until
-you delete it.
+The installer copies `sync.py`, `kick.py`, `after_push.py`, `test_sync.py` and
+this guide into `~/.local/share/pi-egregore-sync`, copies the `pre-push` hook to
+`~/.local/share/pi-egregore-sync/hooks` and points `git config --global
+core.hooksPath` at it, activates the first release, points Pi's settings at
+`~/.local/share/pi-egregore-sync/current` and applies the shared configuration
+described above. It replaces the old `pi-workspace-sync` entry and keeps its
+extension filters. It also retires the polling jobs (`io.pi-egregore.sync` on
+macOS, `pi-egregore-sync.timer` on Linux, and their `pi-workspace-sync`
+predecessors): a push deploys now, so nothing polls.
 
-Existing installations need one rerun of `install.py` to copy the updated
-`sync.py`, install `kick.py` and adopt the shorter fallback timer. The installed
-job keeps using the old copy until then.
+`core.hooksPath` is global on purpose: a fresh clone deploys with no setup. The
+hook runs a repository's own `.git/hooks/pre-push` first, so a repository that
+has one keeps its veto, and it leaves every other repository alone.
+
+Existing installations need one rerun of `install.py` from the new release to
+install the hook and remove the timer. Until then the installed polling job
+still covers their pushes.
 
 ## Check on it
 
-- macOS: `launchctl kickstart gui/$(id -u)/io.pi-egregore.sync`, then `tail -n 30 ~/.local/share/pi-egregore-sync/sync.log`.
-- Linux and WSL: `systemctl --user start pi-egregore-sync.service`, then `journalctl --user -u pi-egregore-sync.service -n 30`.
+- The last deploy, including which machine failed and why: `tail -n 20 ~/.local/share/pi-egregore-sync/ship.log`.
+- The active release on this machine: `git -C ~/.local/share/pi-egregore-sync/current rev-parse --short HEAD`.
+- The hook a push will run: `git config --global core.hooksPath`.
+- Run the fan-out by hand without pushing: `python3 ops/sync/kick.py`.
 - Anywhere: `readlink ~/.local/share/pi-egregore-sync/current` shows the active commit.
 - Anywhere with hosts: `python3 ops/sync/kick.py --hosts ... --dry-run` shows what `ship` would run.
 
