@@ -116,9 +116,27 @@ def endpoint_hostname(endpoint):
 
 
 def is_self(endpoint, names):
+    # A unix socket or a path is this machine. An endpoint the check never learned is not:
+    # reading it as "" made an unreachable machine look like this one, so it was skipped
+    # instead of reported, and the deploy claimed every machine was on the commit.
+    if endpoint.startswith("unix:") or endpoint.startswith("/"):
+        return True
     host = endpoint_hostname(endpoint)
-    # An empty host means a local socket or path, which is this machine.
-    return host == "" or host in names or host in {"localhost", "127.0.0.1", "::1"}
+    return bool(host) and (host in names or host in {"localhost", "127.0.0.1", "::1"})
+
+
+def attempted_endpoint(host):
+    """The address a host was last checked at.
+
+    `rex hosts check` prints `endpoint` only for a reachable host; an unreachable one
+    carries the addresses it tried instead, so that is the address to report.
+    """
+    if host.get("endpoint"):
+        return host["endpoint"]
+    for attempt in reversed(host.get("attempts") or []):
+        if attempt.get("endpoint"):
+            return attempt["endpoint"]
+    return ""
 
 
 def discovered(hosts_json):
@@ -128,7 +146,7 @@ def discovered(hosts_json):
     except ValueError:
         return []
     return [
-        (host.get("label", ""), host.get("endpoint", ""), host.get("status") == "reachable")
+        (host.get("label", ""), attempted_endpoint(host), host.get("status") == "reachable")
         for host in parsed.get("hosts") or []
         if host.get("label")
     ]

@@ -222,6 +222,7 @@ class KickTest(unittest.TestCase):
         self.assertEqual(duplicates, [])
         self.assertTrue(kick.is_self("http://127.0.0.1:7297", set()))
         self.assertTrue(kick.is_self("unix:///run/user/1000/rex/server.sock", set()))
+        self.assertTrue(kick.is_self("/run/user/1000/rex/server.sock", set()), "a bare path is a local socket")
         self.assertFalse(kick.is_self("https://jordan-mac-rex.tail570e1d.ts.net", names))
 
     def test_one_machine_reached_by_two_endpoints_is_synced_once(self):
@@ -260,6 +261,22 @@ class KickTest(unittest.TestCase):
         raw = '{"hosts":[{"label":"mac","endpoint":"https://mac","status":"reachable"},{"label":"pc","endpoint":"http://pc:7297","status":"down"}]}'
         self.assertEqual(kick.discovered(raw), [("mac", "https://mac", True), ("pc", "http://pc:7297", False)])
         self.assertEqual(kick.discovered("not json"), [])
+
+    def test_an_unreachable_machine_is_reported_not_taken_for_this_one(self):
+        """The real shape `rex hosts check` prints for a sleeping machine.
+
+        It carries no top-level `endpoint`, only the attempts it made. Reading the empty
+        endpoint as a local socket skipped the machine as "this machine", so the deploy
+        printed `All machines on <commit>` while that machine still ran the old one.
+        """
+        raw = ('{"hosts":[{"label":"mac","status":"unreachable_from_here","detail":"timed out",'
+               '"attempts":[{"endpoint":"https://mac","error":"timed out"}]}]}')
+        self.assertEqual(kick.discovered(raw), [("mac", "https://mac", False)])
+        targets, skipped, duplicates = kick.plan(kick.discovered(raw), {"agent-vps.tail570e1d.ts.net"})
+        self.assertEqual(targets, [("mac", "https://mac", False)], "an unreachable machine is still a machine")
+        self.assertEqual(skipped, [])
+        self.assertEqual(duplicates, [])
+        self.assertFalse(kick.is_self("", set()), "an endpoint the check never learned is not this machine")
 
     def test_rejects_shell_hosts(self):
         self.assertFalse(kick.valid_host("bad host"))
