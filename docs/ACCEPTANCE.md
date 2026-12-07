@@ -1,5 +1,15 @@
 # Isolated workspace acceptance (Pi 1.0.0)
 
+## A push deploys the fleet, and every change gets a tab (2026-12-07)
+
+Changed in this checkout on `main` and installed on all three machines. No appearance, task, question or Composer preference was written.
+
+- **What changed:** the one-minute launchd/systemd poll is retired on mac, pc and vps (`launchctl list` has no `io.pi-egregore.sync`; `systemctl --user is-enabled pi-egregore-sync.timer` answers `not-found`). Each machine's `git config --global core.hooksPath` now points at `~/.local/share/pi-egregore-sync/hooks`, whose `pre-push` arms `ops/sync/after_push.py` for `refs/heads/main` and leaves every other ref and repository alone. `npm run ship` is removed; `kick.py` runs from the deferral. `pc`/`wsl` are merged by resolved address and `sync.py` waits on its lock.
+- **Measured end to end (this machine):** the commit `74bb12c` was pushed in 2.1s and `ship.log` then read `local ✓ 74bb12c0 / mac ✓ 74bb12c0 0.9s / pc ✓ 74bb12c0 7.9s / vps ✓ 74bb12c0 10.2s / All machines on 74bb12c0`, with `wsl · same machine as another Rex host (http://jordan-pc.tail570e1d.ts.net:7297)`. The rejected push before it (the rebase was not yet done) logged `deploy skipped: c5594d0b never became origin/main` and deployed nothing, which is the intended behaviour for a ref that never lands.
+- **Automated:** `npm run test:sync` equivalent — `python3 -m unittest test_sync` from `ops/sync` — passes 23 tests, adding the address-merge plan cases, the hook's `refs/heads/main` parsing, its chaining of a repository's own refusing hook, the waiter's timeout and the failure line. `npm run typecheck` was not rerun for this change: no TypeScript changed. The rebase onto `ad52d65` conflicted in `CHANGELOG.md` and `docs/ARCHITECTURE.md` and both sides were kept by hand.
+- **Hands-on:** the hook install, the push and the fleet report above are live observations, not simulations. The pc and vps hooks were installed from the deployed release and verified by reading `core.hooksPath` and listing `hooks/pre-push` on each. `~/.pi/agent/APPEND_SYSTEM.md` carries the new change-tab rule with the same sha256 on all three machines.
+- **Not measured:** a push from the pc or vps itself (their hooks are installed; only the mac's push was exercised), and the failure tab's rendering — a real deploy failure was not provoked, so `open_tab` is covered by reading the code and the log line, not by a tab on screen.
+
 ## Shift+Escape takes back the last message with no run going (2026-12-07)
 
 Changed in this checkout on `main`, uncommitted at the time of writing. No appearance, task, question or Composer preference was written, no live Pi settings were touched, and no model turn was started by this work.
