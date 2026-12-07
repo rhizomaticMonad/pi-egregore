@@ -63,6 +63,26 @@ test("the place keeps a rail free at each side: the scrollbar's column and its m
   assert.equal(visibleWidth(railRows(["x"], 20)[0]), 20);
 });
 
+test("rail labels own one blank cell beside them, however the caller writes them", () => {
+  // The gap belongs to the frame: a corner caption never runs into a rule or a corner,
+  // and a caller that pads its own label (or forgets to) gets the same rail.
+  const bare = frameRail({ width: 30, left: "Changes", right: "3/5" });
+  assert.equal(bare, frameRail({ width: 30, left: " Changes ", right: " 3/5 " }));
+  assert.equal(plain(bare), "┏ Changes ━━━━━━━━━━━━━━ 3/5 ┓");
+  // An absent or blank label takes no room at all.
+  assert.equal(frameRail({ width: 20, left: "", right: "  " }), frameRail({ width: 20 }));
+  // A styled label keeps its colour and still gains the room around it.
+  const styled = frameRail({ width: 24, right: "\x1b[2m3\x1b[22m" });
+  assert.match(plain(styled), /━ 3 ┓$/);
+  assert.match(styled, /\x1b\[2m3/);
+  // No label ever loses both its corner and its gap: every visible row is exactly the width.
+  for (const width of [6, 9, 24, 60]) {
+    for (const row of frameRows({ width, rows: ["body"], corners: { topLeft: "A", bottomRight: "B" } })) {
+      assert.equal(visibleWidth(row), width);
+    }
+  }
+});
+
 test("four independent optional corners, ANSI labels, CJK and input cursor", () => {
   for (const width of [4, 8, 24, 60]) {
     const rows = frameRows({ theme, width, rows: [`hello 界面${CURSOR_MARKER}界`], color: "#445566", inset: 1,
@@ -132,7 +152,11 @@ test("perimeter paint preserves styled border-shaped labels, ANSI context and un
   const moving = paintFramePerimeter(unknown, { theme, width, accent: "#ffffff", active: true, now: 500 });
   assert.ok(moving[0].includes(label), "unknown rails do not guess ownership inside labels");
   const ambiguous = frameRail({ width: 20 });
-  assert.equal(frameRail({ width: 20, left: "━" }), ambiguous, "a label that repeats the rule glyph stays ambiguous");
+  // Even a label that repeats the rule glyph is set off by the frame's own room, so no
+  // rail label is indistinguishable from the rule it sits on.
+  const glyphLabel = frameRail({ width: 20, left: "━" });
+  assert.notEqual(glyphLabel, ambiguous, "a border-shaped label is still a label");
+  assert.equal(plain(glyphLabel), "┏ ━ ━━━━━━━━━━━━━━━┓");
   const painted = paintFramePerimeter([ambiguous, frameRail({ width: 20, side: "bottom" })],
     { theme, width: 20, accent: "#ffffff", active: true, now: 500 });
   assert.deepEqual(painted.map(plain), [ambiguous, frameRail({ width: 20, side: "bottom" })].map(plain));

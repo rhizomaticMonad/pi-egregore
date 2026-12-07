@@ -49,8 +49,11 @@ sidecar to show checkpoint rows in the ledger; it does not implement undo.
 
 Changes is the working-tree review: staged and unstaged edits both appear as
 they will land in a commit, and the two status letters still say which side
-carries them (` M`, `M `, `MM`, `??`, ` D`). A commit or stash with more than
-one file is one scroll stream with a `◆ path +n −n` header per file.
+carries them (` M`, `M `, `MM`, `??`, ` D`). A change row carries its own
+`+n −n` at the right edge once the background index has read that file — added
+green, removed red, and a side with nothing on it dim — so "how much" answers
+before a file is opened. A commit or stash with more than one file is one scroll
+stream with a `◆ path +n −n` header per file.
 
 When the working directory is not a git work tree, `/diff` falls back to this
 session's edit baselines and draws only Changes and the review stream.

@@ -21,6 +21,18 @@ const fit = fitLabel;
 // graphemes with an ellipsis to discover there is nothing to cut, so say so first.
 const trim = (value, width) => visibleWidth(value) <= width ? value : fit(value, Math.max(0, width));
 const ink = (theme, glyph, color, bold = false) => color && theme?.style ? theme.style(glyph, { fg: toColor(color), bold }) : glyph;
+// Everything a CSI sequence can be, so a label can be measured as the person sees it.
+const CSI = /\x1b\[[0-?]*[ -/]*[@-~]/g;
+/** A rail label never touches the rule or the corner: the frame owns one blank cell
+ * beside each label, so no caller has to remember to pad one. Padding is idempotent —
+ * a styled label that already carries its own space keeps it, and an empty label
+ * takes no room at all. */
+const room = text => {
+  if (!text) return "";
+  const plain = text.replace(CSI, "");
+  if (!plain.trim()) return "";
+  return (plain.startsWith(" ") ? "" : " ") + text + (plain.endsWith(" ") ? "" : " ");
+};
 // Row content may leave text attributes open (Pi's thinking text pads in italics); the frame owns its
 // edge, so close bold/dim, italic, underline, inverse and strikethrough before drawing it. Colors stay.
 const ATTRIBUTES_OFF = "\x1b[22;23;24;27;29m";
@@ -66,6 +78,9 @@ export function statusPreset({ state = "observed", appearance = "dark", attentio
 export function frameRail({ theme, width, left = "", center = "", right = "", side = "top", color, textColor, surface, weight }) {
   const g = frameGlyphs(weight);
   width = Math.max(0, Math.floor(width));
+  left = room(left);
+  center = room(center);
+  right = room(right);
   if (width < 4) return cover(trim(left, width), width, surface);
   const inner = width - 2;
   const label = text => textColor ? ink(theme, text, textColor) : text;

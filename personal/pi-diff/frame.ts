@@ -37,6 +37,14 @@ export interface FrameRowsOptions {
 
 export type FrameRowsFn = (options: FrameRowsOptions) => string[];
 
+/** One blank cell beside each label, owned by the frame rather than the caller:
+ * padding is idempotent and an empty label takes no room. */
+function room(text: string): string {
+  const plain = text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
+  if (!plain.trim()) return "";
+  return (plain.startsWith(" ") ? "" : " ") + text + (plain.endsWith(" ") ? "" : " ");
+}
+
 let cached: FrameRowsFn | undefined | null = null;
 
 /** Resolve `frameRows` from the installed package, or undefined when unavailable. */
@@ -55,11 +63,11 @@ export async function loadFrameRows(): Promise<FrameRowsFn | undefined> {
 
 function borderRow(corners: FrameCorners, isTop: boolean, width: number): string {
   const inner = Math.max(1, width - 2);
-  const left = (isTop ? corners.topLeft : corners.bottomLeft) ?? "";
-  const right = (isTop ? corners.topRight : corners.bottomRight) ?? "";
-  const leftText = truncateToWidth(left, inner);
+  // Same law as the package this replaces: the frame owns one blank cell beside
+  // every label, so a corner caption never runs into a rule or a corner.
+  const leftText = truncateToWidth(room((isTop ? corners.topLeft : corners.bottomLeft) ?? ""), inner);
   const remaining = inner - visibleWidth(leftText);
-  const rightText = remaining > 0 ? truncateToWidth(right, remaining) : "";
+  const rightText = remaining > 0 ? truncateToWidth(room((isTop ? corners.topRight : corners.bottomRight) ?? ""), remaining) : "";
   const used = visibleWidth(leftText) + visibleWidth(rightText);
   const mid = "─".repeat(Math.max(0, inner - used));
   return (isTop ? "┌" : "└") + leftText + mid + rightText + (isTop ? "┐" : "┘");

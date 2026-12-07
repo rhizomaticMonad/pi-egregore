@@ -8,11 +8,19 @@
  * renderer draws its own place rail exactly as pi-tasks does. The rule this preview
  * exists for is the rail: every row in a run shares one column, so a self-rendering
  * suite tool must not be narrowed and railed a second time by the host. Resize the
- * pane: the rails stay together at every width. The calls and the plan are synthetic:
- * nothing is executed, recorded or answered, and no model turn starts.
+ * pane: the rails stay together at every width. The synthetic Edit and Write cards
+ * show the other rule here: their content is the call, so they draw open with no
+ * disclosure, and the Edit's counts wear /diff's green/red. The calls and the plan are
+ * synthetic: nothing is executed, recorded or answered, and no model turn starts.
  */
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { ToolExecutionComponent, createBashToolDefinition, createReadToolDefinition } from "@earendil-works/pi-coding-agent";
+import {
+	ToolExecutionComponent,
+	createBashToolDefinition,
+	createEditToolDefinition,
+	createReadToolDefinition,
+	createWriteToolDefinition,
+} from "@earendil-works/pi-coding-agent";
 import { Container } from "@earendil-works/pi-tui";
 import { ActivityBlocks } from "../../../extensions/pi-egregore/activity-blocks.ts";
 import { activeTranscript } from "../../../extensions/pi-egregore/transcript-presentation.ts";
@@ -32,6 +40,17 @@ const plan = {
 	],
 };
 const text = (value: string) => ({ content: [{ type: "text" as const, text: value }], isError: false });
+/** The edit's own unified patch, as the tool reports it: two lines changed, one added. */
+/** The edit's own `details.diff` grammar, as Pi reports it: a gutter prefix, the line
+ * number, then the content. The numbers are not decoration — the diff grammar keys its
+ * colours off them, so a sample without them draws every line as context (grey). */
+const EDIT_DIFF = [
+	" 33 // does.",
+	"-34 // Click a collapsed row to expand it into a framed card.",
+	"+34 // Editing and writing draw open: the diff is the call.",
+	"+35 // Nothing behind a click needs finding.",
+	" 35 const body: string[] = [];",
+].join("\n");
 const tasks = (op: string, id: string, status: string) => ({ op, id, changes: { status } });
 
 /** pi-tasks' own tool definition shape: the result renderer narrows and rails itself. */
@@ -65,6 +84,11 @@ async function mount(ctx: ExtensionContext): Promise<void> {
 			add("tasks", args, card, { ...text("{}"), details: { plan, title: "Checkpoint the energy", args } });
 		}
 		add("bash", { command: "cargo fmt" }, createBashToolDefinition(ctx.cwd), text("Formatted 24 files"));
+		// Edit and Write draw open: what they changed is the call, not a detail behind a click.
+		add("edit", { path: `${ctx.cwd}/extensions/pi-egregore/activity-blocks.ts`, edits: [{ oldText: "collapsed", newText: "open" }] },
+			createEditToolDefinition(ctx.cwd), { ...text("Applied exact edit"), details: { diff: EDIT_DIFF } });
+		add("write", { path: `${ctx.cwd}/notes/example.ts`, content: "export const still = true;\nexport const open = true;\n" },
+			createWriteToolDefinition(ctx.cwd), text("Wrote 2 lines"));
 		blocks.sync(root);
 		return { invalidate() {}, render(width: number) {
 			if (width <= 0) return [];

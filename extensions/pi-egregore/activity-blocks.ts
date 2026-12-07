@@ -29,6 +29,20 @@ export function toolStateStyle(theme: Theme, state: VisualState, attention = fal
  * spacer above every self-drawn tool; dropping it lets these rows share the rail. */
 const SUITE_ROWS = new Set(["tasks", "consult", "ask_questions", "ask_user_question", "question_queue"]);
 const BUILTINS = new Set(["read", "edit", "write", "bash", "powershell", "grep", "find", "ls", "codemode"]);
+/** Calls whose content is the reason to look: they draw open, always. Editing and
+ * writing is the work itself, so a card that hid the diff behind a click made the
+ * person click every turn to see what happened. */
+const ALWAYS_OPEN = new Set(["edit", "write"]);
+/** The counts grammar /diff draws on its change rows: added green, removed red,
+ * and a side with nothing on it stays dim. */
+function diffCounts(theme: Theme, additions: number, deletions: number): string {
+  return (additions > 0 ? theme.fg("success", `+${additions}`) : theme.fg("dim", "+0"))
+    + " " + (deletions > 0 ? theme.fg("error", `−${deletions}`) : theme.fg("dim", "−0"));
+}
+const countDiffLines = (diff: string) => ({
+  additions: diff.split("\n").filter(line => /^\+(?!\+\+)/.test(line)).length,
+  deletions: diff.split("\n").filter(line => /^-(?!--)/.test(line)).length,
+});
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" ? value as Record<string, unknown> : {};
 const str = (value: unknown): string => typeof value === "string" ? value : "";
 const shortName = (name: string) => name.split(/[.:/]/).at(-1) ?? name;
@@ -185,7 +199,7 @@ export class ActivityBlocks {
   private adopt(node: ToolExecutionComponent): void {
     const original = { render: node.render, handleMouse: node.handleMouse, invalidate: node.invalidate };
     const own = { render: Object.hasOwn(node, "render"), handleMouse: Object.hasOwn(node, "handleMouse"), invalidate: Object.hasOwn(node, "invalidate") };
-    let active = true, framedWidth = -1, expandable = false, raw = this.rawMode, rawRow = -1, rawLabelWidth = 0, webRows = 0, copyRevision = 0;
+    let active = true, framedWidth = -1, expandable = false, raw = this.rawMode, rawRow = -1, rawLabelWidth = 0, webRows = 0, copyRevision = 0, openCard = false;
     let cache: { args: unknown; result: unknown; expanded: boolean; width: number; theme: Theme; version: number; state: string; labels: string; rows: string[]; expandable: boolean; rawRow: number } | undefined;
     const render = (width: number): string[] => {
       forgetCopyProjection(node);
@@ -241,7 +255,8 @@ export class ActivityBlocks {
       if (!native.length) return native;
       // Image protocols carry placement payloads; never append cells to those rows.
       if (hasGraphics(native)) return native;
-      const theme = this.theme(), children = this.nested.get(meta.toolCallId), state = phase(meta), expanded = meta.expanded === true;
+      const theme = this.theme(), children = this.nested.get(meta.toolCallId), state = phase(meta), pinned = ALWAYS_OPEN.has(meta.toolName);
+      const expanded = pinned || meta.expanded === true;
       const version = children?.version ?? -1;
       const appearance = this.presentation(), labels = appearance?.tools.status ?? this.labels();
       const edges = this.runEdges.get(node);
@@ -277,10 +292,10 @@ export class ActivityBlocks {
       const { color, marker: statusMarker } = toolStateStyle(theme, state, attention);
       const body: string[] = [];
       const textRows = (s: string, tone: "muted" | "toolOutput" | "warning" | "error" = "toolOutput") => new Text(theme.fg(tone, sourceText(s)), 0, 0).render(inner);
-      const section = (label: string, rows: string[]) => {
+      const section = (label: string, rows: string[], extra = "") => {
         if (!rows.length) return;
         if (this.density() === "spaced" && body.length && body.at(-1) !== "") body.push("");
-        if (label) body.push(theme.fg("dim", label));
+        if (label) body.push(theme.fg("dim", label) + (extra ? theme.fg("dim", " · ") + extra : ""));
         body.push(...rows);
       };
       const compact = (lines: string[], tone: "muted" | "toolOutput" | "warning" | "error" = "toolOutput") => {
@@ -316,14 +331,11 @@ export class ActivityBlocks {
         const { name } = splitLocation(location), target = splitLocation(location).target;
         const exit = details.exitCode ?? details.exit_code;
         const structured = error ? undefined : structuredDetail(output, meta.isPartial);
-        const diff = typeof details.diff === "string" ? details.diff.split("\n") : undefined;
         const lines = (n: number, unit = "line") => `${n} ${unit}${n === 1 ? "" : "s"}`;
         const detail = state === "preparing" ? "…" : state === "running" ? clock
           : state === "failed" && typeof exit === "number" && exit !== 0 ? `exit ${exit}` : state === "failed" || state === "cancelled" ? state
           : attention ? failures ? `${failures} failed` : stopped ? `${stopped} cancelled` : `${unfinished} pending`
           : typeof exit === "number" && exit !== 0 ? `exit ${exit}`
-          : meta.toolName === "edit" && diff ? `+${diff.filter(line => /^\+(?!\+\+)/.test(line)).length} −${diff.filter(line => /^-(?!--)/.test(line)).length}`
-          : meta.toolName === "write" && typeof a.content === "string" ? lines(lineCount(a.content))
           : meta.toolName === "codemode" ? [childCalls?.length ? lines(childCalls.length, "call") : "", duration].filter(Boolean).join(" · ")
           : structured?.detail ?? (output ? lines(lineCount(output)) : "");
         const notes: string[] = [];
@@ -396,14 +408,7 @@ export class ActivityBlocks {
           const structured = !meta.isPartial ? parseStructured(output) : undefined;
           if (error) compact(structured ? renderStructured(structured, theme, inner).map(clean).filter(line => line.trim()).slice(0, 2) : compactLines(output || "No error text returned"), state === "cancelled" ? "warning" : "error");
           else if (meta.toolName === "read" && meta.result) compact([`${lineCount(output)} returned lines`], "muted");
-          else if (meta.toolName === "write" && typeof a.content === "string") {
-            compact([`${lineCount(a.content)} input lines`], "muted");
-            const diagnostic = compactLines(output).find(line => /^\s*(?:error|warning|warn|fatal)\b/i.test(line));
-            if (diagnostic) compact([diagnostic], "warning");
-          } else if (meta.toolName === "edit" && typeof details.diff === "string") {
-            const diff = details.diff.split("\n");
-            compact([`+${diff.filter(line => /^\+(?!\+\+)/.test(line)).length} −${diff.filter(line => /^-(?!--)/.test(line)).length} lines`], "muted");
-          } else if (structured) {
+          else if (structured) {
             const summary = structuredSummary(structured);
             compact(summary, summary.length > 1 ? "warning" : "muted");
           }
@@ -428,7 +433,11 @@ export class ActivityBlocks {
             if (remaining) body.push(theme.fg("muted", fitLabel(`+${remaining} more recorded calls · expand to inspect`, inner)));
           }
         } else {
-          if (meta.toolName === "edit" && !error && typeof details.diff === "string") section("Diff", new Text(renderDiff(sourceText(details.diff), { filePath: path }), 0, 0).render(inner));
+          if (meta.toolName === "edit" && !error && typeof details.diff === "string") {
+            const counts = countDiffLines(details.diff);
+            section("Diff", new Text(renderDiff(sourceText(details.diff), { filePath: path }), 0, 0).render(inner),
+              diffCounts(theme, counts.additions, counts.deletions));
+          }
           for (let i = 0; i < parts.length; i++) {
             if (!parts[i]) continue;
             const parsed = !meta.isPartial && (meta.toolName !== "read" || !language || language === "json") ? parseStructured(parts[i]) : undefined;
@@ -460,7 +469,10 @@ export class ActivityBlocks {
         }
       }
       for (const notice of notices) body.push(...textRows(notice, "warning"));
-      expandable = !!meta.result || Object.keys(a).length > 0 || !!childCalls?.length || expanded;
+      // A pinned card cannot be collapsed, so it offers no disclosure and its click
+      // toggles nothing; the raw-payload row stays live either way.
+      expandable = !pinned && (!!meta.result || Object.keys(a).length > 0 || !!childCalls?.length || expanded);
+      openCard = expanded;
       if (expanded) {
         if (this.density() === "spaced" && body.length) body.push("");
         rawRow = body.length + 1;
@@ -479,15 +491,20 @@ export class ActivityBlocks {
       for (const line of body) rows.push(composerSurface(theme, theme.style("┃", { fg: rail }) + composerSurface(theme, " " + fitLabel(line, inner) + " ", width - 2) + theme.style("┃", { fg: rail }), width));
       rows.push(composerRail(theme, width, "", "", false, rail));
       framedWidth = width;
-      cache = { args: meta.args, result: meta.result, expanded, width, theme, version, state, labels: styleKey, rows, expandable, rawRow };
-      return rememberCopyProjection(node, box, railRows(rows, box), projectFrameCopy("pi-egregore:tool", box, railRows(rows, box), ++copyRevision, { inset: 1, rail: RAIL }));
+      // A card keeps the run's blank edges exactly like a one-row tool: an open Edit
+      // beside a Bash row must not touch it. The leading blank is part of the drawn
+      // rows, so the raw-payload hit row moves with it.
+      const spaced = this.spaced(node, rows, width);
+      if (rawRow >= 0 && this.runEdges.get(node)?.first) rawRow++;
+      cache = { args: meta.args, result: meta.result, expanded, width, theme, version, state, labels: styleKey, rows: spaced, expandable, rawRow };
+      return rememberCopyProjection(node, box, railRows(spaced, box), projectFrameCopy("pi-egregore:tool", box, railRows(spaced, box), ++copyRevision, { inset: 1, rail: RAIL }));
     };
     const handleMouse: ToolExecutionComponent["handleMouse"] = event => {
       // Both the row bounds and the click target come from the width actually painted.
       const painted = placeWidth(event.width);
       if (!active || framedWidth !== painted) return original.handleMouse.call(node, event);
       if (event.type === "click" && event.button === "left" && !event.shift && !event.alt && !event.ctrl &&
-        info(node)?.expanded && event.y === rawRow && event.x >= 3 && event.x < 3 + rawLabelWidth) {
+        openCard && event.y === rawRow && event.x >= 3 && event.x < 3 + rawLabelWidth) {
         raw = !raw; cache = undefined; this.repaint();
         return { handled: true, target: { component: node, originX: event.screenX - event.x, originY: event.screenY - event.y, width: event.width, height: event.height } };
       }

@@ -1143,7 +1143,7 @@ export class DiffViewer {
     deletions: number,
   ): string {
     const theme = this.theme;
-    const parts: string[] = [theme.fg("dim", `+${additions} −${deletions}`)];
+    const parts: string[] = [this.counts(additions, deletions)];
     if (totals.hunks > 0) {
       const done = totals.reviewedHunks === totals.hunks;
       parts.push(
@@ -1228,8 +1228,26 @@ export class DiffViewer {
             : theme.fg("dim", "·");
     const letters = change.unmerged ? "UU" : change.untracked ? "??" : change.letters;
     const glyph = letters === "??" ? theme.fg("muted", letters) : theme.fg("warning", letters);
-    const name = truncateToWidth(change.displayPath, Math.max(1, width - 5));
-    return marker + stateGlyph + " " + glyph + " " + (selected ? theme.fg("accent", name) : name);
+    // Counts are read from the same diff the proof sheet draws, so a row answers
+    // "how much" before the file is opened. An unindexed change says nothing yet.
+    const counts = cached ? this.counts(cached.diff.additions, cached.diff.deletions) : "";
+    const countsW = visibleWidth(counts);
+    const prefix = marker + stateGlyph + " " + glyph + " ";
+    const nameWidth = Math.max(1, width - visibleWidth(prefix) - (countsW > 0 ? countsW + 1 : 0));
+    const name = truncateToWidth(change.displayPath, nameWidth);
+    const row = prefix + (selected ? theme.fg("accent", name) : name);
+    return countsW > 0 ? padRow(row, width - countsW) + counts : row;
+  }
+
+  /** The counts grammar every diff surface shares: added green, removed red, and a
+   * side with nothing on it stays dim, so a quiet file reads quietly. */
+  private counts(additions: number, deletions: number): string {
+    const theme = this.theme;
+    return (
+      (additions > 0 ? theme.fg("success", `+${additions}`) : theme.fg("dim", "+0")) +
+      " " +
+      (deletions > 0 ? theme.fg("error", `−${deletions}`) : theme.fg("dim", "−0"))
+    );
   }
 
   private listRow(selected: boolean, text: string, width: number): string {

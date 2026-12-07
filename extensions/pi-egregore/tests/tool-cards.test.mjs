@@ -3,7 +3,7 @@ import { afterEach, test } from "node:test";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { writeCapture } from "./captures.mjs";
-import { jiti, source, root, theme, plain, visibleWidth } from "./host.mjs";
+import { jiti, source, root, theme, plain, visibleWidth, colorToRgb } from "./host.mjs";
 const { ActivityBlocks, toolStateStyle } = await jiti.import(join(source, "activity-blocks.ts"));
 const { toolRows, placeWidth, railRows } = await jiti.import(join(source, "../../lib/frame.ts"));
 const { transcriptDefaults } = await jiti.import(join(source, "transcript-presentation.ts"));
@@ -15,6 +15,8 @@ const definitions = Object.fromEntries([['read','Read'],['write','Write'],['edit
 definitions.codemode = codemodeRenderers;
 let id = 0;
 const output = (node, width = 90) => node.render(width).map(plain).join("\n");
+/** The escape a theme colour paints with, for asserting the counts grammar. */
+const fgOf = (color) => { const { r, g, b } = colorToRgb(color); return `\x1b[38;2;${r};${g};${b}m`; };
 const textResult = (text, details) => ({ content: [{ type: "text", text }], details, isError: false });
 const pendingNodes = new Set();
 afterEach(() => {
@@ -55,15 +57,27 @@ test('Read compact is a line count; expansion retains syntax/content and cleanup
   } finally { f.blocks.dispose(); }
 });
 
-test('real native Edit self-shell is compact diff counts, readable diff on expansion, visible errors', () => {
+test('Edit draws open: the diff and its coloured counts need no click, and errors stay visible', () => {
   const diff = Array.from({ length: 18 }, (_, n) => `${n % 2 ? '+' : '-'}${n + 1} change${n}`).join('\n');
   const f = fixture('edit', { path: '/tmp/example.ts', edits: [{ oldText: 'old\ntext', newText: 'new\ntext' }] }, textResult('Applied exact edit', { diff }));
   try {
-    assert.match(output(f.node), /┃ ✓ Edit +example.ts +\+9 −9/);
-    assert.doesNotMatch(output(f.node), /change0|Applied exact edit|Arguments/); assert.equal(f.node.render(90).length, 3);
-    f.node.setExpanded(true); assert.match(output(f.node), /Diff/); assert.match(output(f.node), /change17/); assert.match(output(f.node), /Applied exact edit/);
-    assert.doesNotMatch(output(f.node), /old\\ntext/); fits(f.node);
-    f.node.updateResult({ ...textResult('No unique match'), isError: true }); f.node.setExpanded(false);
+    const rows = f.node.render(90), text = rows.map(plain).join("\n"), raw = rows.join("\n");
+    // The diff is the call's content, so the card is never collapsed and discloses nothing.
+    assert.match(text, /Diff · \+9 −9/); assert.match(text, /change0/); assert.match(text, /change17/);
+    assert.match(text, /Applied exact edit/); assert.doesNotMatch(text, /▸|▾/);
+    assert.doesNotMatch(text, /old\\ntext|Arguments/); assert.ok(rows.length > 3, "open card, not one summary row");
+    // `/diff`'s grammar: added green, removed red. The diff body wears the same two
+    // colours; a card that drew them grey would answer "how much" but not "which".
+    assert.ok(raw.includes(fgOf(theme.colors.success) + "+9"), "the added count is green");
+    assert.ok(raw.includes(fgOf(theme.colors.error) + "−9"), "the removed count is red");
+    assert.ok(raw.includes(fgOf(theme.colors.toolDiffAdded) + "+2 "), "an added line is green");
+    assert.ok(raw.includes(fgOf(theme.colors.toolDiffRemoved) + "-1 "), "a removed line is red");
+    fits(f.node);
+    // A side with nothing on it stays quiet rather than wearing the other side's colour.
+    f.node.updateResult(textResult('Applied exact edit', { diff: '+1 only\n+1 added' }));
+    assert.match(output(f.node), /\+2 −0/);
+    assert.ok(!output(f.node).includes(fgOf(theme.colors.error) + "−0"), "a zero count is not painted red");
+    f.node.updateResult({ ...textResult('No unique match'), isError: true });
     assert.match(output(f.node), /failed/); assert.match(output(f.node), /No unique match/); assert.doesNotMatch(output(f.node), /change0/);
   } finally { f.blocks.dispose(); }
 });
@@ -81,13 +95,15 @@ for (const name of ['bash', 'powershell']) test(`${name} compact tail, early dia
   } finally { f.blocks.dispose(); }
 });
 
-test('Write never dumps content in compact mode; expanded input is source, not escaped JSON', () => {
+test('Write draws open: the input is source, not escaped JSON, and there is nothing to disclose', () => {
   const f = fixture('write', { path: '/tmp/new.ts', content: 'const alpha = 1;\nconst beta = 2;' });
   try {
-    assert.match(output(f.node), /Write +new.ts/); assert.doesNotMatch(output(f.node), /const alpha|Written content/);
-    f.node.updateResult(textResult('Wrote file')); assert.match(output(f.node), /2 lines/); assert.equal(f.node.render(90).length, 3);
-    f.node.setExpanded(true); assert.match(output(f.node), /Input content/); assert.match(output(f.node), /const alpha/); assert.doesNotMatch(output(f.node), /;\\nconst/);
-    f.node.setExpanded(false); f.node.updateResult({ ...textResult('Permission denied'), isError: true }); assert.match(output(f.node), /Permission denied/);
+    const text = output(f.node), rows = f.node.render(90);
+    assert.match(text, /Write +new.ts/); assert.match(text, /Input content/); assert.match(text, /const alpha/);
+    assert.match(text, /const beta/); assert.doesNotMatch(text, /;\\nconst/);
+    assert.doesNotMatch(text, /▸|▾/); assert.ok(rows.length > 3, "open card, not one summary row");
+    f.node.updateResult(textResult('Wrote file')); assert.match(output(f.node), /const beta/); fits(f.node);
+    f.node.updateResult({ ...textResult('Permission denied'), isError: true }); assert.match(output(f.node), /Permission denied/);
   } finally { f.blocks.dispose(); }
 });
 

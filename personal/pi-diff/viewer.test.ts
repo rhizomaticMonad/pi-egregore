@@ -7,7 +7,8 @@ const WIDTHS = [48, 60, 76, 96];
 
 /** A theme that emits SGR like the host's: foreground tokens and reverse video. */
 function sgrTheme(): any {
-  const tone = (role: string) => (role === "toolDiffAdded" ? 2 : role === "toolDiffRemoved" ? 1 : 8);
+  const tone = (role: string) =>
+    role === "toolDiffAdded" || role === "success" ? 2 : role === "toolDiffRemoved" || role === "error" ? 1 : 8;
   return {
     fg: (role: string, text: string) => `\x1b[38;5;${tone(role)}m${text}\x1b[39m`,
     bold: (text: string) => `\x1b[1m${text}\x1b[22m`,
@@ -176,6 +177,36 @@ test("the workbench draws all four repo panes and the selected change", async ()
   assert.match(text, /First change/);
   assert.match(text, /stash@\{0\}/);
   assert.match(text, /\+2 TWO/);
+});
+
+test("a change row carries its coloured counts and no corner caption touches the rail", async () => {
+  const { data } = repoData();
+  const surface = viewer(data);
+  await tick();
+  // Counts arrive from the background index, which starts once the first view loads:
+  // wait for the long file's own counts rather than guessing a tick count.
+  let rows = surface.render(100);
+  for (let i = 0; i < 400 && !plain(rows).includes("+80 −0"); i++) {
+    await tick();
+    rows = surface.render(100);
+  }
+  assert.match(plain(rows), /\+80 −0/, "the index reached the long file");
+  const raw = rows.join("\n"), text = plain(rows);
+  // Right of the file name, in /diff's grammar: added green, removed red.
+  assert.match(raw, /\x1b\[38;5;2m\+1\x1b\[39m \x1b\[38;5;1m−1\x1b\[39m/);
+  // A side with nothing on it stays quiet rather than wearing the other side's colour.
+  assert.match(raw, /\x1b\[38;5;2m\+80\x1b\[39m \x1b\[38;5;8m−0\x1b\[39m/);
+  // The proof sheet's own body wears the same two colours, so a line's side is readable
+  // from its colour and not only from its gutter character.
+  assert.ok(raw.includes("\x1b[38;5;2m+2 "), "an added line is green");
+  assert.ok(raw.includes("\x1b[38;5;1m-2 "), "a removed line is red");
+  // The frame owns the room around every caption: none runs into a rule or a corner.
+  for (const row of text.split("\n")) {
+    if (!/^[┌└]/.test(row)) continue;
+    // A rail may meet its own corner; it may not meet a caption.
+    assert.doesNotMatch(row, /─[^\s─┌┐└┘]/, `a caption runs into the rule: ${JSON.stringify(row)}`);
+    assert.doesNotMatch(row, /[^\s─]┐$/, `a caption runs into the corner: ${JSON.stringify(row)}`);
+  }
 });
 
 test("a click selects another change and the wheel scrolls the review stream", async () => {

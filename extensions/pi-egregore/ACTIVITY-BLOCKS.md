@@ -33,13 +33,14 @@ Success shows only the marker; `failed`, `cancelled` and `running` are written. 
 
 Click a collapsed row to expand it into a framed card. Click the card heading to collapse. Pi's tool-expansion shortcut (normally Ctrl+O) still controls native expansion.
 
+**Edit and Write always draw open.** Editing and writing is the work itself, so a card that hid its diff behind a click made you click every turn to see what happened. Neither card offers a disclosure or a click that folds it: the diff (Edit) and the input source (Write) are there on arrival, with the raw-payload row still live. The Edit's `Diff` heading carries `+n −n` in `/diff`'s own grammar — added green, removed red, and a side with nothing on it dim.
+
 - Scripts, shell commands, and written source render as actual lines, not JSON-escaped strings.
 - Single JSON objects/arrays and complete JSONL records get a readable nested view. Strings are decoded **once**. Literal backslash-n text stays literal; actual newline characters become lines.
 - A bounded parser preserves numeric source lexemes and duplicate keys. It does not round large IDs, assign input keys onto objects, or evaluate anything.
 - Codemode drops **only** its exact first separate native `Script completed/failed / Wall time / Output` block from readable output. Duration is retained. A matching-looking prefix embedded in a script's own text stays visible.
 - Codemode shows **Script · submitted** before **Recorded calls** and results. Submitted source is not proof that every line ran. Compact action rows use recorded calls only, prioritizing failed, cancelled and running calls before routine calls; the selected subset keeps execution order. Each action is one terminal row, shortened with `…` when necessary. Expand to inspect full targets and commands. Missing call metadata never causes source parsing or invented actions.
-- Child calls retain their separate state, available error text, duration and reported cost. Successful child text is neutral, with a colored status symbol; entire rows no longer glow green.
-- Other tool inputs follow results. Targets already shown in the header and requested edits already represented by a supplied diff are not duplicated; raw arguments remain available.
+- Child calls retain their separate state, available error text, duration and reported cost. Successful child text is neutral, with a colored status symbol; entire rows no longer glow green.- Other tool inputs follow results. Targets already shown in the header and requested edits already represented by a supplied diff are not duplicated; raw arguments remain available.
 - Expanded body clicks, modified clicks, drags and wheel events remain available for selection and scrolling, except the small explicit raw/readable link.
 
 ## Raw access

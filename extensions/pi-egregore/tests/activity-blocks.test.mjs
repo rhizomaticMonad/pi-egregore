@@ -19,7 +19,7 @@ function click(node, rows, y = 0, x = 2, width = 90) { return node.handleMouse({
 const assistant = (content, hide = false) => new AssistantMessageComponent({ role: "assistant", content, stopReason: "stop", model: "test", provider: "test", timestamp: 1 }, hide);
 
 test("adjacent tool calls are one run of rows: identity, counts, live output, expansion", () => {
-  const root = new Container(), a = tool("read", { path: "a.ts" }), b = tool("edit", { path: "a.ts" });
+  const root = new Container(), a = tool("read", { path: "a.ts" }), b = tool("bash", { command: "cargo fmt" });
   root.addChild(a); root.addChild(b);
   const original = [a.render, b.render], blocks = new ActivityBlocks(() => theme, () => {});
   try {
@@ -27,7 +27,7 @@ test("adjacent tool calls are one run of rows: identity, counts, live output, ex
     result(a, Array.from({ length: 20 }, (_, i) => "line " + i).join("\n")); result(b, "Exact edit result");
     blocks.sync(root);
     const rows = root.render(90);
-    assert.match(text(rows), /┃ ✓ Read +a.ts +20 lines/); assert.match(text(rows), /┃ ✓ Edit +a.ts +1 line/);
+    assert.match(text(rows), /┃ ✓ Read +a.ts +20 lines/); assert.match(text(rows), /┃ ✓ Bash +cargo fmt +1 line/);
     assert.doesNotMatch(text(rows), /Working|operations|Click heading|line 19|Exact edit result/);
     assert.equal(rows.length, 4, "one run: spacer, two rows, spacer");
     assert.equal(rows.filter(row => plain(row).trimStart().startsWith("┃")).length, 2);
@@ -78,8 +78,9 @@ test("an assistant turn that draws no rows still stays inside one tool run", () 
   try {
     blocks.sync(root); frames.sync(root, () => theme, () => "Assistant");
     const rows = root.render(90).map(plain);
-    assert.equal(rows.length, 4, "one run: spacer, two rows, spacer");
-    assert.match(rows[1], /Read/); assert.match(rows[2], /Edit/);
+    // One run: a spacer, the Read row, then the open Edit card, then the closing spacer.
+    assert.equal(rows[0].trim(), ""); assert.match(rows[1], /Read/); assert.match(rows[2], /Edit/);
+    assert.match(rows.at(-2), /^\s*┗/); assert.equal(rows.at(-1).trim(), "");
     assert.doesNotMatch(rows.join("\n"), /Assistant/);
   } finally { frames.dispose(); blocks.dispose(); }
 });
