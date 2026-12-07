@@ -1,10 +1,17 @@
 # Recall
 
-`Shift+Escape` interrupts a run and recalls it. The branch goes back to just
-before the message that started it — the same move as `/tree` on that message
-with **No summary** — and the prompt returns to the Composer, above whatever
-you typed while the agent was working. Edit it, resend it, or leave it there.
-Resending leaves one copy of the prompt, not two.
+`Shift+Escape` recalls your last message. During a run it interrupts it first.
+The branch goes back to just before the message that started the run — the same
+move as `/tree` on that message with **No summary** — and the prompt returns to
+the Composer, above whatever you typed while the agent was working. Edit it,
+resend it, or leave it there. Resending leaves one copy of the prompt, not two.
+
+With no run going there is nothing to stop, so the same key takes back the last
+message on the branch: a run that has already finished, or one you rewound to.
+The branch returns to just before that message and its words land in the
+Composer the same way, above the draft. Nothing is interrupted. A session where
+you have not sent a message yet leaves the key to the terminal, since there is
+nothing of yours to take back.
 
 Plain `Escape` stays Pi's own interrupt, exactly as without this package: the
 run stops through Pi's handler, queued messages still come back, the draft and
@@ -38,16 +45,20 @@ taller than four lines; the restore is then instant.
 
 The abandoned attempt stays in the session file as the branch you rewound from
 — `/paths` still lists it — but it leaves the active context and the screen, so
-the turn you interrupt is the turn you undo. If the prompt was an image-only
-message there is no text to restore, and Recall stays quiet. A prompt that
-another extension transformed is restored as the text you typed, before that
-transformation. When a host cannot navigate (a non-TUI session, a refused or
-cancelled traversal) Recall only restores the text, as it always did.
+the turn you interrupt is the turn you undo. That is also what an idle recall
+costs: the finished answer to that message leaves the branch, and `/paths` is
+still how you get back to it. If the prompt was an image-only message there is
+no text to restore, and Recall stays quiet. A prompt that another extension
+transformed is restored as the text you typed, before that transformation — also
+when the run that sent it has finished. When a host cannot navigate (a non-TUI
+session, a refused or cancelled traversal) Recall only restores the text, as it
+always did.
 
 Pi gives tree navigation to command handlers only, so a `Shift+Escape` settle
-hands its turn to `/recall`, this package's own command. `/recall` typed by hand
-recalls any turn still waiting — including one a plain `Escape` stopped — and
-otherwise says there is nothing to put back.
+hands its turn to `/recall`, this package's own command — and an idle recall
+asks for the same command with the branch's last message in hand. `/recall`
+typed by hand recalls any turn still waiting — including one a plain `Escape`
+stopped — and otherwise says there is nothing to put back.
 
 ## Tests
 

@@ -1,5 +1,14 @@
 # Isolated workspace acceptance (Pi 1.0.0)
 
+## Shift+Escape takes back the last message with no run going (2026-12-07)
+
+Changed in this checkout on `main`, uncommitted at the time of writing. No appearance, task, question or Composer preference was written, no live Pi settings were touched, and no model turn was started by this work.
+
+- **What changed:** Recall's raw listener returned early on `ctx.isIdle()`, so `Shift+Escape` only worked while a run was in flight. Idle, it now walks `parentId` up from `getLeafId()` to the last message **you** sent on that branch — a rewound branch beats the alternatives that left it — parks it and asks `/recall` for the rewind it already performs, because tree navigation still belongs to the command. Nothing is aborted. `lastRun` keeps the raw text so the stored (expanded) message is not what comes back. A session with no message of yours leaves the key native.
+- **Automated:** `npm run typecheck` exits 0. `npm run test:recall` passes 45 (42 before): the idle restore and its rewind, the typed text over an expanded prompt, the leaf over the newest entry in the session file, and the empty session. `npm run test:workbench` passes 6 with the updated ownership line. `git diff --check` passes.
+- **Hands-on:** `bash ops/dev/pi` was opened from this checkout in a new Rex pane labelled **Recall preview**, split right of the work and left focused. It loads `recall` from `personal/` and started no model turn, so the session has no message of yours yet; the first `Shift+Escape` there is still the terminal's own key. Nothing was pressed in it on your behalf.
+- **Not measured:** a live keypress in a session that already has a sent message — the 45 tests pin the listener, the branch walk and the restore, but not the terminal's delivery of `shift+escape` to a running dev Pi. That key depends on the terminal reporting the modifier (Kitty keyboard protocol or xterm `modifyOtherKeys`), as it already did for the mid-run recall.
+
 ## Workbench law, startup inventory and transcript consistency (2026-12-05)
 
 Changed in this checkout, uncommitted at the time of writing. No appearance, task, question or Composer preference was written, and no deployment or provider turn was performed. The workbench and design law are source/documentation changes; the startup inventory was opened in a live dev Pi preview, while the Plan Ledger rows are covered by renderer tests.

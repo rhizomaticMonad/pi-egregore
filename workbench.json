@@ -44,7 +44,7 @@
     { "id": "checkpoints", "path": "personal/checkpoints", "owns": "Per-turn workspace snapshots in a shadow git repository, the sidecar map and the /tree and /fork restore prompt. Pi owns the conversation; this owner owns only the files." },
     { "id": "pi-diff", "path": "personal/pi-diff", "owns": "The /diff repo workbench (Changes, Branches, Commits, Stash), its read model, review stream and marks, the activity ledger, the daily git operations and this session's edit/write baselines." },
     { "id": "portal", "path": "personal/portal", "owns": "The /portal Rex roster, visit book and the published attention snapshot." },
-    { "id": "recall", "path": "personal/recall", "owns": "Restoring an interrupted run's prompt through the non-capturing ghost band." },
+    { "id": "recall", "path": "personal/recall", "owns": "Taking back your last message — Shift+Escape recalls an interrupted run, or the branch's last sent message when nothing runs — through the non-capturing ghost band." },
     { "id": "at-path-navigation", "path": "personal/at-path-navigation", "owns": "Scoped @ path completion. No visual surface." },
     { "id": "text-me", "path": "personal/text-me", "owns": "Per-session iMessage attention, the /textme command and the text_me tool." },
     { "id": "session-id", "path": "personal/session-id.ts", "owns": "The /sid command. No visual surface." }

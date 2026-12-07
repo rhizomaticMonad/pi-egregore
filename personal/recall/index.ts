@@ -12,6 +12,8 @@
  * text is set when the band finishes. Shift+Escape is the recall: it reads raw
  * terminal input before the editor, so it also reaches a run while pi-vim is in
  * insert mode, aborts through Pi's own handler and marks the turn for recall.
+ * With no run going there is nothing to stop, so the same key takes back the
+ * last message on the branch — a run that finished, or one already rewound past.
  * Plain Escape stays Pi's interrupt and never recalls, so Egregore's
  * double-Escape and pi-vim's modes keep their own behavior; the turn it aborts
  * is only parked, for `/recall` typed by hand. A steer sent mid-run is left to
@@ -23,7 +25,7 @@
  * turn still waiting, and says so when there is nothing to put back.
  */
 
-import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isKeyRelease, parseKey } from "@earendil-works/pi-tui";
 import {
 	compactPrompt,
@@ -39,6 +41,43 @@ const RECOVER = "recall";
 
 /** The turn an aborted run leaves behind, waiting for the command that can rewind it. */
 type Parked = { prompt: string; baseline: string | null | undefined };
+
+/** The message the person sent last on the branch under the leaf, and the point before it. */
+type LastTurn = { text: string; baseline: string | null };
+
+/** A persisted message's text, which may be one string or a run of content parts. */
+function messageText(message: { content?: unknown } | undefined): string {
+	const content = message?.content;
+	if (typeof content === "string") return content;
+	if (!Array.isArray(content)) return "";
+	return content.filter((part: any) => part?.type === "text").map((part: any) => part.text ?? "").join(" ");
+}
+
+/**
+ * The last message you sent above the leaf. Walking up from the leaf rather than
+ * reading the newest entry in the session file keeps a branch you rewound to
+ * ahead of the alternatives that left it.
+ */
+function lastTurn(session: NonNullable<ExtensionContext["sessionManager"]>): LastTurn | undefined {
+	let entries: ReturnType<typeof session.getEntries>;
+	try {
+		entries = session.getEntries();
+	} catch {
+		return undefined;
+	}
+	type Entry = { id: string; parentId?: string | null; type?: string; message?: { role?: string; content?: unknown } };
+	const byId = new Map<string, Entry>(entries.map((entry) => [entry.id, entry as Entry]));
+	let id: string | null = session.getLeafId();
+	while (id) {
+		const entry = byId.get(id);
+		if (!entry) return undefined;
+		if (entry.type === "message" && entry.message?.role === "user") {
+			return { text: messageText(entry.message), baseline: entry.parentId ?? null };
+		}
+		id = entry.parentId ?? null;
+	}
+	return undefined;
+}
 
 /**
  * Shift+Escape is the recall, and a distinct key only on terminals that report
@@ -57,6 +96,9 @@ export default function recall(pi: ExtensionAPI): void {
 	// The leaf before the run's own message, so the rewind finds where the turn began.
 	let runBaseline: string | null | undefined;
 	let parked: Parked | undefined;
+	// What the most recent run started from, so a recall after it finished can put
+	// back the text as typed rather than the expanded prompt the session stores.
+	let lastRun: { raw: string; expanded: string } | undefined;
 	let active: GhostController | undefined;
 	// The next aborted settle came from Shift+Escape, so that turn is recalled.
 	let recallNext = false;
@@ -84,8 +126,13 @@ export default function recall(pi: ExtensionAPI): void {
 		runPrompt = undefined;
 		runBaseline = undefined;
 		parked = undefined;
+		lastRun = undefined;
 		recallNext = false;
 	};
+
+	/** What the person typed, when the stored message is that run's expanded prompt. */
+	const typed = (stored: string): string =>
+		lastRun && lastRun.expanded.trim() === stored.trim() ? lastRun.raw : stored;
 
 	/**
 	 * Move the leaf back to the message that started the run, as /tree does with no
@@ -187,6 +234,7 @@ export default function recall(pi: ExtensionAPI): void {
 		// The run's own message is persisted after this event, so the leaf here is the
 		// point the rewind returns to.
 		runBaseline = typeof ctx.sessionManager?.getLeafId === "function" ? ctx.sessionManager.getLeafId() : undefined;
+		lastRun = { raw: runPrompt, expanded: event.prompt };
 		pending = [];
 	});
 
@@ -220,9 +268,21 @@ export default function recall(pi: ExtensionAPI): void {
 		// Raw input runs before the focused editor, so this also reaches a run while
 		// pi-vim is in insert mode, where plain Escape only changes mode.
 		unlisten = ctx.mode === "tui" ? ctx.ui.onTerminalInput((data) => {
-			if (!isRecallKey(data) || ctx.isIdle()) return;
-			recallNext = true;
-			ctx.abort();
+			if (!isRecallKey(data)) return;
+			// A run in flight is interrupted here; the settled handler recalls its turn.
+			if (!ctx.isIdle()) {
+				recallNext = true;
+				ctx.abort();
+				return { consume: true };
+			}
+			// Nothing is running, so there is no run to stop: take back the last message
+			// on the branch, the same move for a run that finished. Nothing sent yet
+			// leaves the key to the terminal.
+			const turn = ctx.sessionManager ? lastTurn(ctx.sessionManager) : undefined;
+			if (!turn || !turn.text.trim()) return;
+			parked = { prompt: typed(turn.text), baseline: turn.baseline };
+			// The same command a settled abort asks for: tree navigation is its own.
+			pi.sendUserMessage(`/${RECOVER}`, { expandPromptTemplates: true });
 			return { consume: true };
 		}) : undefined;
 	});

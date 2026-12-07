@@ -10,7 +10,7 @@ type Handler = (event: unknown, ctx: unknown) => unknown;
 type Custom = (factory: (...args: any[]) => any) => Promise<unknown>;
 type InputResult = { consume?: boolean; data?: string } | undefined;
 type InputListener = (data: string) => InputResult;
-type Entry = { id: string; type: string; message?: { role: string }; text?: string };
+type Entry = { id: string; parentId?: string | null; type: string; message?: { role: string; content?: unknown }; text?: string };
 type Command = { description?: string; handler: (args: string, ctx: unknown) => Promise<void> };
 /** A session tree the host can navigate, mirroring Pi's `ctx.navigateTree`. */
 type Host = { entries?: Entry[] };
@@ -56,6 +56,7 @@ function harness(mode = "tui", custom?: Custom, host?: Host) {
 		...(custom ? { custom } : {}),
 	};
 	const entries: Entry[] = host?.entries ?? [];
+	let leaf: string | null | undefined;
 	const navigations: { id: string; options: Record<string, unknown> | undefined }[] = [];
 	let navigationFails = false;
 	let navigationCancelled = false;
@@ -79,7 +80,7 @@ function harness(mode = "tui", custom?: Custom, host?: Host) {
 			? {
 					sessionManager: {
 						getEntries: () => entries.slice(),
-						getLeafId: () => entries.at(-1)?.id ?? null,
+						getLeafId: () => leaf ?? entries.at(-1)?.id ?? null,
 					},
 					navigateTree,
 				}
@@ -146,6 +147,10 @@ function harness(mode = "tui", custom?: Custom, host?: Host) {
 		},
 		setIdle(value: boolean) {
 			idle = value;
+		},
+		/** Where the session sits, for a branch that is not the newest thing in the file. */
+		setLeaf(id: string | null) {
+			leaf = id;
 		},
 		get aborts() {
 			return aborts;
@@ -458,11 +463,61 @@ test("a Shift+Escape stop returns the prompt above the draft and rewinds", async
 	assert.deepEqual(h.navigations, [{ id: "u1", options: { summarize: false } }]);
 });
 
-test("Shift+Escape while idle keeps its native meaning", async () => {
-	const h = harness();
+test("Shift+Escape while idle takes back the last message on the branch", async () => {
+	const h = harness("tui", undefined, {
+		entries: [
+			{ id: "u1", parentId: null, type: "message", message: { role: "user", content: "the question I already asked" }, text: "the question I already asked" },
+			{ id: "a1", parentId: "u1", type: "message", message: { role: "assistant" } },
+		],
+	});
 	await h.emit("session_start");
-	assert.equal(h.send("\x1b[27;2u"), undefined);
-	assert.equal(h.aborts, 0);
+	assert.deepEqual(h.send("\x1b[27;2u"), { consume: true });
+	assert.equal(h.aborts, 0, "nothing is running, so nothing is stopped");
+	await h.drain();
+	assert.deepEqual(h.navigations, [{ id: "u1", options: { summarize: false } }]);
+	assert.equal(h.ui.text, "the question I already asked");
+});
+
+test("an idle recall restores the text I typed, not the expanded prompt", async () => {
+	const h = harness("tui", undefined, { entries: [] });
+	await h.emit("session_start");
+	await start(h, "plan my day", "/plan my day");
+	h.append({ id: "u1", parentId: null, type: "message", message: { role: "user", content: "/plan my day" }, text: "/plan my day" });
+	await h.emit("agent_settled", { aborted: false });
+	h.send("\x1b[27;2u");
+	await h.drain();
+	assert.equal(h.ui.text, "plan my day");
+});
+
+test("an idle recall follows the leaf, not the newest entry in the session file", async () => {
+	const h = harness("tui", undefined, {
+		entries: [
+			{ id: "u1", parentId: null, type: "message", message: { role: "user", content: "first question" }, text: "first question" },
+			{ id: "a1", parentId: "u1", type: "message", message: { role: "assistant" } },
+			{ id: "u2", parentId: "a1", type: "message", message: { role: "user", content: "second question" }, text: "second question" },
+			{ id: "a2", parentId: "u2", type: "message", message: { role: "assistant" } },
+		],
+	});
+	h.setLeaf("a1");
+	await h.emit("session_start");
+	assert.deepEqual(h.send("\x1b[27;2u"), { consume: true });
+	await h.drain();
+	assert.deepEqual(h.navigations, [{ id: "u1", options: { summarize: false } }]);
+	assert.equal(h.ui.text, "first question", "the alternative branch is not the last message here");
+});
+
+test("Shift+Escape while idle with nothing sent keeps its native meaning", async () => {
+	const fresh = harness();
+	await fresh.emit("session_start");
+	assert.equal(fresh.send("\x1b[27;2u"), undefined);
+	assert.equal(fresh.aborts, 0);
+	const answered = harness("tui", undefined, {
+		entries: [{ id: "a1", parentId: null, type: "message", message: { role: "assistant" } }],
+	});
+	await answered.emit("session_start");
+	assert.equal(answered.send("\x1b[27;2u"), undefined, "no message of mine to take back");
+	await answered.drain();
+	assert.equal(answered.navigations.length, 0);
 });
 
 test("plain Escape is left to Pi and does not return the prompt", async () => {
