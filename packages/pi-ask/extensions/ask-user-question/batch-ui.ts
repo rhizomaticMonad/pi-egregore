@@ -1291,8 +1291,9 @@ export class TabbedQuestions {
 		let noteLines = drawNote();
 		const noteNeed = noteLines.length;
 		const noteFloor = this.noteFocused ? Math.min(noteNeed, 3) : noteNeed;
-		// Blank A precedes the question, B separates it from the choices, C separates the
-		// note. Chrome yields in that order: decoration, then the separator, then nothing.
+		// B separates the question from its choices, C separates an open note. The question
+		// sits directly under the rail, as in the consult sheet: the frame owns the gap above
+		// it. Chrome yields in that order: decoration, then separators, then nothing.
 		const budget = (blanks: number) => Math.max(0, totalRows - (1 + (width < 10 ? 1 : 0)
 			+ (compactHeight ? 0 : blanks)
 			+ statusLines.length + 1 + actionLines.length + 1));
@@ -1300,25 +1301,22 @@ export class TabbedQuestions {
 		// up its extra rows first, then the descriptions, then the spacers. Only a frame
 		// too small for the question itself falls back to scrolling it.
 		const detailRows = [fullNeed, compressedNeed];
-		const spacedBlanks = compactHeight ? 0 : this.noteFocused ? 3 : 2;
+		const spacedBlanks = compactHeight ? 0 : this.noteFocused ? 2 : 1;
 		const chromeOptions = [spacedBlanks, compactHeight ? 0 : 1, 0];
-		let plan: { spaced: boolean; blanks: number; rows: number; note: number } | undefined;
+		let plan: { blanks: number; rows: number; note: number } | undefined;
 		for (const blanks of chromeOptions)
 			for (const rows of detailRows)
 				for (const note of [noteNeed, noteFloor])
 					if (!plan && promptLines.length + rows + note <= budget(blanks))
-						plan = { spaced: blanks >= (compactHeight ? 0 : 2), blanks, rows, note };
-		let spaced = true;
+						plan = { blanks, rows, note };
 		let blanks = spacedBlanks;
 		let windowed = false;
 		let optionRows = fullNeed;
 		let promptRowsBudget = 0;
 		if (plan) {
-			spaced = plan.spaced;
 			blanks = plan.blanks;
 			optionRows = plan.rows;
 		} else {
-			spaced = false;
 			blanks = 0;
 			windowed = true;
 			// Both regions scroll, so split the tight budget instead of stranding the
@@ -1350,10 +1348,6 @@ export class TabbedQuestions {
 			this.cachedLines = sheet;
 			return sheet;
 		}
-
-		// Blank A belongs to the spaced layout only: tight chrome keeps just the
-		// separator between the question and its choices, and the budget knows it.
-		if (spaced && !compactHeight) blank();
 
 		const promptWindow = fitLineWindow(promptLines.length, promptRows, this.promptScroll);
 		this.promptScroll = promptWindow.start;
@@ -1387,10 +1381,12 @@ export class TabbedQuestions {
 		appendCopyLines(lines, statusLines);
 		// The answer box closes itself: keep the note action attached to it. An
 		// open note is a second box, so only then keep one separator.
-		if ((spaced || noteGap) && this.noteFocused && !compactHeight) blank();
+		if (this.noteFocused && (blanks > 1 || noteGap) && !compactHeight) blank();
 		appendCopyLines(lines, noteLines);
 
-		rule(th.fg("borderMuted", "─".repeat(width)));
+		// Decoration yields first: an open note's own bottom rail already closes the body,
+		// so the rule under it is drawn only when the pinned frame can still afford it.
+		if (!this.noteFocused || lines.length + actionLines.length + 2 <= totalRows) rule(th.fg("borderMuted", "─".repeat(width)));
 		appendCopyLines(lines, actionLines);
 		rule(th.fg("accent", "─".repeat(width)));
 		constrainFrameHeight(lines, this.tui.terminal?.rows, actionLines.length + 2);

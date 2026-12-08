@@ -604,6 +604,22 @@ test("one Enter answers a single-choice question; a custom answer submits when e
 	assert.equal(custom.answer.type, "other"); assert.equal(custom.answer.value, "A middle size");
 });
 
+test("the question sits directly under the rail at every width", () => {
+	const h = setupPlain([single]);
+	for (const width of [47, 80, 135]) {
+		const rows = h.bare(width);
+		assert.match(rows[0], /^ ┏ Questions /, `width ${width}: the rail names the panel`);
+		assert.match(rows[1], /Which release boundary\?/, `width ${width}: the question is the first body row`);
+	}
+});
+
+test("opening the note keeps a choice sheet's height too", () => {
+	const h = setupPlain([single]);
+	const before = h.bare(80).length;
+	h.shell.handleInput("\t");
+	assert.equal(h.bare(80).length, before, "the sheet does not grow when the note opens");
+});
+
 test("the action bar keeps its height when Tab moves focus to the note", () => {
 	const h = setupPlain([freeText]);
 	const before = h.view(47).split("\n");
