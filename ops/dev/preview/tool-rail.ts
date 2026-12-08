@@ -28,7 +28,7 @@ import { ActivityBlocks } from "../../../extensions/pi-egregore/activity-blocks.
 import { activeTranscript } from "../../../extensions/pi-egregore/transcript-presentation.ts";
 import { taskFailureRows, taskResultRows } from "../../../extensions/pi-tasks/transcript.ts";
 import { placeWidth, railRows } from "../../../lib/frame.ts";
-import { loadEgregorePrefs } from "../../../extensions/pi-egregore/settings-files.ts";
+import { readEgregoreSettings } from "../../../extensions/pi-egregore/settings-files.ts";
 
 const WIDGET = "pi-egregore:tool-rail-preview";
 
@@ -71,7 +71,7 @@ const tasksDefinition = (theme: () => any) => ({
 
 async function mount(ctx: ExtensionContext): Promise<void> {
 	if (ctx.mode !== "tui") return;
-	const prefs = await loadEgregorePrefs();
+	const prefs = readEgregoreSettings().prefs;
 	ctx.ui.setWidget(WIDGET, (tui: any) => {
 		const root = new Container(), theme = () => ctx.ui.theme;
 		const blocks = new ActivityBlocks(theme, () => tui.requestRender(), () => activeTranscript(prefs).tools.identity, () => activeTranscript(prefs));

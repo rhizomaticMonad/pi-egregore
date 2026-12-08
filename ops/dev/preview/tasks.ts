@@ -13,7 +13,7 @@
  */
 import type { DockSnapshot } from "pi-agent-contracts/dock";
 import { createDock } from "../../../extensions/pi-egregore/dock.ts";
-import { loadEgregorePrefs } from "../../../extensions/pi-egregore/settings-files.ts";
+import { readEgregoreSettings } from "../../../extensions/pi-egregore/settings-files.ts";
 import { DEFAULTS, RunClock, type EgregoreState } from "../../../extensions/pi-egregore/state.ts";
 
 const WIDGET = "pi-tasks:preview";
@@ -43,7 +43,7 @@ async function mount(ctx: any, long = false): Promise<void> {
 	if (ctx.mode !== "tui") return;
 	// The saved appearance and the live host theme, so the preview is the surface the
 	// person would get. The plan itself is synthetic.
-	const prefs = await loadEgregorePrefs();
+	const prefs = readEgregoreSettings().prefs;
 	const clock = new RunClock();
 	const state: EgregoreState = {
 		prefs: { ...DEFAULTS, enabled: true, motion: prefs.motion === "off" ? "off" : "work" },

@@ -78,9 +78,9 @@ python3 ops/sync/kick.py --hosts studio,pc --via ssh --dry-run
 changed theme and skill files. The Egregore package source is written as the
 `@EGREGORE@` token in `settings.json` and replaced with the active release path,
 since that path genuinely differs per machine. Every other list entry is literal
-and portable: relative sources like `../workspaces/pi-vim` and
-`../../code/pi-update-impact` resolve from the settings file's directory, so the
-same bytes resolve under `~/.pi/` and `~` on any machine.
+and portable: relative sources like `../workspaces/pi-vim` resolve from the
+settings file's directory, so the same bytes resolve under `~/.pi/` and `~` on
+any machine.
 
 Which resources *exist* is the release's business; which ones *load* on a given
 machine is that machine's, because that is what `pi config` edits. So the shared
@@ -98,8 +98,7 @@ Applying rewrites `settings.json` only when the result differs and keeps the las
 five `settings.before-config-*.json` backups beside the releases.
 
 Prerequisites that the shared lists assume on every machine: a `pi-vim` checkout
-at `~/.pi/workspaces/pi-vim`, a `pi-update-impact` checkout at
-`~/code/pi-update-impact`, and npm-registry access for the npm packages. Pi
+at `~/.pi/workspaces/pi-vim`, and npm-registry access for the npm packages. Pi
 warns and skips a package it cannot install.
 
 ## Renaming or removing a command

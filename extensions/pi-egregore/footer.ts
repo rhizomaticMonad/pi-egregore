@@ -10,9 +10,8 @@ import { shouldAnimate, type EgregoreState } from "./state.ts";
 import { composerStatus } from "./composer-live.ts";
 import { composerInset, composerPadding, composerSurface } from "./composer-style.ts";
 import { ActivityClock, FOOTER_DEFAULTS, FOOTER_ENTRY, activityParts, clean, parseGit, staleMarker, type FooterPrefs, type GitBase, type GitState, recordedTime } from "./footer-state.ts";
-import { loadEgregorePrefs, egregoreSnapshot, EGREGORE_SETTINGS, EGREGORE_VERSION } from "./settings-files.ts";
+import { readEgregoreSettings, egregoreSnapshot, EGREGORE_SETTINGS, EGREGORE_VERSION } from "./settings-files.ts";
 import { footerRows, timingRows } from "./footer-view.ts";
-import { chooseFooter } from "./footer-settings.ts";
 import { appearanceRow } from "./appearance-render.ts";
 import { clonePrefs } from "./appearance.ts";
 import { decorateActivity, moving } from "./footer-effects.ts";
@@ -24,7 +23,7 @@ export async function saveFooter(path: string, prefs: FooterPrefs, expectedSnaps
   try {
     await mkdir(join(path, ".."), { recursive: true });
     await writeFile(temp, JSON.stringify({ version: EGREGORE_VERSION, ...prefs }, null, 2) + "\n", { mode: 0o600 });
-    if (expectedSnapshot !== undefined && await egregoreSnapshot(join(path, "..")) !== expectedSnapshot)
+    if (expectedSnapshot !== undefined && egregoreSnapshot(join(path, "..")) !== expectedSnapshot)
       throw new Error("Egregore settings changed in another session. Nothing was saved; reload and try again.");
     await rename(temp, path);
   } finally { await rm(temp, { force: true }).catch(() => {}); }
@@ -279,7 +278,7 @@ export function registerEgregoreAppearance(pi: ExtensionAPI, egregore: EgregoreS
     stop();
     if (context.mode !== "tui") return;
     ctx = context;
-    try { prefs = await loadEgregorePrefs(); loadedSnapshot = await egregoreSnapshot(); unreadableSettings = false; }
+    try { const loaded = readEgregoreSettings(); prefs = loaded.prefs; loadedSnapshot = loaded.snapshot; unreadableSettings = false; }
     catch (error) {
       prefs = { ...FOOTER_DEFAULTS }; loadedSnapshot = undefined; unreadableSettings = true;
       context.ui.notify(`Egregore settings could not be read: ${String(error)}. Using defaults; saved files are unchanged.`, "warning");
@@ -357,12 +356,15 @@ export function registerEgregoreAppearance(pi: ExtensionAPI, egregore: EgregoreS
       if (pickerOpen) return;
       let openedSnapshot: string;
       try {
-        openedSnapshot = await egregoreSnapshot();
+        openedSnapshot = egregoreSnapshot();
         if (openedSnapshot !== loadedSnapshot) {
           context.ui.notify("Egregore settings changed since this session loaded. Run /reload before editing.", "warning"); return;
         }
       } catch (error) { context.ui.notify(`Egregore settings could not be checked: ${String(error)}`, "error"); return; }
       pickerOpen = true; egregore.footerPickerOpen = true; ctx = context; wake();
+      // The appearance editor is fifteen modules and every settings room, needed only when
+      // someone opens it. Loading it here keeps it out of every launch's import path.
+      const { chooseFooter } = await import("./footer-settings.ts");
       const original = clonePrefs(prefs), gen = generation;
       const abort = new AbortController(); pickerAbort = abort; pickerBaseline = original;
       const native = tui ? egregore.openAppearancePreview?.(tui) : undefined;
@@ -386,7 +388,7 @@ export function registerEgregoreAppearance(pi: ExtensionAPI, egregore: EgregoreS
         await saveFooter(path, selected, openedSnapshot);
         if (gen !== generation) return;
         prefs = selected; committed = true;
-        loadedSnapshot = await egregoreSnapshot();
+        loadedSnapshot = egregoreSnapshot();
         context.ui.notify("Egregore saved for all Pi sessions. Other open sessions adopt it after /reload.", "info");
       } catch (error) { context.ui.notify(`Egregore settings were not saved: ${String(error)}`, "error"); }
       finally {

@@ -17,7 +17,7 @@ import { Container } from "@earendil-works/pi-tui";
 import { ActivityBlocks } from "../../../extensions/pi-egregore/activity-blocks.ts";
 import { activeTranscript } from "../../../extensions/pi-egregore/transcript-presentation.ts";
 import { questionResult } from "../../../packages/pi-ask/extensions/ask-user-question/question-history.ts";
-import { loadEgregorePrefs } from "../../../extensions/pi-egregore/settings-files.ts";
+import { readEgregoreSettings } from "../../../extensions/pi-egregore/settings-files.ts";
 
 const WIDGET = "pi-ask:ask-history-preview";
 
@@ -47,7 +47,7 @@ const askDefinition = () => ({
 
 async function mount(ctx: ExtensionContext): Promise<void> {
 	if (ctx.mode !== "tui") return;
-	const prefs = await loadEgregorePrefs();
+	const prefs = readEgregoreSettings().prefs;
 	ctx.ui.setWidget(WIDGET, (tui: any) => {
 		const root = new Container(), theme = () => ctx.ui.theme;
 		const blocks = new ActivityBlocks(theme, () => tui.requestRender(), () => activeTranscript(prefs).tools.identity, () => activeTranscript(prefs));
