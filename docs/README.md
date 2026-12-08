@@ -38,6 +38,7 @@ Choose the path that matches what you need now. These guides cover the suite: Eg
 - [Ownership decision record](decisions/0001-one-repo-separate-owners.md): historical decision with later outcome links.
 - [Calm Core decision record](decisions/0002-calm-core-redesign.md): accepted direction; NativeHost and semantic clean copy are implemented, later phases require separate authorization.
 - [Calm Core redesign](redesign/README.md): implemented native compatibility, clean copy and dictation removal; proposed presets, core/auxiliary split, Work Record and later delivery phases.
+- [Upstream: no frame before extensions are bound](upstream/prebind-paint.md): the host change the sync carries so a launch never shows default Pi first, and what it replaces when it lands in Pi.
 
 ## Check evidence and history
 

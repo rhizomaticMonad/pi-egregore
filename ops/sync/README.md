@@ -101,6 +101,25 @@ Prerequisites that the shared lists assume on every machine: a `pi-vim` checkout
 at `~/.pi/workspaces/pi-vim`, and npm-registry access for the npm packages. Pi
 warns and skips a package it cannot install.
 
+## The host fixup: no frame before extensions are bound
+
+After the shared configuration is applied, the deploy runs
+`ops/sync/prebind_paint.py` against the Pi this machine actually runs (the `pi`
+binary's package, or the managed release layout) and prints
+`Pre-bind paint: <status>`. Pi paints its own editor, footer and splash before it
+binds extensions and fires `session_start`, so every launch showed ~96 ms of
+default Pi; the fixup holds the first frame until the extensions are bound. It
+finds the bundle chunks by a stable anchor rather than by their content-hashed
+names, writes `.pre-prebind.bak` backups beside them, is idempotent, and refuses
+a bundle it does not recognise instead of half-patching it. A refusal or a
+missing Pi package is reported in the deploy output and never fails a deploy.
+
+`pi update` installs a fresh release, so the next sync re-applies the fixup;
+`python3 ops/sync/prebind_paint.py --revert` restores the backups on one machine.
+The change belongs to Pi and is written up in
+[the upstream record](../docs/upstream/prebind-paint.md), which is also where the
+module is deleted from once it lands there.
+
 ## Renaming or removing a command
 
 Update `egregoreSync.requiredCommands` in `package.json` in the same commit. The
@@ -131,7 +150,9 @@ has one keeps its veto, and it leaves every other repository alone.
 
 Existing installations need one rerun of `install.py` from the new release to
 install the hook and remove the timer. Until then the installed polling job
-still covers their pushes.
+still covers their pushes. A release that changes the sync script itself (as the
+pre-bind fixup does) also needs that rerun: the deploy runs the *installed*
+`sync.py`, while the fixup module is loaded from the active release.
 
 ## Check on it
 

@@ -11,6 +11,7 @@ import unittest
 import after_push
 import apply
 import kick
+import prebind_paint
 import shutil
 import sync
 import time
@@ -473,6 +474,46 @@ class HookTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, "the chained hook keeps its veto")
         self.assertIn("own-hook-ran", result.stderr)
         self.assertFalse(self.armed.exists())
+
+
+class PrebindPaintTest(unittest.TestCase):
+    """The host fixup that holds Pi's first frame until extensions are bound."""
+
+    def bundle(self, root):
+        package = root / "pi"
+        chunks = package / "dist/bundle/chunks"
+        chunks.mkdir(parents=True)
+        (package / "package.json").write_text("{}")
+        # The fixture is built from the module's own edit table, so it cannot drift from the patch.
+        (chunks / "chunk-tui-HASH.js").write_text("".join(old for old, _ in prebind_paint.TUI_EDITS) + "tail;")
+        (chunks / "chunk-mode-HASH.js").write_text("".join(old for old, _ in prebind_paint.MODE_EDITS) + "tail;")
+        return package
+
+    def test_patches_the_bundle_once_and_keeps_a_revertible_backup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            package = self.bundle(Path(directory))
+            chunks = package / "dist/bundle/chunks"
+            before = {path.name: path.read_bytes() for path in chunks.glob("*.js")}
+            status = prebind_paint.apply(package)
+            self.assertTrue(status.startswith("patched"), status)
+            self.assertEqual(prebind_paint.apply(package), "already patched", "a second deploy must not re-edit")
+            self.assertIn(prebind_paint.TUI_PATCHED, (chunks / "chunk-tui-HASH.js").read_text())
+            self.assertIn(prebind_paint.MODE_PATCHED, (chunks / "chunk-mode-HASH.js").read_text())
+            for name in ("chunk-tui-HASH.js", "chunk-mode-HASH.js"):
+                self.assertTrue((chunks / f"{name}{prebind_paint.BACKUP_SUFFIX}").is_file())
+            prebind_paint.revert(package)
+            self.assertEqual({path.name: path.read_bytes() for path in chunks.glob("*.js")}, before,
+                             "revert restores the exact bundle")
+
+    def test_refuses_an_unfamiliar_bundle_and_leaves_it_untouched(self):
+        with tempfile.TemporaryDirectory() as directory:
+            chunks = Path(directory) / "pi/dist/bundle/chunks"
+            chunks.mkdir(parents=True)
+            (chunks / "chunk.js").write_text("renderRequested=!1;")
+            before = (chunks / "chunk.js").read_bytes()
+            status = prebind_paint.apply(chunks.parents[2])
+            self.assertTrue(status.startswith("refused"), status)
+            self.assertEqual((chunks / "chunk.js").read_bytes(), before)
 
 
 if __name__ == "__main__":

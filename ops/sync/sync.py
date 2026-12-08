@@ -172,14 +172,46 @@ def apply_config():
     The release owns both the code and the configuration it ships, so the module is
     loaded from ACTIVE rather than from this script's own copy.
     """
-    source = ACTIVE / "ops/sync/apply.py"
-    if not source.is_file():
+    module = release_module("ops/sync/apply.py", "egregore_apply")
+    if module is None:
         return
-    spec = importlib.util.spec_from_file_location("egregore_apply", source)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
     for path in module.apply(ACTIVE, backups=STATE):
         print(f"Wrote {path}", flush=True)
+    keep_frame_held()
+
+
+def release_module(relative, name):
+    """Import a module the active release ships, or None when this release has no such file."""
+    source = ACTIVE / relative
+    if not source.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location(name, source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def keep_frame_held():
+    """Hold Pi's first frame until extensions are bound.
+
+    Pi starts its terminal, paints its own editor, footer and splash, and only then binds
+    extensions and fires `session_start`; an extension's chrome can only land on the next
+    frame, so every launch showed ~96 ms of default Pi. No extension hook exists earlier, so
+    the release carries the host fixup and this step re-applies it after a `pi update`. An
+    unfamiliar bundle is refused by the module and reported here; it never fails a deploy.
+    """
+    module = release_module("ops/sync/prebind_paint.py", "egregore_prebind")
+    if module is None:
+        return
+    try:
+        agent = Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi/agent")
+        package = module.active_package(agent)
+        if package is None:
+            print("Pre-bind paint: no Pi package found; skipped", flush=True)
+            return
+        print(f"Pre-bind paint: {module.apply(package)}", flush=True)
+    except Exception as error:  # a host fixup must never fail the release that ships it
+        print(f"Pre-bind paint: not applied ({error})", flush=True)
 
 
 def register(settings, replace):
