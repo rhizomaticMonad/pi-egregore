@@ -433,7 +433,7 @@ class HookTest(unittest.TestCase):
         stub.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$@\" > {self.armed}\n")
         stub.chmod(0o755)
         return subprocess.run(
-            [str(self.hook), "origin", "git@github.com:udarealjordan/pi-egregore.git"],
+            [str(self.hook), "origin", "git@github.com:rhizomaticMonad/pi-egregore.git"],
             input=refs, cwd=str(repo or self.repo), capture_output=True, text=True, timeout=30,
             env={**os.environ, "EGREGORE_PYTHON": str(stub)},
         )

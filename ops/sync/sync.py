@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import tempfile
 
-URL = "https://github.com/udarealjordan/pi-egregore.git"
+URL = "https://github.com/rhizomaticMonad/pi-egregore.git"
 STATE = Path(__file__).resolve().parent
 MIRROR = STATE / "upstream.git"
 ACTIVE = STATE / "current"

@@ -9,7 +9,7 @@ Extensions execute in Pi's process with its OS access. Review source before inst
 1. Clone to a stable directory outside your Pi agent directory. Use your repository access method; this example uses the repository's HTTPS address:
 
    ```sh
-   git clone https://github.com/udarealjordan/pi-egregore.git ~/code/pi-egregore
+   git clone https://github.com/rhizomaticMonad/pi-egregore.git ~/code/pi-egregore
    cd ~/code/pi-egregore
    npm ci
    npm test
@@ -134,7 +134,7 @@ A Git clone does not copy Pi itself, `settings.json`, `auth.json`, `mcp.json`, p
 - Transfer wanted `pi-egregore.json`, `pi-composer.json` and `pi-tasks.json` individually. Existing `pi-home.json` is a read-only Composer fallback when `pi-composer.json` is absent. `pi-workspace.json`, then `pi-footer.json`, are read-only fallbacks when Egregore settings are absent. Optional recap consent has its own `pi-recaps.json`; do not infer consent from unrelated appearance files.
 - Session history contains conversations and branch-local plans/questions. Transfer it privately only if needed.
 
-The maintainer's other packages are **optional**, not suite prerequisites: `npm:pi-observational-memory`, `npm:pi-web-access`, and a separate `drawde-nadroj/pi-vim` checkout on `feat/search-motions`. Install those only if you intend to reproduce that environment; they are not needed for `/egregore` or `/tasks`:
+The maintainer's other packages are **optional**, not suite prerequisites: `npm:pi-observational-memory`, `npm:pi-web-access`, and a separate `rhizomaticMonad/pi-vim` checkout on `feat/search-motions`. Install those only if you intend to reproduce that environment; they are not needed for `/egregore` or `/tasks`:
 
 ```sh
 pi install npm:pi-observational-memory
@@ -144,7 +144,7 @@ pi install npm:pi-web-access
 These optional commands may use the network and change personal package declarations. The matching Vim checkout procedure is:
 
 ```sh
-git clone --branch feat/search-motions git@github.com:drawde-nadroj/pi-vim.git ~/.pi/workspaces/pi-vim
+git clone --branch feat/search-motions git@github.com:rhizomaticMonad/pi-vim.git ~/.pi/workspaces/pi-vim
 pi install "$HOME/.pi/workspaces/pi-vim"
 ```
 

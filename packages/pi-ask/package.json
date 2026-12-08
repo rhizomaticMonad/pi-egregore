@@ -3,15 +3,15 @@
   "version": "0.1.1",
   "description": "Adaptive questions for building precise, token-efficient shared context between Pi agents and users",
   "license": "MIT",
-  "author": "Jordan (the-sleeping-teemo)",
+  "author": "Jordan (rhizomaticMonad)",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/udarealjordan/pi-egregore.git",
+    "url": "git+https://github.com/rhizomaticMonad/pi-egregore.git",
     "directory": "packages/pi-ask"
   },
-  "homepage": "https://github.com/udarealjordan/pi-egregore/tree/main/packages/pi-ask#readme",
+  "homepage": "https://github.com/rhizomaticMonad/pi-egregore/tree/main/packages/pi-ask#readme",
   "bugs": {
-    "url": "https://github.com/udarealjordan/pi-egregore/issues"
+    "url": "https://github.com/rhizomaticMonad/pi-egregore/issues"
   },
   "engines": {
     "node": ">=22.23.2"

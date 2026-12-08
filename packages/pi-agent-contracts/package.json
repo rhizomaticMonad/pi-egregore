@@ -7,7 +7,7 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/udarealjordan/pi-egregore.git",
+    "url": "git+https://github.com/rhizomaticMonad/pi-egregore.git",
     "directory": "packages/pi-agent-contracts"
   },
   "engines": {

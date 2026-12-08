@@ -10,7 +10,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/udarealjordan/pi-egregore.git"
+    "url": "git+https://github.com/rhizomaticMonad/pi-egregore.git"
   },
   "workspaces": ["packages/pi-frame", "packages/pi-ask", "packages/pi-agent-contracts", "ops/text-me"],
   "files": [
