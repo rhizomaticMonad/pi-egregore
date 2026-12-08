@@ -34,7 +34,7 @@ test('live user, text-first, thinking-first and failure messages use the same ed
     const root = new Container(), frames = new SentMessageFrames(), prefs = { density: 'spaced' };
     nodes.forEach(node => root.addChild(node));
     try {
-      frames.sync(root, () => theme, () => 'Sol', undefined, () => ({ prefs }));
+      frames.sync(root, () => theme, undefined, () => ({ prefs }));
       for (const width of [12, 24, 70, 120]) for (const node of nodes) {
         prefs.density = 'compact'; const compact = node.render(width), compactBody = interior(compact);
         assert.ok(compactBody[0]); assert.ok(compactBody.at(-1));
@@ -55,7 +55,7 @@ test('both density modes preserve native mouse row/height mapping and ignore gen
   node.handleMouse = event => { calls.push(event); return { handled: true }; };
   root.addChild(node); const prefs = { density: 'spaced' };
   try {
-    frames.sync(root, () => theme, () => 'Sol', undefined, () => ({ prefs }));
+    frames.sync(root, () => theme, undefined, () => ({ prefs }));
     for (const density of ['spaced', 'compact']) {
       prefs.density = density; const rows = node.render(70), y = rows.findIndex(row => plain(row).includes('Thinking'));
       const event = { type: 'click', button: 'left', x: 5, y, screenX: 5, screenY: y, width: 70, height: rows.length, ctrl: false, alt: false, shift: false };

@@ -311,8 +311,13 @@ export class ActivityBlocks {
       const stopped = childCalls?.filter(call => call.state === "cancelled").length ?? 0;
       const unfinished = state === "returned" ? childCalls?.filter(call => call.state === "running").length ?? 0 : 0;
       const attention = failures > 0 || stopped > 0 || unfinished > 0;
-      const statusLabel = expanded ? state === "returned" && attention
-        ? `returned · ${failures ? `${failures} child errors` : stopped ? `${stopped} child stopped` : `${unfinished} child pending`}` : state
+      // A finished card says nothing in its corner unless something inside it did not finish: the
+      // marker already carries success, and "returned" on a successful call is the word the
+      // vocabulary says not to print. A duration or the child trouble still has the corner.
+      const statusLabel = expanded
+        ? state === "returned"
+          ? attention ? `${failures ? `${failures} child errors` : stopped ? `${stopped} child stopped` : `${unfinished} child pending`}` : ""
+          : state
         : compactToolStatus(state, attention ? failures ? `${failures} child errors`
           : stopped ? `${stopped} child stopped` : `${unfinished} child pending` : "");
       const { color, marker: statusMarker } = toolStateStyle(theme, state, attention);

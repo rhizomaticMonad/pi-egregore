@@ -73,7 +73,7 @@ test("zone markers stay at column 0 of the frame edges, never inside a content r
   root.addChild(user); root.addChild(assistant);
   const prefs = { density: "spaced", messageTime: "off", timestamps: "24h" };
   try {
-    frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs }));
+    frames.sync(root, () => theme, undefined, () => ({ prefs }));
     for (const density of ["spaced", "compact"]) {
       prefs.density = density;
       for (const width of [40, 69, 76, 120]) {
@@ -124,7 +124,7 @@ test("live Egregore identity and density balance the user and assistant frame in
   root.addChild(user); root.addChild(assistant);
   const prefs = { displayName: "Alex 界面", density: "spaced", messageTime: "off", timestamps: "24h" };
   try {
-    frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs }));
+    frames.sync(root, () => theme, undefined, () => ({ prefs }));
     const spacedUser = user.render(70).map(plain), spacedAssistant = assistant.render(70).map(plain);
     assert.match(spacedUser[0], /Alex 界面/);
     assert.equal(spacedUser.length, spacedAssistant.length);
@@ -157,7 +157,7 @@ test("chat frames show only sourced times: user send times and reply finish time
   const started = Date.UTC(2024, 0, 2, 15, 42), finished = Date.UTC(2024, 0, 2, 15, 43, 7);
   const replies = new Map([[started, finished]]);
   try {
-    frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs, users, replies }));
+    frames.sync(root, () => theme, undefined, () => ({ prefs, users, replies }));
     const firstTime = sentTime(users[0].timestamp, prefs, Date.now());
     const secondTime = sentTime(users[1].timestamp, prefs, Date.now());
     const label = time => time;
@@ -170,14 +170,14 @@ test("chat frames show only sourced times: user send times and reply finish time
     assert.ok(!plain(assistant.render(70).at(-1)).includes(sentTime(started, prefs, Date.now())), "never when it started");
     assert.ok(assistant.render(70).at(-1).includes(theme.style(` ${label(assistantTime)} `, { fg: assistantFrameColor(theme), bold: true })),
       "assistant timestamp matches the plain assistant frame");
-    frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs, users, replies, chronomancerDay: "2024-01-01" }));
+    frames.sync(root, () => theme, undefined, () => ({ prefs, users, replies, chronomancerDay: "2024-01-01" }));
     const actualDay = calendarDay(users[0].timestamp);
     assert.ok(plain(first.render(90).at(-1)).includes(actualDay), "past-day mode shows the real send date");
     assert.ok(!plain(synthetic.render(90).at(-1)).includes(actualDay), "no date is fabricated for unsourced messages");
-    frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs, users, replies }));
+    frames.sync(root, () => theme, undefined, () => ({ prefs, users, replies }));
     assert.ok(plain(first.render(90).at(-1)).includes(label(firstTime)), "normal mode restores its original formatting");
     prefs.transcript = { version: 1, chat: { assistantLabel: "quiet", showSent: true, sentPosition: "bottomLeft" }, tools: { identity: "quiet", status: "semantic" } };
-    frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs, users, replies }));
+    frames.sync(root, () => theme, undefined, () => ({ prefs, users, replies }));
     assert.ok(plain(first.render(70).at(-1)).startsWith(` ┗ ${label(firstTime)}`), "user creation time moves left without losing its red identity");
     assert.ok(first.render(70).at(-1).includes(theme.style(` ${label(firstTime)} `, { fg: userFrameColor(theme), bold: true })));
     assert.ok(plain(assistant.render(70).at(-1)).includes(label(assistantTime)));
@@ -191,7 +191,7 @@ test("chat frames show only sourced times: user send times and reply finish time
     assert.ok(!plain(first.render(70).at(-1)).includes(firstTime), "saved transcript section takes precedence over legacy field");
     delete prefs.transcript;
     prefs.messageTime = "off";
-    frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs, users, replies }));
+    frames.sync(root, () => theme, undefined, () => ({ prefs, users, replies }));
     assert.ok(!plain(first.render(70).at(-1)).includes(firstTime));
   } finally { frames.dispose(); }
 });
@@ -211,21 +211,20 @@ test("new messages are adopted; detached instances restore; later decorators are
   assert.doesNotMatch(second.render(60).map(plain).join("\n"), /┏ jordan/);
 });
 
-test("assistant frames follow current model, streaming, errors, hidden thinking mouse and cleanup", () => {
+test("assistant frames name the speaker, keep the model out, and follow streaming, errors, hidden thinking, mouse and cleanup", () => {
   const root = new Container(), frames = new SentMessageFrames(), assistant = new AssistantMessageComponent(undefined, true);
   root.addChild(assistant); const original = assistant.render, originalMouse = assistant.handleMouse;
-  let name = "Current Model";
   const message = (content, stopReason = "stop") => ({ role: "assistant", content, stopReason, errorMessage: "An explicit failure", model: "old-model", provider: "test", timestamp: 1 });
-  frames.sync(root, () => theme, () => name);
+  frames.sync(root, () => theme);
   try {
     assert.deepEqual(assistant.render(90), [], "empty streaming message creates no empty box");
     assistant.updateContent(message([{ type: "toolCall", id: "call", name: "bash", arguments: {} }]), true);
     assert.deepEqual(assistant.render(90), [], "tool-only message creates no box");
     assistant.updateContent(message([{ type: "text", text: "Streaming 界面" }]), true);
-    assert.match(plain(assistant.render(90)[0]), /Current Model/);
-    name = "Another Model with a very long name 界面";
+    // The corner names the speaker; the Composer's footer owns which model runs.
+    assert.match(plain(assistant.render(90)[0]), /Assistant/);
+    assert.doesNotMatch(plain(assistant.render(90)[0]), /old-model/);
     for (const width of [12, 20, 38, 90]) for (const line of assistant.render(width)) assert.ok(visibleWidth(line) <= width);
-    assert.match(plain(assistant.render(90)[0]), /Another Model/);
     assistant.updateContent(message([{ type: "text", text: "**Complete** reply" }]), false);
     assert.match(assistant.render(90).map(plain).join("\n"), /Complete/);
     assistant.updateContent(message([], "error"), false);
@@ -245,7 +244,7 @@ test("only the active streaming assistant frame animates, without modifying its 
   const root = new Container(), frames = new SentMessageFrames(), assistant = new AssistantMessageComponent(undefined, true);
   root.addChild(assistant);
   let now = 100;
-  frames.sync(root, () => theme, () => "Assistant", () => ({ active: true, now, startAt: 0 }));
+  frames.sync(root, () => theme, () => ({ active: true, now, startAt: 0 }));
   try {
     const message = { role: "assistant", content: [{ type: "thinking", thinking: "Checking sources" }], stopReason: "stop", model: "test", provider: "test", timestamp: 1 };
     assistant.updateContent(message, true);
@@ -292,7 +291,7 @@ test("a reply without a recorded finish shows no time rather than its start", ()
   root.addChild(assistant);
   const prefs = { messageTime: "on", timestamps: "24h", icons: "nerd" };
   try {
-    frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs, users: [], replies: new Map() }));
+    frames.sync(root, () => theme, undefined, () => ({ prefs, users: [], replies: new Map() }));
     assert.doesNotMatch(plain(assistant.render(70).at(-1)), /\d{2}:\d{2}/, 'no invented minute-precision time either');
   } finally { frames.dispose(); }
 });
@@ -326,7 +325,7 @@ test("a theme or density change repaints a still message; a streaming reply is n
   const worn = accent => ({ ...theme, colors: { ...theme.colors, accent }, style: theme.style.bind(theme),
     getColorMode: theme.getColorMode.bind(theme) });
   try {
-    frames.sync(root, () => current, () => "Assistant", () => ({ active: true, now, startAt: 0 }), () => ({ prefs }));
+    frames.sync(root, () => current, () => ({ active: true, now, startAt: 0 }), () => ({ prefs }));
     const spaced = user.render(70);
     prefs.density = "compact";
     assert.equal(user.render(70).length, spaced.length - 2, "density repaints the interior padding");
@@ -357,7 +356,7 @@ test("a still frame's sent time follows the clock rather than staying cached", (
   root.addChild(user);
   const prefs = { messageTime: "on", timestamps: "24h" };
   try {
-    frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs, users: [{ text: "timed", timestamp: sent }] }));
+    frames.sync(root, () => theme, undefined, () => ({ prefs, users: [{ text: "timed", timestamp: sent }] }));
     const today = sentTime(sent, prefs, sameDay);
     const dated = new Date(sent).toLocaleDateString(undefined, { month: "short", day: "numeric" });
     const first = user.render(70);

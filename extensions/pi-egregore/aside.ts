@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { buildSessionContext, convertToLlm, copyToClipboard, getMarkdownTheme, type ExtensionAPI, type ExtensionCommandContext, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
-import { Input, Key, Markdown, matchesKey, wrapTextWithAnsi, type Component, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { Input, Key, Markdown, matchesKey, visibleWidth, wrapTextWithAnsi, type Component, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { stripVTControlCharacters } from "node:util";
 import { framePlacement, frameRows, fitLabel, placeWidth, railRows } from "../../lib/frame.ts";
+import { fitMiddle, railSideRoom } from "../../lib/labels.ts";
 import type { AssistantMessage, Model, ToolCall } from "@earendil-works/pi-ai";
 import { asideTools, toolActivity, toolSource, type AsideTool } from "./aside-tools.ts";
 
@@ -20,11 +21,12 @@ export type AsideModel = { provider: string; id: string };
 export type Thread = { id: string; exchanges: Exchange[]; name?: string; model?: AsideModel };
 /** A model you can choose for this aside, from the session's scoped set or everything available. */
 export type AsideModelChoice = AsideModel & { name: string; label: string };
-/** A thread's name: the one you gave it, or its first question shortened. */
+/** A thread's name: the one you gave it, or its first question. The rail decides where a long
+ * name is cut — in the middle, keeping both ends — so the name itself stays whole for `/btw @`
+ * and for anything that has room for it. */
 export function threadName(thread: Thread): string {
   const raw = thread.name?.trim() || thread.exchanges[0]?.question || "New aside";
-  const words = raw.replace(/\s+/g, " ").trim();
-  return words.length > 40 ? words.slice(0, 39).trimEnd() + "…" : words;
+  return raw.replace(/\s+/g, " ").trim() || "New aside";
 }
 type Done = { action: "close" } | { action: "fork"; exchange: Exchange };
 
@@ -234,7 +236,7 @@ export class AsidePanel implements Component {
   private modelTop = 0;
   focused = false;
   constructor(private tui: TUI, private theme: Theme, private threads: () => Thread[], private index: { value: number },
-    private pending: (thread: Thread) => boolean, private model: () => string, private ask: (question: string) => void,
+    private pending: (thread: Thread) => boolean, private ask: (question: string) => void,
     private choices: () => AsideModelChoice[], private actions: Actions) {
     this.input.onSubmit = value => { if (value.trim()) { this.input.setValue(""); this.scroll = 0; this.ask(value.trim()); } };
     this.nameInput.onSubmit = () => this.saveName();
@@ -357,11 +359,11 @@ export class AsidePanel implements Component {
     this.input.handleInput(data);
   }
   private hint(count: number): string {
-    if (this.focus === "name") return "↵ save · esc cancel";
-    if (this.focus === "model") return "↑↓ choose · ↵ use · esc cancel";
+    if (this.focus === "name") return "↵ save · Esc cancel";
+    if (this.focus === "model") return "↑↓ choose · ↵ use · Esc cancel";
     const answering = !!this.thread() && this.pending(this.thread()!);
-    if (this.focus === "read") return `↑↓ scroll${answering ? " · s stop" : ""} · i insert · I thread · t retry · m model · c copy · f fork · r rename · n new${count > 1 ? " · ←→ asides" : ""} · tab ask`;
-    return `↵ ask · tab actions${count > 1 ? " · ←→ asides" : ""} · esc ${this.input.getValue() ? "clear" : answering ? "stop" : "close"}`;
+    if (this.focus === "read") return `↑↓ scroll${answering ? " · s stop" : ""} · i insert · I thread · t retry · m model · c copy · f fork · r rename · n new${count > 1 ? " · ←→ asides" : ""} · Tab ask`;
+    return `↵ ask · Tab actions${count > 1 ? " · ←→ asides" : ""} · Esc ${this.input.getValue() ? "clear" : answering ? "stop" : "close"}`;
   }
   render(width: number): string[] {
     // Draw inside the place: the rightmost column stays free for the host's scrollbar.
@@ -420,13 +422,31 @@ export class AsidePanel implements Component {
     const line = modeling ? theme.fg("text", fitLabel(this.choices()[this.modelAt]?.label ?? "no models", inner - 8))
       : naming ? this.nameInput.render(inner - 5)[0] : this.input.render(inner - 2)[0];
     const rows = [...shown, "", prompt + (this.focus === "read" ? theme.fg("dim", stripVTControlCharacters(line ?? "")) : line ?? "")];
-    const nav = count > 1 ? theme.fg("muted", ` ‹ ${this.index.value + 1} of ${count} › `) : "";
     const position = modeling ? "" : [start > 0 ? `↑ ${start}` : "", this.scroll > 0 ? `↓ ${this.scroll}` : ""].filter(Boolean).join(" · ");
     const hint = this.flashText ? theme.fg("accent", ` ${this.flashText} `) : theme.fg("dim", ` ${this.hint(count)} `);
-    const title = thread && (thread.name || thread.exchanges.length) ? ` aside · ${fitLabel(threadName(thread), Math.max(8, Math.floor(width / 3)))} ` : " aside ";
+    // The top rail reads left to right: what this is, then where you are in the set and what it is
+    // doing. The counter trails instead of sitting in the rail's center, because a center label stays
+    // centered — at half the rail — and that is what was shortening the name. The model is not this
+    // aside's identity either: the model list marks the one in use and every saved exchange keeps it.
+    const railInner = Math.max(0, width - 2);
+    const named = !!thread && !!(thread.name || thread.exchanges.length);
+    const identity = named ? " aside · " : " aside ";
+    const state = thread && this.pending(thread) ? "answering" : this.threads().some(t => this.pending(t)) ? "answering elsewhere" : "";
+    const counter = count > 1 ? `‹ ${this.index.value + 1} of ${count} › ` : "";
+    // What yields to the name, first to last: the state, then the counter. The state also lives in
+    // the body ("Thinking…", the activity line) and in the hint ("s stop", "Esc stop"), while the counter is
+    // one ←/→ away; a name has no other home.
+    const roomFor = (trail: string) => railSideRoom(railInner, { right: trail ? ` ${trail} ` : "" }) - visibleWidth(identity) - 1;
+    const trail = [[counter, state].filter(Boolean).join("· "), state].map(candidate => candidate.trim())
+      .find(candidate => candidate && roomFor(candidate) >= 16) ?? "";
+    const nameRoom = roomFor(trail);
+    // A cut keeps both ends: the start names the aside, and the end of a question is what
+    // distinguishes it. The blank after the name comes out of the same budget, because a label one
+    // cell too wide is cut again by the rail — at its tail, which is the cut this elision avoids.
+    const title = named && nameRoom >= 6 ? identity + fitMiddle(threadName(thread), nameRoom) + " " : " aside ";
     return railRows(frameRows({ theme, width, rows, inset: 1, color, weight: PLACEMENT.weight,
-      corners: { topLeft: theme.style(title, { fg: color, bold: true }), topCenter: nav,
-        topRight: theme.fg("muted", ` ${fitLabel(this.model(), 24)}${thread && this.pending(thread) ? " · answering" : this.threads().some(t => this.pending(t)) ? " · answering elsewhere" : ""} `), bottomLeft: hint,
+      corners: { topLeft: theme.style(title, { fg: color, bold: true }),
+        ...(trail ? { topRight: theme.fg("muted", ` ${trail} `) } : {}), bottomLeft: hint,
         ...(position ? { bottomRight: theme.fg("muted", ` ${position} `) } : {}) } }), box);
   }
 }
@@ -550,7 +570,6 @@ export function registerAside(pi: ExtensionAPI) {
     if (question) void answer(ctx, thread, question);
     const done = await ctx.ui.custom<Done>((tui, theme, _kb, finish) => {
       const panel = new AsidePanel(tui, theme, () => threads, index, pending,
-        () => { const current = threads[index.value]; const chosen = current ? modelFor(ctx, current) : ctx.model; return chosen?.name ?? chosen?.id ?? "no model"; },
         follow => { const current = threads[index.value]; if (current) void answer(ctx, current, follow); },
         () => modelChoices(ctx),
         {
@@ -608,7 +627,9 @@ export function registerAside(pi: ExtensionAPI) {
   for (const name of ["btw", "aside"]) pi.registerCommand(name, {
     description: name === "btw" ? "Ask a side question without adding to the chat. /btw reopens the last one, /btw @name a named one" : "Same as /btw",
     getArgumentCompletions: (prefix: string) => prefix.startsWith("@")
-      ? [...threads].reverse().map(t => `@${threadName(t)}`).filter(v => v.toLowerCase().startsWith(prefix.toLowerCase())).map(v => ({ value: v, label: v }))
+      // The value stays whole so reopening matches the whole name; only the row is fitted.
+      ? [...threads].reverse().map(t => `@${threadName(t)}`).filter(v => v.toLowerCase().startsWith(prefix.toLowerCase()))
+        .map(v => ({ value: v, label: fitLabel(v, 60) }))
       : null,
     handler: async (args, ctx) => {
       if (ctx.mode !== "tui") { ctx.ui.notify("/btw needs the interactive terminal.", "info"); return; }

@@ -277,8 +277,8 @@ export class InspectorPanel implements Component {
 		}
 
 		const hint = this.searching
-			? `/ ${this.query} · ↵ apply · esc clear`
-			: actionBar(["↑↓ step", "/ search", "Tab pane", "↵ history", "? help", "esc close"], Math.max(16, inner - 2));
+			? `/ ${this.query} · ↵ apply · Esc clear`
+			: actionBar(["↑↓ step", "/ search", "Tab pane", "↵ history", "? help", "Esc close"], Math.max(16, inner - 2));
 		const right = `${this.input.view.state.steps.filter((s) => s.status === "done").length}/${this.input.view.state.steps.length}`;
 		return this.frame(cells, inset, box, body, paint, actionBar([`Plan · ${this.input.view.title}`], Math.max(16, inner)), right, hint);
 	}

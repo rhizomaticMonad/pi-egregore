@@ -87,7 +87,7 @@ test("a drawn assistant frame separates tool runs whatever its first block is", 
     const prefs = { density, messageTime: "off", timestamps: "24h" };
     const blocks = new ActivityBlocks(() => theme, () => {}, () => "semantic", () => undefined, () => density), frames = new SentMessageFrames();
     try {
-      blocks.sync(root); frames.sync(root, () => theme, () => "Assistant", undefined, () => ({ prefs }));
+      blocks.sync(root); frames.sync(root, () => theme, undefined, () => ({ prefs }));
       const rows = root.render(60).map(plain).map(row => row.trimEnd());
       const top = rows.findIndex(row => row.trimStart().startsWith("┏ Assistant")), bottom = rows.findIndex(row => row.trimStart().startsWith("┗"));
       assert.ok(top > 1 && bottom > top, `${label}/${density}: the assistant frame is drawn`);
@@ -106,7 +106,7 @@ test("an assistant turn that draws no rows still stays inside one tool run", () 
   a.markExecutionStarted(); b.markExecutionStarted(); result(a, "one\ntwo"); result(b, "ok");
   const blocks = new ActivityBlocks(() => theme, () => {}), frames = new SentMessageFrames();
   try {
-    blocks.sync(root); frames.sync(root, () => theme, () => "Assistant");
+    blocks.sync(root); frames.sync(root, () => theme);
     const rows = root.render(90).map(plain);
     // One run: a spacer, the Read row, then the open Edit card, then the closing spacer.
     assert.equal(rows[0].trim(), ""); assert.match(rows[1], /Read/); assert.match(rows[2], /Edit/);

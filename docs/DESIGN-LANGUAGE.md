@@ -72,6 +72,7 @@ Use the shared marks and words. Do not introduce a second glyph set, emoji, deco
 | question | `?` |
 
 - Words are sentence case. Facts are separated by ` · ` with single spaces.
+- A key in a hint is written as its label: `Esc`, `Enter`, `Tab`, `F2`, `PgUp`, `Ctrl+S`. A single letter you type stays lowercase (`s stop`, `r rename`), and the verb after the key is lowercase.
 - A successful tool does not need the word "returned" on a collapsed row; exceptional states stay labeled.
 - Counts are `done/total` on a frame or `N of M done` in prose, never both in the same place.
 - Never let a color be the only carrier of a state. The mark and the word must still read in a monochrome terminal.

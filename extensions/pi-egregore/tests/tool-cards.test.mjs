@@ -398,7 +398,7 @@ for (const name of ['dark', 'light']) test(`${name}: status colors/symbols survi
     assert.ok(row.includes(selectedTheme.style('✓', { fg: toolStateStyle(selectedTheme, 'returned').color, bold: true })),
       'status symbol keeps its semantic color while the rail stays quiet');
     assert.ok(!row.includes(selectedTheme.style('┃', { fg: toolStateStyle(selectedTheme, 'returned').color })));
-    f.node.setExpanded(true); assert.match(output(f.node), /▾ returned/); f.node.setExpanded(false);
+    f.node.setExpanded(true); assert.doesNotMatch(output(f.node), /\breturned\b/, "a successful card says nothing in its corner"); f.node.setExpanded(false);
     f.node.updateResult({ ...textResult('Script failed'), isError: true }); assert.match(output(f.node), /× Codemode.*failed/);
     f.node.updateResult({ ...textResult('Stopped', { cancelled: true }), isError: true }); assert.match(output(f.node), /■ Codemode.*cancelled/);
     f.node.updateResult(textResult('partial'), true); assert.match(output(f.node), /running/); fits(f.node);

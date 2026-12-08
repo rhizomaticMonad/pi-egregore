@@ -217,7 +217,7 @@ export class ReviewPanel implements Component {
 		const blocked = this.state.issues.length > 0;
 		const hint = blocked
 			? `${PLAN_MARKS.error} ${this.state.issues[0]}`
-			: actionBar(["↵ approve", "H handoff", "M model", "A note", "E edit", "R refine", "X abandon", "esc cancel"], Math.max(16, inner - 2));
+			: actionBar(["↵ approve", "H handoff", "M model", "A note", "E edit", "R refine", "X abandon", "Esc cancel"], Math.max(16, inner - 2));
 
 		if (cells < 16) {
 			// Too narrow for rails: keep the content, drop the frame.
@@ -314,7 +314,7 @@ export class ChoiceDialog implements Component {
 				rows: body,
 				corners: {
 					topLeft: ` ${paint("accent", fitLabel(this.title, Math.max(8, inner - 4)))} `,
-					bottomLeft: ` ${fitLabel("↑↓ move · ↵ choose · esc cancel", Math.max(8, inner - 2))} `,
+					bottomLeft: ` ${fitLabel("↑↓ move · ↵ choose · Esc cancel", Math.max(8, inner - 2))} `,
 				},
 			}),
 			box,
@@ -364,7 +364,7 @@ export class TextDialog implements Component {
 				rows: body,
 				corners: {
 					topLeft: ` ${paint("accent", fitLabel(this.title, Math.max(8, inner - 4)))} `,
-					bottomLeft: ` ${fitLabel("↵ save · esc cancel", Math.max(8, inner - 2))} `,
+					bottomLeft: ` ${fitLabel("↵ save · Esc cancel", Math.max(8, inner - 2))} `,
 				},
 			}),
 			box,
@@ -404,7 +404,7 @@ export class ConfirmDialog implements Component {
 				rows: body,
 				corners: {
 					topLeft: ` ${paint("warning", fitLabel(this.title, Math.max(8, inner - 4)))} `,
-					bottomLeft: ` ${fitLabel("↵ or y yes · esc or n no", Math.max(8, inner - 2))} `,
+					bottomLeft: ` ${fitLabel("↵ or y yes · Esc or n no", Math.max(8, inner - 2))} `,
 				},
 			}),
 			box,

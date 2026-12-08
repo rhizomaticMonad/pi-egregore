@@ -30,7 +30,7 @@ test("a text prompt is a rounded frame with its keys in the footer; Enter saves,
   const view = dialog.render(60).map(plain);
   // The place keeps a blank rail at each side: the frame sits in columns 1..width-2.
   assert.equal(view[0][0], " "); assert.equal(view[0][1], "┏"); assert.equal(view[0].at(-2), "┓"); assert.equal(view[0].at(-1), " ");
-  assert.match(view[0].trimStart(), /^┏ Task title ━+┓ $/); assert.match(view.at(-1).trimStart(), /^┗ ↵ save · esc cancel ━+┛ $/);
+  assert.match(view[0].trimStart(), /^┏ Task title ━+┓ $/); assert.match(view.at(-1).trimStart(), /^┗ ↵ save · Esc cancel ━+┛ $/);
   assert.match(view.join("\n"), /❯ Old title/);
   dialog.handleInput("!"); dialog.handleInput(KEY.enter); assert.equal(got, "Old title!");
   const cancel = new TextDialog(tui, theme, "T", "x", "", {}, value => { got = value; });
@@ -40,7 +40,7 @@ test("a text prompt is a rounded frame with its keys in the footer; Enter saves,
 test("a choice moves with arrows (wrapping), picks by number, and shows its keys", () => {
   let got = "unset";
   const dialog = new ChoiceDialog(tui, theme, "Task status", ["pending", "active", "done"], {}, value => { got = value; });
-  assert.match(plain(dialog.render(60).at(-1)), /↑↓ move · ↵ choose · 1–9 pick · esc cancel/);
+  assert.match(plain(dialog.render(60).at(-1)), /↑↓ move · ↵ choose · 1–9 pick · Esc cancel/);
   dialog.handleInput(KEY.up); dialog.handleInput(KEY.enter); assert.equal(got, "done", "up from the first wraps to the last");
   new ChoiceDialog(tui, theme, "T", ["a", "b"], {}, value => { got = value; }).handleInput("2"); assert.equal(got, "b");
   new ChoiceDialog(tui, theme, "T", ["a", "b"], {}, value => { got = value; }).handleInput(KEY.esc); assert.equal(got, undefined);
@@ -50,7 +50,7 @@ test("a confirmation says yes on Enter or y and no on Esc or n", () => {
   const answers = [];
   for (const key of [KEY.enter, "y", KEY.esc, "n"]) new ConfirmDialog(theme, "Archive?", "Unfinished tasks pause.", {}, v => answers.push(v)).handleInput(key);
   assert.deepEqual(answers, [true, true, false, false]);
-  assert.match(plain(new ConfirmDialog(theme, "Archive?", "Unfinished tasks pause.", {}, () => {}).render(60).join("\n")), /Unfinished tasks pause\.[\s\S]*↵ or y yes · esc or n no/);
+  assert.match(plain(new ConfirmDialog(theme, "Archive?", "Unfinished tasks pause.", {}, () => {}).render(60).join("\n")), /Unfinished tasks pause\.[\s\S]*↵ or y yes · Esc or n no/);
 });
 
 test("terminal prompts default to the composer and text can opt into a centered panel; elsewhere Pi asks", async () => {

@@ -519,19 +519,19 @@ export class PortalSurface {
 		const expanded = !!selected && selected.blockId === this.expandedBlockId;
 		const compact = inner < 56;
 		const keys = this.searching
-			? ["type to filter", "↵ done", "esc clear"]
+			? ["type to filter", "↵ done", "Esc clear"]
 			: this.busy
 				? ["Portaling…"]
 				: this.loading
 					? ["Refreshing…"]
 					: compact
-						? ["↑↓", "↵", expanded ? "space close" : "space detail", "/", this.query ? "esc clear" : "esc"]
+						? ["↑↓", "↵", expanded ? "space close" : "space detail", "/", this.query ? "Esc clear" : "esc"]
 						: [
 								"↑↓ move",
 								selected?.isCurrent ? "↵ stay" : "↵ jump",
 								expanded ? "space close" : "space detail",
 								"/ filter",
-								this.query ? "esc clear" : "esc close",
+								this.query ? "Esc clear" : "Esc close",
 								"r refresh",
 							];
 		return { lines, hint: this.hint(inner, keys), scrolling: entries.length > available, position };
@@ -581,13 +581,13 @@ export class PortalSurface {
 					this.fg("error", "Rex did not answer."),
 					this.fg("muted", ` ${fitLabel(this.error, Math.max(0, frameWidth - 6))}`),
 				];
-				lines = this.frame(frameWidth, rows, { topRight: ` ${this.fg("error", "unavailable")} `, hint: "r retry · esc close" });
+				lines = this.frame(frameWidth, rows, { topRight: ` ${this.fg("error", "unavailable")} `, hint: "r retry · Esc close" });
 			} else {
 				const rows = [
 					this.fg("muted", " Looking for agents in this Rex session…"),
 					this.fg("dim", " This should be quick."),
 				];
-				lines = this.frame(frameWidth, rows, { topRight: ` ${this.fg("muted", "looking…")} `, hint: "esc close" });
+				lines = this.frame(frameWidth, rows, { topRight: ` ${this.fg("muted", "looking…")} `, hint: "Esc close" });
 			}
 		} else {
 			const body = this.body(frameWidth, maxRows);

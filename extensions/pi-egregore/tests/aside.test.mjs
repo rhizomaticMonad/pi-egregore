@@ -71,7 +71,7 @@ test("a thread is named by its first question until you name it; the latest name
   ]));
   assert.equal(threadName(threads[0]), "Frame weights");
   assert.equal(threadName(threads[1]), "Short one?");
-  assert.equal(threadName({ id: "c", exchanges: [{ question: "x".repeat(80), answer: "", at: 0 }] }).length, 40);
+  assert.equal(threadName({ id: "c", exchanges: [{ question: "x".repeat(80), answer: "", at: 0 }] }), "x".repeat(80), "the name stays whole; the rail decides where it is cut");
   assert.equal(threadName({ id: "d", exchanges: [] }), "New aside");
 });
 
@@ -89,7 +89,7 @@ function panelHarness(threads = [{ id: "a", exchanges: [{ question: "Q?", answer
   const tui = { terminal: { rows }, requestRender() {} };
   const pending = thread => thread.exchanges.some(e => running.has(e));
   const choices = () => [{ provider: "p", id: "m", name: "M", label: "M · p" }, { provider: "q", id: "n", name: "N", label: "N · q" }];
-  const panel = new AsidePanel(tui, theme, () => list.threads, index, pending, () => "m", q => log.push(["ask", q]), choices, {
+  const panel = new AsidePanel(tui, theme, () => list.threads, index, pending, q => log.push(["ask", q]), choices, {
     copy: async e => { log.push(["copy", e.question]); return "Copied"; },
     send: (_thread, exchanges) => { log.push(["send", exchanges.map(e => e.question)]); return "Sent"; },
     fork: e => log.push(["fork", e.question]), close: () => log.push(["close"]),
@@ -127,7 +127,7 @@ test("Esc with a half-typed question clears it before closing", () => {
   const h = panelHarness();
   h.type("draft"); h.panel.handleInput(KEY.esc);
   assert.ok(!h.log.some(e => e[0] === "close"));
-  assert.match(h.view(), /esc close/);
+  assert.match(h.view(), /Esc close/);
 });
 
 test("renaming leaves by Enter, Tab or an arrow (keeping the name) or Esc (cancelling), and the acknowledgement clears itself", async () => {
@@ -183,7 +183,7 @@ test("Esc stops this aside's answer before it closes; s stops it from actions; a
   const busy = { question: "Slow?", answer: "Partly", at: 1 }, other = { question: "Other?", answer: "", at: 2 };
   const h = panelHarness([{ id: "a", exchanges: [busy] }, { id: "b", exchanges: [other] }]);
   h.running.add(busy); h.running.add(other);
-  assert.match(h.view(), /· answering/); assert.match(h.view(), /esc stop/);
+  assert.match(h.view(), / answering/); assert.match(h.view(), /Esc stop/);
   h.panel.handleInput(KEY.esc);
   assert.deepEqual(h.log.at(-1), ["stop", 1]); assert.ok(h.running.has(other), "only the aside you are in stops");
   assert.match(h.view(), /answering elsewhere/, "the status reflects this aside, not whichever finished first");
@@ -274,4 +274,34 @@ test("a failed answer shows its reason and the retry key instead of a dead end",
   const h = panelHarness([{ id: "a", exchanges: [{ id: "1", question: "Q?", answer: "", at: 1, error: "Rate limited" }] }]);
   assert.match(h.view(), /Rate limited/);
   assert.match(h.view(), /t retry/);
+});
+
+test("the top rail names the aside, never the model, and a cut name keeps both ends", () => {
+  const question = "Keep the release handoff local, or send it to the studio once the notes are written?";
+  const h = panelHarness([{ id: "a", exchanges: [{ question, answer: "A.", at: 1 }] }]);
+  const wide = h.view(140).split("\n")[0];
+  assert.match(wide, / aside · /);
+  assert.doesNotMatch(wide, /M · p/, "the model name is not on the rail");
+  assert.match(wide, /the notes are written\?/, "a wide rail carries the whole question");
+  for (const width of [90, 64, 48]) {
+    const row = h.view(width).split("\n")[0];
+    assert.equal(visibleWidth(row), width, `${width}: the rail fills the width`);
+    assert.match(row, / aside · /, `${width}: identity stays`);
+    assert.match(row, /…/, `${width}: a name that must be cut says so`);
+    assert.match(row, /Keep the release/, `${width}: the start is kept`);
+    assert.match(row, /written\?/, `${width}: and the end, which distinguishes it`);
+  }
+});
+
+test("the corner carries the answering state on its own, and the whole rail shrinks with it", () => {
+  const busy = { question: "A long enough question to want the rail for itself, or the studio?", answer: "", at: 1 };
+  const h = panelHarness([{ id: "a", exchanges: [busy] }, { id: "b", exchanges: [{ question: "Other?", answer: "", at: 2 }] }]);
+  h.running.add(busy);
+  for (const width of [100, 72, 56]) {
+    const row = h.view(width).split("\n")[0];
+    assert.equal(visibleWidth(row), width, `${width}: the rail fills the width`);
+    assert.match(row, / answering /, `${width}: this aside's state`);
+    assert.match(row, /‹ 1 of 2 ›/, `${width}: and the set it belongs to`);
+    assert.match(row, /…|aside · /, `${width}: the name yields before the state does`);
+  }
 });

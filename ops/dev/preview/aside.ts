@@ -1,111 +1,85 @@
-/** Live preview of the real `/btw` aside panel from this checkout.
+/** Live preview of the Aside panel from this checkout.
  *
  * Run it in a Rex pane beside the work:
  *   ops/dev/pi -e ops/dev/preview/aside.ts
  *
- * It mounts the actual AsidePanel with sample threads when the session starts, and
- * /aside-preview opens it again. No model turn, no tool call and no recorded entry: the
- * follow-up answer is scripted locally so the reading/streaming state can be tried. The
- * saved appearance and the live host theme are whatever Pi gives the panel.
+ * It mounts the real AsidePanel with sample threads: a named one whose first question is long
+ * enough to be cut in the middle of the title, a second aside so the `‹ 1 of 2 ›` counter shows,
+ * and a third still answering so the corner's state word can be seen. Asking a question appends
+ * a canned exchange instead of calling a model, and nothing is recorded: this is the screen
+ * itself, so a person can judge the header before it ships. `/aside-preview` reopens it.
  */
-import { AsidePanel } from "../../../extensions/pi-egregore/aside.ts";
-import { framePlacement } from "../../../lib/frame.ts";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { AsidePanel, type AsideModelChoice, type Exchange, type Thread } from "../../../extensions/pi-egregore/aside.ts";
 
-const PLACEMENT = framePlacement("input");
-const CANNED = "This is a scripted preview answer. No model is called and nothing is recorded.";
-const MODEL = { provider: "preview", id: "m", name: "Preview model", label: "Preview model · preview" };
+const now = Date.now();
+const LONG = "Keep the release handoff local, or send it to the studio once the notes are written?";
 
-function samples(): any[] {
-  const now = Date.now();
-  return [
-    { id: "frame", name: "Frame weights", model: { provider: "preview", id: "m" }, exchanges: [
-      { id: "f1", question: "Where does the frame weight become a rail?", at: now - 60_000,
-        answer: "`frameRows` turns the weight into `━` top and bottom rules; `railRows` pads the body to the place width. The left and right columns stay blank for Pi's scrollbar.",
-        sources: ["lib/frame.ts", "grep “frameRows” in lib"] },
-      { id: "f2", question: "What did the last commit change?", at: now - 30_000,
-        answer: "It replaced the fixed rail width with `placeWidth(width)` and made the host scrollbar its own column.",
-        sources: ["$ git log --oneline -n 5"] },
-    ] },
-    { id: "web", name: "Web read", exchanges: [
-      { id: "w1", question: "What does the fetched changelog say?", at: now - 20_000, answer: "",
-        note: "The model returned no text (stop: stop). Press t to try again.", sources: ["https://example.com/changelog"] },
-    ] },
-    { id: "stopped", name: "Stopped early", exchanges: [
-      { id: "s1", question: "Summarize the whole plan.", at: now - 10_000,
-        answer: "The plan has three steps; the first", stopped: true, sources: ["PLAN.md"] },
-    ] },
-    { id: "error", name: "Rate limited", exchanges: [
-      { id: "e1", question: "Compare the two options.", at: now - 5_000, answer: "", error: "429 Too Many Requests" },
-    ] },
-  ];
+function samples(): { threads: Thread[]; running: Set<Exchange> } {
+	const answered: Exchange = { id: "e1", question: LONG, at: now - 60_000,
+		answer: "Local, until the notes are written. The studio run is the one that leaves the machine, and the notes are what a reviewer reads first.\n\nNothing needs to move yet: the handoff is local, the record is local, and the boundary you chose is the one this release is about.",
+		model: "gpt-5.1" };
+	const follow: Exchange = { id: "e2", question: "What does the reviewer read first?", at: now - 30_000,
+		answer: "The claim, then the grounds under it. Everything else in the notes is there to keep those two current.", model: "gpt-5.1" };
+	const other: Exchange = { id: "e3", question: "Which frame weight marks live work?", at: now - 20_000,
+		answer: "Heavy: the Composer, a waiting question, a running call.", model: "gpt-5.1" };
+	const busy: Exchange = { id: "e4", question: "Is the dev server still holding port 3000?", at: now };
+	return {
+		threads: [
+			// Unnamed on purpose: the title is its first question, which is long enough to be cut in
+			// the middle, so both ends of the rail can be judged at once.
+			{ id: "a", exchanges: [answered, follow], model: { provider: "openai", id: "gpt-5.1" } },
+			{ id: "b", name: "Frame weight", exchanges: [other] },
+			{ id: "c", exchanges: [busy] },
+		],
+		running: new Set([busy]),
+	};
 }
 
-export default function asidePreview(pi: any) {
-  async function open(ctx: any): Promise<void> {
-    if (ctx.mode !== "tui") return;
-    const threads = samples(), index = { value: 0 }, timers = new Map<any, ReturnType<typeof setInterval>>();
-    let refresh = () => {};
-    const pending = (thread: any) => thread.exchanges.some((e: any) => timers.has(e));
-    const stop = (thread: any) => {
-      const hit = thread.exchanges.filter((e: any) => timers.has(e));
-      for (const exchange of hit) { clearInterval(timers.get(exchange)!); timers.delete(exchange); exchange.activity = undefined; }
-      refresh();
-      return hit.length > 0;
-    };
-    /** A local, visible answer: the same streaming fields the real loop writes, no model. */
-    const simulate = (exchange: any) => {
-      const words = CANNED.split(" ");
-      let at = 0;
-      exchange.answer = ""; exchange.error = undefined; exchange.note = undefined; exchange.sources = undefined; exchange.stopped = undefined;
-      const timer = setInterval(() => {
-        exchange.answer += (at ? " " : "") + words[at++];
-        exchange.activity = at === 1 ? "read extensions/pi-egregore/aside.ts" : at === 4 ? "search “frameRows” in lib" : undefined;
-        refresh();
-        if (at >= words.length) {
-          clearInterval(timer); timers.delete(exchange);
-          exchange.activity = undefined; exchange.sources = ["extensions/pi-egregore/aside.ts"];
-          refresh();
-        }
-      }, 120);
-      timer.unref?.();
-      timers.set(exchange, timer);
-    };
-    await ctx.ui.custom((tui: any, theme: any, _kb: any, done: (value: unknown) => void) => {
-      const panel: any = new AsidePanel(tui, theme, () => threads, index, pending,
-        () => { const thread = threads[index.value]; return thread?.model ? MODEL.name : "Session model"; },
-        (question: string) => {
-          const thread = threads[index.value];
-          if (!thread) return;
-          const exchange = { id: `p${Date.now()}`, question, answer: "", at: Date.now() };
-          thread.exchanges.push(exchange); simulate(exchange);
-        },
-        () => [{ provider: "", id: "", name: "Session model", label: "Session model · follow this session" }, MODEL],
-        {
-          copy: async () => "Copied (preview)",
-          send: (_thread: any, exchanges: any[]) => `Would insert ${exchanges.length} exchange${exchanges.length === 1 ? "" : "s"} (preview)`,
-          fork: () => { panel.dispose(); done({ action: "fork" }); },
-          close: () => { panel.dispose(); done({ action: "close" }); },
-          stop,
-          retry: (exchange: any) => { if (!timers.has(exchange)) simulate(exchange); },
-          chooseModel: (choice: any) => { threads[index.value].model = choice ? { provider: choice.provider, id: choice.id } : undefined; refresh(); },
-          rename: (name: string) => { threads[index.value].name = name || undefined; },
-          create: () => {
-            const current = threads[index.value];
-            if (current && !current.exchanges.length && !current.name) return;
-            threads.push({ id: `t${Date.now()}`, exchanges: [] }); index.value = threads.length - 1;
-          },
-        });
-      refresh = () => tui.requestRender();
-      return panel;
-    }, PLACEMENT.custom);
-    for (const timer of timers.values()) clearInterval(timer);
-    timers.clear();
-  }
+const choices = (): AsideModelChoice[] => [
+	{ provider: "", id: "", name: "Session model", label: "Session model · follow this session" },
+	{ provider: "openai", id: "gpt-5.1", name: "GPT-5.1", label: "GPT-5.1 · openai" },
+	{ provider: "anthropic", id: "claude", name: "Claude", label: "Claude · anthropic" },
+];
 
-  pi.registerCommand("aside-preview", {
-    description: "Open the /btw aside preview",
-    handler: async (_args: string, ctx: any) => { await open(ctx); },
-  });
-  // A pane opened for the preview should already show it; defer one turn so the UI mounts.
-  pi.on("session_start", (_event: any, ctx: any) => { setTimeout(() => { void open(ctx); }, 0); });
+async function open(ctx: any): Promise<void> {
+	if (ctx.mode !== "tui") return;
+	const { threads, running } = samples();
+	const index = { value: 0 };
+	await ctx.ui.custom((tui: any, theme: any, _keys: any, done: (value: unknown) => void) => {
+		const pending = (thread: Thread) => thread.exchanges.some(exchange => running.has(exchange));
+		const panel = new AsidePanel(tui, theme, () => threads, index, pending,
+			// The preview answers on its own: no model turn runs, nothing is saved.
+			question => {
+				const thread = threads[index.value];
+				thread.exchanges.push({ id: `local-${thread.exchanges.length}`, question, at: Date.now(),
+					answer: "This pane answers on its own. The real aside asks a model and records the answer on the session branch." });
+				tui.requestRender();
+			},
+			choices, {
+				copy: async () => "Copied",
+				send: () => "Sent to the chat",
+				fork: () => done(undefined),
+				stop: thread => {
+					const active = thread.exchanges.filter(exchange => running.has(exchange));
+					active.forEach(exchange => running.delete(exchange));
+					return active.length > 0;
+				},
+				retry: () => {},
+				chooseModel: choice => { threads[index.value].model = { provider: choice.provider, id: choice.id }; },
+				rename: name => { threads[index.value].name = name || undefined; },
+				create: () => { threads.push({ id: `new-${threads.length}`, exchanges: [] }); index.value = threads.length - 1; },
+				close: () => done(undefined),
+			});
+		return panel;
+	}, { overlay: false });
+}
+
+export default function asidePreview(pi: ExtensionAPI) {
+	pi.registerCommand("aside-preview", {
+		description: "Open the Aside panel preview",
+		handler: async (_args: string, ctx: any) => { await open(ctx); },
+	});
+	// A pane opened for the preview should already show the preview; `/aside-preview` reopens it.
+	pi.on("session_start", (_event: any, ctx: any) => { setTimeout(() => { void open(ctx); }, 0); });
 }

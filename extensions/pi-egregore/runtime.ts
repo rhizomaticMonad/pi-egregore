@@ -117,7 +117,7 @@ export default function egregore(pi: ExtensionAPI) {
     if (!tui || !context || (!beforePaint && now - lastMessageScan < 250)) return;
     lastMessageScan = now;
     const blocksChanged = activityBlocks.sync(tui);
-    const messagesChanged = sentFrames.sync(tui, () => current().ui.theme, () => current().model?.name || current().model?.id || "Assistant", () => {
+    const messagesChanged = sentFrames.sync(tui, () => current().ui.theme, () => {
       const now = Date.now();
       return { active: replySweeping(now, state.editorFocused?.() ?? true), now, startAt: state.clock.transitionAt };
     }, () => {

@@ -168,7 +168,9 @@ test("unavailable targets explain hidden settings, inactive states, clipping and
     // The question preview now sizes itself to the screen, so only a very short
     // terminal clips its lower rail.
     h.click("[Ask]"); h.click("Question progress"); h.tui.terminal.rows = 12;
-    assert.match(h.rows().join("\n"), /Selected: Question progress · Bottom left · not visible now/);
+    // At twelve rows the question frame clips its lower rail, so the progress label it carries
+    // cannot be shown; the inspector says so instead of pretending the target is on screen.
+    assert.match(h.rows().join("\n"), /Selected: Question progress · Bottom right · not visible now/);
     assert.ok(h.panel.render(120).length <= 12);
   } finally { h.tui.terminal.rows = 40; await h.discard(); }
 });

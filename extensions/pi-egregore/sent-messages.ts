@@ -43,7 +43,7 @@ export class SentMessageFrames {
   /** Time since your previous message, when it is long enough to orient by. */
   private gaps = new Map<MessageComponent, number>();
   private presentation?: { prefs?: FooterPrefs; users?: { text: string; timestamp: number }[]; replies?: Map<number, number>; chronomancerDay?: string };
-  sync(root: Component & { children?: Component[] }, theme: () => Theme, modelName: () => string = () => "Assistant",
+  sync(root: Component & { children?: Component[] }, theme: () => Theme,
     thinkingMotion?: () => { active: boolean; now: number; startAt: number },
     presentation?: () => { prefs?: FooterPrefs; users?: { text: string; timestamp: number }[]; replies?: Map<number, number>; chronomancerDay?: string }): boolean {
     const found = new Set<MessageComponent>(), visited = new Set<Component>();
@@ -113,7 +113,10 @@ export class SentMessageFrames {
         const streaming = facts.kind === "assistant" && facts.streaming;
         const t = theme(), assistant = node instanceof AssistantMessageComponent;
         const options = this.presentation, style = activeTranscript(options?.prefs);
-        const label = fitLabel(assistant ? clean(modelName()) || "Assistant" : clean(options?.prefs?.displayName ?? "jordan") || "jordan", box - 6);
+        // The corner names the speaker, not the model: the Composer's footer owns which model
+        // runs, and repeating it on every reply read as noise. The recorded model stays with the
+        // session entry, where the turn's own facts live.
+        const label = fitLabel(assistant ? "Assistant" : clean(options?.prefs?.displayName ?? "jordan") || "jordan", box - 6);
         // A reply's time is when it finished (its recorded session entry), never its start; none while streaming.
         const timestamp = facts.kind === "assistant"
           ? facts.streaming || facts.timestamp === undefined ? undefined : options?.replies?.get(facts.timestamp)

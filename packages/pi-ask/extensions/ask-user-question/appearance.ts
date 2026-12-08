@@ -17,7 +17,7 @@ export interface AskAppearance {
 }
 export type Curiosity = "quiet" | "balanced" | "curious";
 export const CURIOSITY: readonly Curiosity[] = ["quiet", "balanced", "curious"];
-export const askAppearanceDefaults = (): AskAppearance => ({ version: 1, title: "Questions", titlePosition: "topLeft", progressPosition: "bottomLeft", labels: "matched", questionText: "bold", hints: "dim", curiosity: "balanced" });
+export const askAppearanceDefaults = (): AskAppearance => ({ version: 1, title: "Questions", titlePosition: "topLeft", progressPosition: "bottomRight", labels: "matched", questionText: "bold", hints: "dim", curiosity: "balanced" });
 export const safeAskTitle = (text: string) => Array.from(stripVTControlCharacters(text).replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, " ").trim()).slice(0, 30).join("");
 export function readAskAppearance(value: unknown, legacy?: unknown): AskAppearance | undefined {
   if (value !== undefined && (!value || typeof value !== "object" || (value as any).version !== 1)) return undefined;

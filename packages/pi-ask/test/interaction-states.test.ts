@@ -22,18 +22,18 @@ function formWithQuestions(questions: QuestionDef[], rows = 40) {
   return { component, shell, questions, get result() { return result; }, view: () => sanitizeDisplayText(shell.render(100).join("\n")) };
 }
 
-test("frame shows 1 of N at the bottom left instead of a question-summary bar", () => {
+test("frame shows 1 of N on the lower rail instead of a question-summary bar", () => {
   const h = form(3);
   let lines = h.view().split("\n");
   assert.match(lines[0], /^ ┏ Questions ━+ Collapse ┓ ?$/, "the frame starts after the left rail");
-  assert.match(lines.at(-1)!, /^ ┗ 1 of 3 ━+┛ ?$/);
+  assert.match(lines.at(-1)!, /^ ┗━+ 1 of 3 ┛ ?$/);
   assert.doesNotMatch(h.view(), /○ Topic|✓ Topic/);
   h.shell.handleInput(keys.skip);
   lines = h.view().split("\n");
-  assert.match(lines.at(-1)!, /^ ┗ 2 of 3 ━+┛ ?$/);
+  assert.match(lines.at(-1)!, /^ ┗━+ 2 of 3 ┛ ?$/);
   h.shell.handleInput(keys.skip);
   h.shell.handleInput(keys.skip);
-  assert.match(h.view().split("\n").at(-1)!, /^ ┗ Review /);
+  assert.match(h.view().split("\n").at(-1)!, /^ ┗━+ Review /);
   assert.match(h.view(), /Review 0 answers · 3 skipped/);
 });
 

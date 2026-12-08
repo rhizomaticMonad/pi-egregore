@@ -49,7 +49,8 @@ function taskPanelLayout(theme: Theme, width: number, dock: DockSnapshot, prefs:
   if (!content.length) content.push({ text: dock.overview?.total ? "No open tasks" : "No tasks yet", role: "muted" });
   const title = cleanText(dock.title);
   const summary = cleanText(dock.summary ?? "");
-  const hint = hidden > 0 ? `+ ${hidden} more${dock.hint ? ` · ${cleanText(dock.hint)}` : ""}` : cleanText(dock.hint ?? "");
+  // Overflow without a host hint still says where the rest is: `/tasks` is the owner of the plan.
+  const hint = hidden > 0 ? `+ ${hidden} more · ${dock.hint ? cleanText(dock.hint) : "/tasks"}` : cleanText(dock.hint ?? "");
   if (width < 16) {
     if (hint && content.length < bodyBudget) content.push({ text: hint, role: "muted" });
     return { rows: content.map(row => fitLabel(row.text, width)), hits: [], refs: content.map(row => row.ref) };
