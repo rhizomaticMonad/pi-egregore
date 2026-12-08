@@ -164,6 +164,15 @@ function harness(mode = 'tui') {
   return { pi, ctx, entries, messages, forms, notices, widgets, tools, emit, call, callRaw, commands, shortcuts, settle, type(text: string) { editorText = text; }, branch(b: any[]) { branch = b; }, fail() { fail = true; } };
 }
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+/** The frame reads its motion preference once, when it mounts. Pin a still surface here rather
+ * than inheriting whatever another test file last left in the agent directory. */
+async function withStillAgent<T>(run: () => Promise<T>): Promise<T> {
+  const dir = mkdtempSync(join(tmpdir(), 'pi-ask-posted-still-')), previous = process.env.PI_CODING_AGENT_DIR;
+  writeFileSync(join(dir, 'pi-egregore.json'), JSON.stringify({ version: 1, motion: 'off' }));
+  process.env.PI_CODING_AGENT_DIR = dir;
+  try { return await run(); }
+  finally { if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = previous; }
+}
 test('inbox to sheet: a note goes in first, then choosing the option sends at once with one-based choices',async()=>{
   const h=harness();await h.emit('session_start');
   await h.call({op:'post',question:{...input,options:[{label:'Local'},{label:'Hosted'}],call:call('Hosted')}});
@@ -522,6 +531,7 @@ test('every waiting posted question is announced to transports, blocking or not,
 });
 
 test('the automatic offer starts on the summary in the composer place and collapse returns to it with the draft', async () => {
+  await withStillAgent(async () => {
   const h = harness(); await h.emit('session_start');
   await h.callRaw({ op: 'post', question: input });
   await tick();
@@ -554,4 +564,5 @@ test('the automatic offer starts on the summary in the composer place and collap
   assert.equal(q.state, 'awaiting', 'dismissing the summary sends nothing');
   assert.equal(q.draft.textBuffer, 'A local handoff', 'the draft survives the round trip');
   assert.equal(h.messages.length, 0);
+  });
 });
