@@ -9,10 +9,16 @@
  * whose children are the host's expandable sections, wraps its render, and
  * restores the exact render method on disposal. If the shape is absent or
  * changes, Pi's listing stays exactly as it was.
+ *
+ * The rail is the adapter's only layout change, so the adapter also owns the
+ * wrap it creates. Pi wraps a section body at the width it is handed and drops
+ * the body's indent on every continuation line, which left a wrapped extension
+ * list flush against the rail and under nothing. The adapter therefore asks for
+ * the listing unwrapped and lays each logical line out itself: the rail, then
+ * the line's own indent, repeated by any wrapped remainder.
  */
 
-import { stripVTControlCharacters } from "node:util";
-import { truncateToWidth } from "@earendil-works/pi-tui";
+import { stripTerminalSequences, sliceByColumn, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { resolveReceiver } from "./shapes.ts";
 
@@ -66,7 +72,7 @@ export function findStartupResources(reference: unknown): StartupResourceNode | 
     if (hasExpandableSection(node)) {
       try {
         const rows = node.render?.(80) ?? [];
-        if (rows.some(row => /^\s*\[(Context|Skills|Prompts|Extensions)\]/.test(stripVTControlCharacters(row)))) return node;
+        if (rows.some(row => /^\s*\[(Context|Skills|Prompts|Extensions)\]/.test(stripTerminalSequences(row)))) return node;
       } catch {
         // A throwing render is not the container we can safely wrap.
       }
@@ -80,35 +86,51 @@ export function findStartupResources(reference: unknown): StartupResourceNode | 
   return walk(root, 0);
 }
 
-/** One leading cell for every non-empty native row, matching Frame's place rail. */
-export function alignStartupRows(rows: string[]): string[] {
-  return rows.map(row => row.length > 0 ? ` ${row}` : row);
+/** Frame's place rail: one blank cell before every transcript and chrome row. */
+const RAIL = 1;
+
+/** Pi wraps at whatever width it is handed, so the adapter asks for a width that
+ *  keeps one row per logical line and does the wrapping itself. */
+const UNWRAPPED_WIDTH = 1 << 14;
+
+function isBlank(row: string): boolean {
+  return stripTerminalSequences(row).trim() === "";
 }
 
-/** `[MCP]` under the same rail and two-cell body indent as Pi's native sections. */
-export function mcpRows(servers: McpInventoryEntry[], theme: Theme, width: number): string[] {
+/** Lay the listing out on the shared rail: the rail, then each line's own indent,
+ *  and every wrapped remainder repeats that indent instead of starting under it. */
+export function railStartupRows(rows: string[], width: number): string[] {
   const cells = Math.max(1, Math.floor(width));
-  const rows = [truncateToWidth(` ${theme.fg("mdHeading", "[MCP]")}`, cells, "…")];
-  if (servers.length === 0) {
-    rows.push(truncateToWidth(`   ${theme.fg("dim", "none connected")}`, cells, "…"));
-    return rows;
-  }
-  for (const server of [...servers].sort((a, b) => a.name.localeCompare(b.name))) {
-    const detail = server.description?.trim() ? ` · ${server.description.trim()}` : "";
-    rows.push(truncateToWidth(`   ${theme.fg("dim", server.name + detail)}`, cells, "…"));
-  }
-  return rows;
+  return rows.flatMap(row => {
+    if (isBlank(row)) return [""];
+    const visible = stripTerminalSequences(row);
+    const indent = visible.length - visible.trimStart().length;
+    const lead = " ".repeat(Math.min(RAIL + indent, cells - 1));
+    const body = sliceByColumn(row, indent, Math.max(1, visibleWidth(row) - indent));
+    return wrapTextWithAnsi(body, Math.max(1, cells - RAIL - indent)).map(line => lead + line);
+  });
+}
+
+/** `[MCP]` in Pi's own section grammar: a header and one dim comma list of names.
+ *  A collapsed inventory names what is loaded; a server's description belongs to
+ *  `mcp.json` and the tools it exposes, not to this row. Pi omits an empty
+ *  section, so an unconfigured inventory draws nothing at all. */
+export function mcpSectionRows(servers: McpInventoryEntry[], theme: Theme): string[] {
+  const names = [...new Set(servers.map(server => server.name.trim()).filter(name => name.length > 0))].sort((a, b) => a.localeCompare(b));
+  if (names.length === 0) return [];
+  return [theme.fg("mdHeading", "[MCP]"), theme.fg("dim", `  ${names.join(", ")}`)];
 }
 
 /** Compose the native listing with the shared rail and the MCP section. */
 export function decorateStartupRows(rows: string[], servers: McpInventoryEntry[], theme: Theme, width: number): string[] {
-  const aligned = alignStartupRows(rows);
-  // Native sections end with a spacer. Keep that spacer below MCP rather than
-  // leaving a gap between the last native section and the new inventory.
-  while (aligned.length > 0 && stripVTControlCharacters(aligned.at(-1) ?? "").trim() === "") aligned.pop();
-  aligned.push(...mcpRows(servers, theme, width));
-  aligned.push("");
-  return aligned;
+  const mcp = mcpSectionRows(servers, theme);
+  if (mcp.length === 0) return railStartupRows(rows, width);
+  // Native sections end with a spacer. Keep one blank line above MCP as well as
+  // below it so the inventory reads as one more section, not an extension of the
+  // last one.
+  const native = [...rows];
+  while (native.length > 0 && isBlank(native.at(-1) ?? "")) native.pop();
+  return railStartupRows(native.length > 0 ? [...native, "", ...mcp, ""] : [...mcp, ""], width);
 }
 
 /**
@@ -133,7 +155,7 @@ export function installStartupResources(reference: unknown, options: StartupReso
     container = found;
     original = found.render;
     wrapper = function (this: StartupResourceNode, width: number): string[] {
-      const rows = original!.call(this, width);
+      const rows = original!.call(this, UNWRAPPED_WIDTH);
       if (!options.enabled()) return rows;
       return decorateStartupRows(rows, options.mcpServers(), options.theme(), width);
     };
