@@ -6,6 +6,8 @@ import { framePlacement, frameGlyphs, placeWidth, railRows, RAIL } from '../../l
 
 /** The Tasks panel is something you browse, so it uses the panel placement's lines. */
 const G = frameGlyphs(framePlacement('panel').weight);
+/** The browser mounts where Frame says a panel goes: full width at the composer edge. */
+export const TASK_PANEL_MOUNT = framePlacement('panel').custom;
 import { WORK_STATUS, planWord, workWord, waitingText, questionAttention } from './typography.ts';
 import { planInfo, selectedPlan, type PlanBook, type SavedPlan } from './book.ts';
 import { unresolved, type QuestionProjection } from 'pi-agent-contracts/posted';

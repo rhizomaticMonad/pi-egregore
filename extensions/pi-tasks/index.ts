@@ -14,7 +14,7 @@ import { ENTRY, STATUSES, progressText, taskOverview, openTaskList, changeFromPa
 import { questionAttentionSummary } from "./typography.ts";
 import { BOOK_ENTRY, COMPLETION_MS, emptyBook, migratePlan, restoreBook, mutateBook, selectedPlan, resultPlan, planInfo, bookContext, isPlanClosed,
   type PlanBook, type BookMutation } from "./book.ts";
-import { TaskPanel, type PanelResult, type PanelNavigation } from "./panel.ts";
+import { TaskPanel, TASK_PANEL_MOUNT, type PanelResult, type PanelNavigation } from "./panel.ts";
 
 import { POSTED, isQuestionSnapshot, unresolved, type QuestionSnapshot } from "pi-agent-contracts/posted";
 import { attentionDockRows } from "./attention-dock.ts";
@@ -439,7 +439,7 @@ export default function tasks(pi: ExtensionAPI) {
               get available() { return !!questions?.available; }, get fault() { return questions?.fault; }, records: questionRecords,
               open(q) { pi.events.emit(POSTED.open, { version: 1, sessionId: sessionId(), id: q.id, revision: q.revision }); },
             });
-          }, { overlay: true, overlayOptions: { width: "85%", maxHeight: "85%", anchor: "center" } });
+          }, { ...TASK_PANEL_MOUNT });
           } finally { pi.events.emit(POSTED.interaction, { version: 1, sessionId: context.sessionManager.getSessionId(), id: "pi-tasks:browser", active: false }); }
           panelTui = undefined;
           if (!result) break;

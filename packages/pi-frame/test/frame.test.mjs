@@ -261,9 +261,10 @@ test("placements give each kind of surface one weight, one mounting style and a 
   const { framePlacement, FRAME_PLACEMENTS } = await jiti.import(fileURLToPath(new URL("../index.js", import.meta.url)));
   assert.deepEqual(Object.keys(FRAME_PLACEMENTS), ["input", "panel", "dock", "transcript"]);
   assert.equal(framePlacement("panel").custom.overlay, true, "panels float over the transcript");
+  assert.deepEqual(framePlacement("panel").custom.overlayOptions, { anchor: "bottom-center", width: "100%", maxHeight: "85%" }, "panels share the composer edge");
   assert.equal(framePlacement("input").custom.overlay, undefined, "input surfaces take the composer's place");
   assert.equal(framePlacement("transcript").weight, "light");
-  assert.equal(framePlacement("input").rows(40), 19); assert.equal(framePlacement("panel").rows(40), 29);
+  assert.equal(framePlacement("input").rows(40), 19); assert.equal(framePlacement("panel").rows(40), 31);
   assert.equal(framePlacement("dock").rows(8), 4, "never fewer than four rows");
   assert.equal(framePlacement("unknown").share, FRAME_PLACEMENTS.panel.share);
 });

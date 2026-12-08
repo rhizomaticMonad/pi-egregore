@@ -1,6 +1,6 @@
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { matchesKey, Text, SelectList, wrapTextWithAnsi, truncateToWidth } from '@earendil-works/pi-tui';
-import { frameRows, placeWidth, railRows } from './frame.ts';
+import { frameRows, framePlacement, placeWidth, railRows } from './frame.ts';
 import { questionAccent } from './question-surface.ts';
 import { TabbedQuestions, type BatchUIResult, type QuestionDraft } from './batch-ui.ts';
 import { questionHeight, questionTheme, questionViewport, frameQuestion } from './question-surface.ts';
@@ -11,10 +11,10 @@ import { questionStatus } from 'pi-agent-contracts/posted';
 import type { PostedQuestion } from './posted-state.ts';
 import { CopyLines, appendCopyLines, forgetCopyProjection, projectCopyRows, rememberCopyProjection } from './copy.ts';
 
-/** Ask's posted overlays and the frame's own budget read one height cap. */
-const OVERLAY_MAX_HEIGHT = 0.85;
-const overlayMaxHeight: `${number}%` = `${Math.round(OVERLAY_MAX_HEIGHT * 100)}%`;
-const overlayRows = (tui: any) => Math.max(1, Math.floor((tui.terminal?.rows ?? 30) * OVERLAY_MAX_HEIGHT));
+/** Ask's posted overlays share Frame's panel mount: full place width at the composer edge,
+ * so the summary, inbox, sheet and outcome never jump to a different part of the terminal. */
+const PANEL_MOUNT = framePlacement('panel');
+const overlayRows = (tui: any) => Math.max(1, Math.floor((tui.terminal?.rows ?? 30) * PANEL_MOUNT.share));
 
 /** The inbox shares Ask's frame, appearance and native selection instead of Pi's generic dialog. */
 export async function postedInboxUI(ctx: ExtensionContext, questions: () => PostedQuestion[], bindClose: (close?: () => void) => void): Promise<string | undefined> {
@@ -51,7 +51,7 @@ export async function postedInboxUI(ctx: ExtensionContext, questions: () => Post
       invalidate() {signature="";},getHeaderLabel(){return 'Question inbox';},getMoreActions(){return [{label:'Close inbox',run:()=>done(undefined)}];},
     };
     return frameQuestion(component,palette,tui,{raised:true,maxRows:overlayRows(tui)});
-  },{overlay:true,overlayOptions:{width:'90%',maxHeight:overlayMaxHeight,anchor:'bottom-center'}}).finally(()=>bindClose(undefined));
+  },{ ...PANEL_MOUNT.custom }).finally(()=>bindClose(undefined));
 }
 
 export interface SheetQuestion {
@@ -74,25 +74,52 @@ export function fullContext(q: PostedQuestion, links: string[]): string {
     q.urgency === 'blocking' ? 'Only the stated boundary waits. Independent authorized work may continue.' : 'Can wait until this boundary needs the answer.'].filter(Boolean).join('\n\n');
 }
 
-/** Every waiting question in one sheet. Choosing an option continues; a lone question sends at once;
- * submitting leaves unanswered questions open with their drafts. Reuses Ask's editors and Review. */
-export async function postedSheetUI(ctx: ExtensionContext, sheet: SheetQuestion[], current: (index: number) => boolean,
-  bindClose: (close?: () => void) => void, initialTab = 0): Promise<{ result: BatchUIResult; drafts: QuestionDraft[]; activeIndex: number }> {
-  let drafts: QuestionDraft[] = [], activeIndex = initialTab;
-  const expanded = new Set<number>();
-  const details = (index: number) => {
-    const { question: q, links } = sheet[index]!;
-    const own = q.definition.details?.trim();
-    const context = expanded.has(index) ? fullContext(q, links()) : compactContext(q, links());
-    return [own, context].filter(Boolean).join('\n\n');
+/** The collapsed posted-question summary. Pi fixes an overlay's width when it opens, so the
+ * full-width rail is its own overlay and the answer sheet keeps its narrower column. Enter, a
+ * click or F2 opens the sheet with every draft intact; Escape closes without submitting. */
+async function postedRailUI(ctx: ExtensionContext, sheet: SheetQuestion[], bindClose: (close?: () => void) => void, activeIndex: number): Promise<boolean> {
+  const q = sheet[activeIndex]?.question;
+  const urgency = q?.urgency === 'blocking' ? q.taskIds.length ? 'Blocks linked work' : 'Blocks stated boundary' : 'Can wait';
+  const header = sheet.length > 1 ? `${urgency} · ${activeIndex + 1} of ${sheet.length}` : urgency;
+  const rail = {
+    focused: false,
+    invalidate() {},
+    render() { return []; },
+    handleInput() {},
+    getHeaderLabel: () => header,
+    getCollapsedSummary: () => sanitizeDisplayText(q?.definition.question ?? ''),
   };
-  const result = await ctx.ui.custom<BatchUIResult>((tui, theme, kb, done) => {
+  return ctx.ui.custom<boolean>((tui, theme, _kb, done) => {
+    bindClose(() => done(false));
+    return frameQuestion(rail, questionTheme(theme, savedAskAppearance()), tui, {
+      raised: true, maxRows: overlayRows(tui), startCollapsed: true,
+      onExpand: () => done(true), onDismiss: () => done(false),
+    });
+  }, { ...PANEL_MOUNT.custom }).finally(() => bindClose(undefined));
+}
+
+type SheetEvent = { kind: 'done'; result: BatchUIResult } | { kind: 'collapsed' };
+type SheetOutcome = SheetEvent & { drafts: QuestionDraft[]; activeIndex: number };
+
+/** One live answer sheet over the retained transcript. Collapsing closes it with the drafts and
+ * active question captured; the caller shows the rail and reopens the same sheet from there. */
+async function postedSheetOnce(ctx: ExtensionContext, sheet: SheetQuestion[], current: (index: number) => boolean,
+  bindClose: (close?: () => void) => void, initialTab: number, initialDrafts: (QuestionDraft | undefined)[],
+  expanded: Set<number>, details: (index: number) => string): Promise<SheetOutcome> {
+  let drafts = initialDrafts, activeIndex = initialTab;
+  const outcome = await ctx.ui.custom<SheetOutcome>((tui, theme, kb, done) => {
     let settled = false;
-    const finish = (result: BatchUIResult) => { if (settled) return; settled = true; drafts = form.captureDrafts(); activeIndex = form.activeIndex; done(result); };
+    const settle = (event: SheetEvent) => {
+      if (settled) return;
+      settled = true;
+      drafts = form.captureDrafts(); activeIndex = form.activeIndex;
+      done({ ...event, drafts, activeIndex } as SheetOutcome);
+    };
+    const finish = (result: BatchUIResult) => settle({ kind: 'done', result });
     const palette = questionTheme(theme, savedAskAppearance());
     const form = new TabbedQuestions(sheet.map((item, index) => ({ ...item.question.definition, details: details(index) })),
       questionViewport(tui, overlayRows(tui)), palette, kb, finish, ctx.cwd, undefined, true,
-      { quick: true, keepUnansweredOpen: true, initialTab, drafts: sheet.map(item => item.question.draft),
+      { quick: true, keepUnansweredOpen: true, initialTab, drafts: initialDrafts,
         ask: { label: 'Pause and ask first', prompt: 'What do you want to ask before answering?' } });
     // Closing a sheet is not a submission: every question keeps its draft.
     form.preserveDraftOnDismiss = true;
@@ -126,9 +153,36 @@ export async function postedSheetUI(ctx: ExtensionContext, sheet: SheetQuestion[
         ];
       },
     };
-    return frameQuestion(component, palette, tui, { raised: true, maxRows: overlayRows(tui) });
-  }, { overlay: true, overlayOptions: { width: '75%', minWidth: 56, maxHeight: overlayMaxHeight, anchor: 'bottom-center' } }).finally(() => bindClose(undefined));
-  return { result, drafts, activeIndex };
+    return frameQuestion(component, palette, tui, { raised: true, maxRows: overlayRows(tui), onCollapse: () => settle({ kind: 'collapsed' }) });
+  }, { ...PANEL_MOUNT.custom }).finally(() => bindClose(undefined));
+  return outcome;
+}
+
+/** Every waiting question in one sheet. Choosing an option continues; a lone question sends at once;
+ * submitting leaves unanswered questions open with their drafts. Reuses Ask's editors and Review.
+ * `startCollapsed` shows the full-width summary first (the automatic offer after a response), and
+ * collapsing the sheet returns to it with drafts and the active question kept. */
+export async function postedSheetUI(ctx: ExtensionContext, sheet: SheetQuestion[], current: (index: number) => boolean,
+  bindClose: (close?: () => void) => void, initialTab = 0, startCollapsed = false): Promise<{ result: BatchUIResult; drafts: (QuestionDraft | undefined)[]; activeIndex: number }> {
+  let drafts: (QuestionDraft | undefined)[] = sheet.map(item => item.question.draft);
+  let activeIndex = initialTab;
+  const expanded = new Set<number>();
+  const details = (index: number) => {
+    const { question: q, links } = sheet[index]!;
+    const own = q.definition.details?.trim();
+    const context = expanded.has(index) ? fullContext(q, links()) : compactContext(q, links());
+    return [own, context].filter(Boolean).join('\n\n');
+  };
+  for (;;) {
+    if (startCollapsed) {
+      const expand = await postedRailUI(ctx, sheet, bindClose, activeIndex);
+      if (!expand) return { result: null, drafts, activeIndex };
+      startCollapsed = false;
+    }
+    const outcome = await postedSheetOnce(ctx, sheet, current, bindClose, activeIndex, drafts, expanded, details);
+    if (outcome.kind === 'done') return { result: outcome.result, drafts: outcome.drafts, activeIndex: outcome.activeIndex };
+    drafts = outcome.drafts; activeIndex = outcome.activeIndex; startCollapsed = true;
+  }
 }
 export async function postedOutcomeUI(ctx: ExtensionContext, q: PostedQuestion, bindClose: (close?: () => void) => void) {
   await ctx.ui.custom<void>((tui, theme, _kb, done) => {
@@ -159,7 +213,7 @@ export async function postedOutcomeUI(ctx: ExtensionContext, q: PostedQuestion, 
       }, getHeaderLabel() { return questionStatus(q); }, invalidate() {},
     };
     return frameQuestion(component, palette, tui, { raised: true, maxRows: overlayRows(tui) });
-  }, { overlay: true, overlayOptions: { width: '75%', maxHeight: overlayMaxHeight, anchor: 'center' } }).finally(() => bindClose(undefined));
+  }, { ...PANEL_MOUNT.custom }).finally(() => bindClose(undefined));
 }
 export function questionEventCard(details: any, theme: any, expanded = false) {
   let revision = 0;

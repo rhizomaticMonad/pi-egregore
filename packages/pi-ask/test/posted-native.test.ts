@@ -38,7 +38,7 @@ for (const Renderer of [TuiMainScreen, TuiAltScreen]) {
     const task: any = { get focused() { return taskFocus; }, set focused(v: boolean) { taskFocus = v; }, render: (width: number) => ['Tasks → Questions · selected release question'.slice(0, width)], handleInput() {}, invalidate() {} };
     let taskHandle: any;
     try {
-      tui.start(); taskHandle = tui.showOverlay(task, { width: '85%', anchor: 'center' });
+      tui.start(); taskHandle = tui.showOverlay(task, { width: '100%', maxHeight: '85%', anchor: 'bottom-center' });
       let shell: any;
       const ctx: any = { cwd: process.cwd(), ui: { custom(make: any, options: any) {
         return new Promise(resolve => {

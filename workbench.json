@@ -65,7 +65,8 @@
     { "id": "tasks.dock", "owner": "tasks", "placement": "dock", "mount": "extensions/pi-tasks/index.ts", "fallback": "no dock when Tasks is off", "settings": ["pi-tasks.json"] },
     { "id": "tasks.panel", "owner": "tasks", "placement": "panel", "mount": "extensions/pi-tasks/panel.ts", "fallback": "command notification" },
     { "id": "ask.consult", "owner": "ask", "placement": "input", "mount": "packages/pi-ask/extensions/ask-user-question/standalone-ui.ts", "fallback": "tool error when the TUI is unavailable", "settings": ["pi-egregore.json", "pi-workspace.json", "pi-footer.json"] },
-    { "id": "ask.posted", "owner": "ask", "placement": "input", "mount": "packages/pi-ask/extensions/ask-user-question/posted-ui.ts", "fallback": "synchronous consult or /questions notification", "settings": ["pi-egregore.json"] },
+    { "id": "ask.posted", "owner": "ask", "placement": "input", "mount": "packages/pi-ask/extensions/ask-user-question/posted-ui.ts", "fallback": "synchronous consult or /questions notification", "settings": ["pi-egregore.json"], "test": "packages/pi-ask/test/posted.test.ts" },
+    { "id": "ask.dock", "owner": "ask", "placement": "dock", "mount": "packages/pi-ask/extensions/ask-user-question/posted.ts", "fallback": "no row when Tasks hosts attention; /questions lists every question" },
     { "id": "ask.events", "owner": "ask", "placement": "transcript", "mount": "packages/pi-ask/extensions/ask-user-question/question-history.ts", "fallback": "Pi's native custom entry/message" },
     { "id": "plan.dock", "owner": "plan-ledger", "placement": "dock", "mount": "personal/plan-ledger/dock.ts", "fallback": "footer status line", "settings": ["settings.json"] },
     { "id": "plan.inspector", "owner": "plan-ledger", "placement": "panel", "mount": "personal/plan-ledger/inspector.ts", "fallback": "one-line status" },
@@ -133,6 +134,7 @@
   ],
   "previews": [
     { "id": "ask", "source": "ops/dev/preview/ask.ts", "surface": "ask.consult" },
+    { "id": "ask-posted", "source": "ops/dev/preview/ask-posted.ts", "surface": "ask.posted" },
     { "id": "diff", "source": "ops/dev/preview/diff.ts", "surface": "diff.viewer" },
     { "id": "portal", "source": "ops/dev/preview/portal.ts", "surface": "portal.roster" },
     { "id": "tool-rail", "source": "ops/dev/preview/tool-rail.ts", "surface": "tasks.tool" }

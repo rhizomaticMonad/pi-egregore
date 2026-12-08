@@ -126,7 +126,7 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 		}
 		const mounted = dock.publish(dockSnapshot(view));
 		ui.setStatus(WIDGET_ID, undefined);
-		ui.setWidget(WIDGET_ID, mounted ? undefined : (planWidget(view) as never));
+		ui.setWidget(WIDGET_ID, mounted ? undefined : (planWidget(view) as never), { placement: "aboveEditor" });
 	}
 
 	/**

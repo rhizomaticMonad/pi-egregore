@@ -38,7 +38,7 @@ function setup(questions: QuestionDef[], rows = 40, fullscreen = false) {
 	const { tui, scrolled } = runtime(rows, fullscreen);
 	const results: unknown[] = [];
 	const form = new TabbedQuestions(questions, questionViewport(tui), theme, getKeybindings(), value => { results.push(value); });
-	const shell = frameQuestion(form, theme, tui, { motion: "off" });
+	const shell = frameQuestion(form, theme, tui);
 	shell.focused = true;
 	return { form, shell, scrolled, results, view: (width = 80) => sanitizeDisplayText(shell.render(width).join("\n")),
 		bare: (width = 80) => shell.render(width).map((row: string) => stripVTControlCharacters(row)) };
@@ -60,7 +60,7 @@ const plainTheme = { fg: (_role: string, text: string) => text, bg: (_role: stri
 function setupPlain(questions: QuestionDef[], rows = 40, fullscreen = false) {
 	const { tui, scrolled } = runtime(rows, fullscreen);
 	const form = new TabbedQuestions(questions, questionViewport(tui), plainTheme, getKeybindings(), () => {});
-	const shell = frameQuestion(form, plainTheme, tui, { motion: "off" });
+	const shell = frameQuestion(form, plainTheme, tui);
 	shell.focused = true;
 	return { form, shell, scrolled, view: (width = 80) => sanitizeDisplayText(shell.render(width).join("\n")),
 		bare: (width = 80) => shell.render(width).map((row: string) => stripVTControlCharacters(row)) };
@@ -89,7 +89,7 @@ const ansiTheme = { fg: (role: string, text: string) => role === "accent" ? `${p
 test("the free-answer box wears the accent frame", () => {
 	const tui = { terminal: { rows: 40 }, requestRender() {} };
 	const form = new TabbedQuestions([freeText], questionViewport(tui), ansiTheme, getKeybindings(), () => {});
-	const shell = frameQuestion(form, ansiTheme, tui, { motion: "off" });
+	const shell = frameQuestion(form, ansiTheme, tui);
 	shell.focused = true;
 	shell.handleInput("My whole answer");
 	const rows = form.render(80);
@@ -203,30 +203,26 @@ test("an empty askText form closes immediately and a draft one asks", async () =
 	assert.equal(await draftPending, null);
 });
 
-test("the collapsed frame keeps its controls, framed and centered", () => {
+test("the collapsed frame spans the place and carries the question it holds", () => {
 	const h = setupPlain([freeText, single]);
 	ensureExpanded(h.shell);
 	assert.match(h.bare()[0], / Collapse /, "an open panel names its corner action");
 	assert.deepEqual(click(h.shell, "Collapse"), { handled: true, focus: true });
 	const collapsed = h.shell.render(80);
-	assert.equal(collapsed.length, 3, "a collapsed panel is a small frame, not a one-line bar");
+	assert.equal(collapsed.length, 3, "a collapsed panel is a frame, not a one-line bar");
 	const rows = h.bare();
-	const pad = visibleWidth(rows[0]!.slice(0, rows[0]!.indexOf("┏")));
-	const frameWidth = visibleWidth(rows[0]!.trim());
-	assert.ok(pad > 0, "the frame does not hug the left edge");
-	assert.equal(pad, 1 + Math.floor((78 - frameWidth) / 2), "the frame is centered in the 2-narrower place, after the left rail");
 	assert.equal(rows[0]!.at(0), " ", "the left rail column stays blank");
 	assert.equal(rows[0]!.at(-1), " ", "the rail column stays blank for the host's scrollbar");
-	for (const part of ["Questions", "Esc dismiss", "Enter expand", "1 of 2", "F2 More"]) assert.ok(rows.join(" ").includes(part), part);
+	assert.equal(rows[0]!.indexOf("┏"), 1, "the frame starts at the place edge, not centered in it");
+	assert.equal(visibleWidth(rows[0]!.trimEnd()), 79, "the frame reaches the scrollbar rail");
+	for (const part of ["Questions", "Esc dismiss", "Enter expand", "1 of 2", "F2 More", "Why this one?"]) assert.ok(rows.join(" ").includes(part), part);
 	assert.match(rows[0]!, / Expand /, "the corner names what a click does");
 	assert.ok(!rows.join(" ").includes("Pin"), "the pin vocabulary is gone");
 	assert.ok(!rows.join(" ").includes("PgUp/PgDn scroll"), "no scroll hint without a scrollable host");
 	assert.ok(!collapsed[0]!.includes(CURSOR_MARKER), "the frame holds no editable field");
 	for (const row of rows) assert.equal(visibleWidth(row), 80, "every row keeps the terminal's width");
 
-	// The padding that centers the frame is inert; the frame itself reopens.
-	const inert = h.shell.handleMouse({ type: "click", button: "left", x: pad - 1, y: 1, width: 80, height: 3, screenX: 0, screenY: 0, shift: false, alt: false, ctrl: false });
-	assert.equal(inert, undefined, "the centered padding is not a target");
+	// The frame itself is the whole target; there is no inert padding beside it.
 	assert.deepEqual(click(h.shell, "Enter expand"), { handled: true, focus: true });
 	assert.ok(h.shell.render(80).length > 3, "clicking inside the frame reopens the panel");
 	assert.ok(h.shell.render(80).join("").includes(CURSOR_MARKER), "the cursor returns with the panel");
@@ -406,7 +402,7 @@ test("a real Pi screen writes the collapsed frame without leaking input markers"
 		moveBy() {}, hideCursor() {}, showCursor() {}, clearLine() {}, clearFromCursor() {}, clearScreen() {}, setTitle() {}, setProgress() {} };
 	const tui = new TuiMainScreen(terminal, false);
 	const form = new TabbedQuestions([freeText], tui, plain, getKeybindings(), () => {});
-	const shell = frameQuestion(form, plain, tui, { motion: "off" });
+	const shell = frameQuestion(form, plain, tui);
 	try {
 		tui.addChild(shell); tui.setFocus(shell);
 		tui.start();
@@ -426,88 +422,61 @@ test("a real Pi screen writes the collapsed frame without leaking input markers"
 	} finally { tui.stop(); }
 });
 
-/** A deterministic host clock: no sleeping, and the pending timer is observable. */
-function fakeClock() {
-	let time = 0;
-	const pending = new Set<() => void>();
-	const clock = {
-		now: () => time,
-		set(callback: () => void, _ms: number) { pending.add(callback); return callback; },
-		clear(handle: unknown) { pending.delete(handle as () => void); },
-	};
-	const advance = (ms: number) => { time += ms; const callbacks = [...pending]; pending.clear(); for (const callback of callbacks) callback(); };
-	return { clock, advance, pending };
-}
-function animated(questions: QuestionDef[], options: any = {}) {
-	const { clock, advance, pending } = fakeClock();
+test("the collapsed frame settles at once and cannot be moved by keys", () => {
+	const h = setupPlain([single, freeText]);
+	ensureExpanded(h.shell);
+	click(h.shell, "Collapse");
+	const collapsed = h.shell.render(100);
+	assert.equal(collapsed.length, 3, "the summary is a frame, not the panel");
+	h.shell.handleInput("A draft"); // Collapsed: editing keys are ignored.
+	assert.deepEqual(h.shell.render(100), collapsed, "no key changes the summary");
+	click(h.shell, "Expand");
+	assert.ok(h.shell.render(100).length > 3, "expansion is immediate");
+	h.shell.dispose();
+});
+
+test("a host-owned collapsed summary names its question and asks the host to expand", () => {
 	const tui: any = { terminal: { rows: 40 }, requestRender() {} };
-	const form = new TabbedQuestions(questions, questionViewport(tui), plainTheme, getKeybindings(), () => {});
-	const shell = frameQuestion(form, plainTheme, tui, { clock, ...options });
+	let expands = 0, dismisses = 0;
+	const rail = { focused: false, invalidate() {}, render: () => [], handleInput() {},
+		getHeaderLabel: () => "Can wait · 2 of 3", getCollapsedSummary: () => "Which release boundary?" };
+	const shell = frameQuestion(rail, plainTheme, tui, { startCollapsed: true,
+		onExpand: () => expands++, onDismiss: () => dismisses++ });
+	assert.equal(shell.render(80).length, 3);
+	const rows = shell.render(80).map((row: string) => sanitizeDisplayText(row));
+	assert.match(rows.join("\n"), /Which release boundary\?/);
+	assert.match(rows.join("\n"), /Can wait · 2 of 3/);
+	assert.match(rows.join("\n"), /F2 expand/);
+	shell.handleInput("typed");
+	assert.equal(rail.focused, false, "the summary holds no editor");
+	shell.handleInput("\r");
+	assert.equal(expands, 1, "Enter hands the surface to the host");
+	assert.equal(shell.render(80).length, 3, "the host's summary stays while the host opens its own surface");
+	shell.handleInput("\x1b");
+	assert.equal(dismisses, 1, "Escape dismisses instead of reopening a panel");
+});
+
+test("the collapsed summary wins the row over optional hints", () => {
+	const tui: any = { terminal: { rows: 40 }, requestRender() {}, scrollBy() {} };
+	const rail = { focused: false, invalidate() {}, render: () => [], handleInput() {},
+		getHeaderLabel: () => "Blocks stated boundary · 1 of 2",
+		getCollapsedSummary: () => "Keep the release handoff local, or send it to the studio?" };
+	const shell = frameQuestion(rail, plainTheme, tui, { startCollapsed: true, onExpand() {}, onDismiss() {} });
+	const text = sanitizeDisplayText(shell.render(80).join("\n"));
+	assert.match(text, /Keep the release handoff local/);
+	assert.match(text, /Enter expand/);
+	assert.doesNotMatch(text, /PgUp\/PgDn scroll/, "scrolling yields before the question is cut");
+});
+
+test("a host that owns the summary closes the panel through onCollapse", () => {
+	const tui: any = { terminal: { rows: 40 }, requestRender() {} };
+	let collapses = 0;
+	const form = new TabbedQuestions([single, freeText], questionViewport(tui), plainTheme, getKeybindings(), () => {});
+	const shell = frameQuestion(form, plainTheme, tui, { onCollapse: () => collapses++ });
 	shell.focused = true;
-	return { shell, advance, pending };
-}
-const collapsedOnce = () => {
-	const still = animated([single, freeText], { motion: "off" });
-	click(still.shell, "Collapse");
-	return still.shell.render(100);
-};
-
-test("collapsing moves the frame in one shot and settles without a loop", () => {
-	const { shell, advance, pending } = animated([single, freeText]);
 	click(shell, "Collapse");
-	assert.equal(shell.render(100).length, 3, "the motion never changes what the frame is");
-	assert.equal(stripVTControlCharacters(shell.render(100)[0]!).indexOf("┏"), 1, "it starts after the left rail");
-	assert.equal(pending.size, 1, "one timer drives the next frame");
-	advance(90);
-	const middle = shell.render(100)[0]!;
-	assert.ok(stripVTControlCharacters(middle).indexOf("┏") > 0, "the frame narrows onto its controls");
-	advance(120);
-	assert.equal(pending.size, 0, "the motion stops when it settles");
-	assert.deepEqual(shell.render(100), collapsedOnce(), "the settled frame is the still frame, to the cell");
-	shell.dispose();
-});
-
-test("expanding widens the frame before the panel returns", () => {
-	const { shell, advance, pending } = animated([single, freeText]);
-	click(shell, "Collapse");
-	advance(200);
-	click(shell, "Expand");
-	assert.equal(shell.render(100).length, 3, "the frame is what is drawn while it widens");
-	const start = stripVTControlCharacters(shell.render(100)[0]!).indexOf("┏");
-	assert.ok(start > 0, "it starts from its own width");
-	advance(90);
-	assert.ok(stripVTControlCharacters(shell.render(100)[0]!).indexOf("┏") < start, "it widens as it moves");
-	advance(120);
-	assert.ok(shell.render(100).length > 3, "the panel returns once the frame is wide");
-	assert.equal(pending.size, 0);
-	shell.dispose();
-});
-
-test("a key aimed at the panel finishes an expand at once instead of being swallowed", () => {
-	const { shell, pending } = animated([single, freeText]);
-	click(shell, "Collapse");
-	shell.handleInput("A draft"); // Collapsed: editing keys are ignored.
-	assert.equal(shell.render(100).length, 3);
-	click(shell, "Expand");
-	assert.equal(shell.render(100).length, 3);
-	shell.handleInput("x");
-	assert.ok(shell.render(100).length > 3, "the panel is back before the key is handled");
-	assert.equal(pending.size, 0, "the interrupted motion leaves no timer behind");
-	shell.dispose();
-});
-
-test("motion-off and dispose never leave a timer or a moving frame", () => {
-	const off = animated([single, freeText], { motion: "off" });
-	click(off.shell, "Collapse");
-	assert.equal(off.pending.size, 0, "no motion means no timer");
-	assert.deepEqual(off.shell.render(100), collapsedOnce(), "the still frame is the settled frame");
-	off.shell.dispose();
-
-	const disposed = animated([single]);
-	click(disposed.shell, "Collapse");
-	assert.equal(disposed.pending.size, 1);
-	disposed.shell.dispose();
-	assert.equal(disposed.pending.size, 0, "disposing clears the pending frame");
+	assert.equal(collapses, 1, "the frame asks its host to present the summary");
+	assert.ok(shell.render(80).length > 3, "the panel does not draw its own collapsed state");
 });
 
 test("the collapsed frame keeps whole labels and stays inside the width", () => {

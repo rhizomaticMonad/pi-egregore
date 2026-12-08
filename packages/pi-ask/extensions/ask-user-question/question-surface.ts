@@ -77,23 +77,8 @@ export function questionViewport(tui: any, maxRows?: number): any {
   });
 }
 
-/** Quiet while waiting for a person. One short, action-driven collapse transition; no idle loop. */
+/** Quiet while waiting for a person. No timer, animation loop, or changed answer semantics. */
 export interface MoreAction { label: string; key?: string; hint?: string; danger?: boolean; run?: () => void }
-
-/** The host clock for the one-shot collapse motion. Tests inject a controllable one. */
-export interface FrameClock {
-  now(): number;
-  set(callback: () => void, ms: number): unknown;
-  clear(handle: unknown): void;
-}
-const wallClock: FrameClock = {
-  now: () => Date.now(),
-  set: (callback, ms) => setTimeout(callback, ms),
-  clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-};
-/** Long enough to read as motion, short enough that a second press never waits on it. */
-const COLLAPSE_MS = 170;
-const COLLAPSE_TICK_MS = 16;
 
 export interface QuestionFrameOptions {
   /** Display-only appearance override; live frames read their own settings once. */
@@ -102,10 +87,14 @@ export interface QuestionFrameOptions {
   raised?: boolean;
   /** Host cap on the frame's rows, already reduced for the host's own overlay chrome. */
   maxRows?: number;
-  /** Host clock for the collapse motion; defaults to the wall clock. */
-  clock?: FrameClock;
-  /** Override the saved motion preference. Previews are always still. */
-  motion?: "on" | "off";
+  /** Start on the collapsed summary instead of the full panel. Previews still show the panel. */
+  startCollapsed?: boolean;
+  /** The collapsed frame is a summary, not the editor: this opens the host's full surface. */
+  onExpand?: () => void;
+  /** Escape on a host-owned collapsed summary dismisses it instead of reopening the panel. */
+  onDismiss?: () => void;
+  /** A host that presents the collapsed summary itself closes the panel through this. */
+  onCollapse?: () => void;
 }
 
 export function frameQuestion(component: any, theme: any, tui: any, options: QuestionFrameOptions = {}): any {
@@ -115,22 +104,15 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
   const density = saved.density;
   const raised = options.raised ?? false;
   const preview = options.appearance !== undefined;
-  const clock = options.clock ?? wallClock;
-  // A preview never animates, and a person's saved motion-off wins for live frames.
-  const motion = !preview && (options.motion ? options.motion === "on" : saved.motion !== "off");
   let disposed = false, framed = false, removedHeader = false;
   let copyRevision = 0;
   let menu: MoreAction[] | undefined, selected = 0, focused = false;
-  // A preview always shows the full panel and never reads or writes the live choice.
-  let expanded = true;
-  let transition: { direction: "collapse" | "expand"; startedAt: number } | undefined;
-  let ticker: unknown;
+  // A preview always shows the full panel; live frames may open on the summary.
+  let expanded = preview || options.startCollapsed !== true;
   /** The open frame's Collapse label; the collapsed frame's whole box is the Expand target. */
   let collapseHit: { x: number; width: number } | undefined;
   let boxHit: { x: number; width: number; height: number } | undefined;
-  const now = () => clock.now();
-  const panelShown = () => expanded && !transition;
-  const easeOut = (value: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, value)), 3);
+  const panelShown = () => expanded && !menu;
 
   /** One predicate for every frame control: a pending close confirmation is modal. */
   const confirmingDismiss = () => component.isConfirmingDismiss?.() === true;
@@ -142,26 +124,16 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
     return true;
   };
   const paint = () => { component.invalidate?.(); if (typeof tui.requestRender === "function") tui.requestRender(); };
-  const stopMotion = () => { if (ticker !== undefined) { clock.clear(ticker); ticker = undefined; } transition = undefined; };
-  const settle = () => { stopMotion(); component.focused = focused && !menu && expanded; paint(); };
-  const step = () => {
-    ticker = undefined;
-    if (!transition) return;
-    if (now() - transition.startedAt >= COLLAPSE_MS) { settle(); return; }
-    paint();
-    ticker = clock.set(step, COLLAPSE_TICK_MS);
-  };
-  const setExpanded = (value: boolean, animate = true) => {
+  const setExpanded = (value: boolean) => {
     if (expanded === value) return;
     // The pending confirmation is modal: its banner outranks every frame control.
     if (!value && confirmingDismiss()) return;
+    // A host that owns the collapsed presentation closes this panel and shows its own.
+    if (!value && options.onCollapse) { options.onCollapse(); return; }
     expanded = value;
-    stopMotion();
     // Focus belongs to the frame's mode: the panel cannot be edited until it returns.
-    component.focused = false;
-    if (animate && motion) transition = { direction: value ? "expand" : "collapse", startedAt: now() };
-    if (transition) step();
-    else settle();
+    component.focused = focused && !menu && expanded;
+    paint();
   };
   const closeMenu = () => { menu = undefined; component.focused = focused && panelShown(); component.invalidate?.(); tui.requestRender(); };
   const openMenu = () => {
@@ -191,12 +163,13 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
     rows.push(...wrapTextWithAnsi(theme.fg("accent", "↑↓ choose · Enter select · Esc back"), width));
     return rows;
   };
-  /** Control hints for the collapsed frame, in display order; `priority` decides what a narrow frame drops. */
+  /** Control hints for the collapsed frame, in display order; `priority` decides what a narrow frame drops.
+   * Opening the surface outranks the menu that can also open it, and scrolling yields first. */
   const collapsedHints = (): { label: string; role: string; priority: number }[] => [
     { label: "Esc dismiss", role: "error", priority: 3 },
-    { label: "Enter expand", role: appearance.hints, priority: 2 },
+    { label: "Enter expand", role: appearance.hints, priority: 4 },
     ...(typeof tui.scrollBy === "function" ? [{ label: "PgUp/PgDn scroll", role: appearance.hints, priority: 1 }] : []),
-    { label: "F2 More", role: appearance.hints, priority: 4 },
+    { label: options.onExpand ? "F2 expand" : "F2 More", role: appearance.hints, priority: 2 },
   ];
   /** Whole labels only: a truncated hint is not a control. */
   const packHints = (hints: ReturnType<typeof collapsedHints>, inner: number) => {
@@ -213,14 +186,16 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
     return { text: chosen.map(({ hint }) => theme.fg(hint.role, hint.label)).join(theme.fg("dim", " · ")), cells };
   };
   /**
-   * The panel's own frame shrunk onto the controls that remain, centered in the width the
-   * host gives. `progress` 0..1 drives the one-shot motion from the panel's width (0) to the
-   * frame's own width (1); without motion it is always 1.
+   * The collapsed frame is the question surface's own summary: it spans the place, so it ends
+   * where every other frame ends. Its content row carries the active question; the hints move
+   * to the lower rail when there is a summary to show.
    */
-  const collapsedFrame = (width: number, progress: number, growing = false): string[] => {
+  const collapsedFrame = (width: number): string[] => {
     const accent = questionAccent(theme);
-    const progressLabel = ` ${component.getHeaderLabel?.() ?? ""} `;
     const styleAccent = (text: string) => theme.style ? theme.style(text, { fg: accent, bold: true }) : theme.fg("accent", text);
+    const header = (component.getHeaderLabel?.() ?? "").trim();
+    const progressLabel = header ? ` ${header} ` : "";
+    const summary = (component.getCollapsedSummary?.() ?? "").replace(/\s+/g, " ").trim();
     const hints = collapsedHints();
     if (width < 20 || questionHeight(tui, options.maxRows) < 3) {
       // A tiny terminal keeps one clickable row instead of a frame whose labels cannot fit.
@@ -232,33 +207,37 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
       return [truncateToWidth(row + " ".repeat(Math.max(0, width - visibleWidth(row))), width)];
     }
     const title = ` ${appearance.title} `, expand = " Expand ";
-    const content = packHints(hints, Math.max(8, width - 4));
-    // Corners share the rail: each needs its label plus a rule, and the title must not crowd Expand.
-    const target = Math.min(width, Math.max(20, content.cells + 4,
-      Math.min(width, visibleWidth(title) + visibleWidth(expand) + 5), Math.min(width, visibleWidth(progressLabel) + 4)));
-    const boxWidth = Math.max(4, Math.round(growing
-      ? target + (width - target) * easeOut(progress)
-      : width - (width - target) * easeOut(progress)));
-    const inner = boxWidth - 4;
+    const inner = width - 4;
+    // The question is the summary; hints take what is left after it, not the other way round.
+    const reserve = summary ? Math.min(visibleWidth(summary), Math.floor(inner * 0.55)) : 0;
+    const packed = packHints(hints, Math.max(0, inner - reserve - (summary ? 2 : 0)));
+    const hintText = packed.text;
     const progressColor = appearance.labels === "matched" ? accent
       : theme.colors?.muted ? mixColors(accent, theme.colors.muted, .55) : accent;
     const slotFits = (label: string, other = "") => visibleWidth(label) + visibleWidth(other) + 1 <= inner;
     const corners: Record<string, string> = {};
     if (slotFits(title, expand)) corners[appearance.titlePosition] = styleAccent(title);
     if (slotFits(expand)) corners.topRight = styleAccent(expand);
-    if (progressLabel.trim() && slotFits(progressLabel)) {
+    if (progressLabel && slotFits(progressLabel)) {
       corners[appearance.progressPosition] = theme.style
         ? theme.style(progressLabel, { fg: progressColor, bold: true })
         : theme.fg(appearance.labels === "matched" ? "accent" : "muted", progressLabel);
     }
-    const centered = " ".repeat(Math.max(0, Math.floor((inner - content.cells) / 2))) + content.text;
-    const rows = frameRows({ theme, width: boxWidth, rows: [centered], inset: 1, color: accent, weight: "heavy", corners,
+    let content: string;
+    if (summary) {
+      // The question and its controls share the content row; whole hints yield first.
+      const room = Math.max(0, inner - packed.cells - (packed.cells ? 2 : 0));
+      const text = theme.fg("text", truncateToWidth(summary, room, "…"));
+      const gap = " ".repeat(Math.max(0, inner - visibleWidth(text) - packed.cells));
+      content = text + gap + hintText;
+    } else {
+      content = " ".repeat(Math.max(0, Math.floor((inner - packed.cells) / 2))) + hintText;
+    }
+    const rows = frameRows({ theme, width, rows: [content], inset: 1, color: accent, weight: "heavy", corners,
       surface: (text, cells) => surface(theme, text, cells, raised) });
-    // Center the frame itself; the padding around it is inert, so the box is the hit target.
-    const pad = Math.floor((width - boxWidth) / 2);
     // The shell pads every row with the place's left rail after this function.
-    boxHit = { x: RAIL + pad, width: boxWidth, height: rows.length };
-    return rows.map((row) => " ".repeat(pad) + row + " ".repeat(Math.max(0, width - pad - boxWidth)));
+    boxHit = { x: RAIL, width, height: rows.length };
+    return rows;
   };
 
   const shell: any = {
@@ -267,16 +246,23 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
     invalidate() { component.invalidate?.(); },
     handleInput(data: string) {
       if (disposed) return;
-      // A key aimed at the panel finishes an expand at once instead of being swallowed by motion.
-      if (transition?.direction === "expand") settle();
       // A pending confirmation owns the keyboard: the form decides every key, so no
       // frame control (F2, the menu, collapse) can run an action or hide the banner.
       if (confirmingDismiss()) { component.handleInput?.(data); return; }
       if (!expanded) {
         // The collapsed frame is display and navigation only; it never edits an answer.
-        if (matchesKey(data, Key.f2)) { setExpanded(true, false); openMenu(); return; }
-        if (matchesKey(data, Key.escape)) { setExpanded(true, false); component.handleInput?.("\x1b"); return; }
-        if (matchesKey(data, Key.enter) || matchesKey(data, Key.space)) { setExpanded(true); return; }
+        if (matchesKey(data, Key.f2)) {
+          if (options.onExpand) options.onExpand(); else { setExpanded(true); openMenu(); }
+          return;
+        }
+        if (matchesKey(data, Key.escape)) {
+          if (options.onExpand) { options.onDismiss?.(); return; }
+          setExpanded(true); component.handleInput?.("\x1b"); return;
+        }
+        if (matchesKey(data, Key.enter) || matchesKey(data, Key.space)) {
+          if (options.onExpand) options.onExpand(); else setExpanded(true);
+          return;
+        }
         if (matchesKey(data, Key.pageUp)) scrollTranscript(-pageLines());
         else if (matchesKey(data, Key.pageDown)) scrollTranscript(pageLines());
         return;
@@ -297,17 +283,15 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
     },
     handleMouse(event: any) {
       if (disposed) return;
-      // A pointer aimed at the panel finishes an expand at once instead of hitting the box.
-      if (transition?.direction === "expand") settle();
       // A pending close confirmation must not be hidden by collapsing the panel.
       const confirming = confirmingDismiss();
       if (!expanded) {
         if (event.type === "wheel") return scrollTranscript(event.wheelDelta ?? 0) ? { handled: true } : undefined;
         if (event.type !== "click" || event.button !== "left") return undefined;
-        // Only the frame itself is a target; the padding that centers it stays inert.
+        // The whole frame is the target: it spans the place, so there is no inert padding.
         const hit = boxHit;
         if (!hit || event.y < 0 || event.y >= hit.height || event.x < hit.x || event.x >= hit.x + hit.width) return undefined;
-        setExpanded(true);
+        if (options.onExpand) options.onExpand(); else setExpanded(true);
         return { handled: true, focus: true };
       }
       if (menu) return undefined;
@@ -319,7 +303,7 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
       if (!component.handleMouse) return undefined;
       return component.handleMouse(framed ? { ...event, x: event.x - 3, y: event.y - 1 + Number(removedHeader), width: Math.max(1, event.width - 5), height: Math.max(1, event.height - 2) } : event);
     },
-    dispose() { if (!disposed) { disposed = true; stopMotion(); forgetCopyProjection(shell); component.dispose?.(); } },
+    dispose() { if (!disposed) { disposed = true; forgetCopyProjection(shell); component.dispose?.(); } },
     render(width: number): string[] {
       if (width <= 0) { forgetCopyProjection(shell); return []; }
       // Ask's outermost frame: draw inside the place so the host's scrollbar has its column.
@@ -327,11 +311,10 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
       // on it, while drawing narrows by the rail.
       const box = width;
       width = placeWidth(width);
-      // Motion, or a preference not to animate it, never changes what these rows mean.
-      if (!expanded || transition?.direction === "expand") {
+      // The collapsed frame is the question's summary in the same place; nothing moves sideways.
+      if (!expanded) {
         collapseHit = undefined;
-        const progress = transition ? Math.min(1, Math.max(0, (now() - transition.startedAt) / COLLAPSE_MS)) : 1;
-        const rows = new CopyLines(...collapsedFrame(width, progress, transition?.direction === "expand"));
+        const rows = new CopyLines(...collapsedFrame(width));
         rows.mark(0, rows.length, "decoration");
         const painted = railRows(rows, box);
         return rememberCopyProjection(shell, box, painted,

@@ -7,6 +7,7 @@ import { TabbedQuestions } from '../extensions/ask-user-question/batch-ui.ts';
 import { POSTED, isTaskCatalogue } from 'pi-agent-contracts/posted';
 import { questionEventCard, answerCard, pauseCard } from '../extensions/ask-user-question/posted-ui.ts';
 import { sanitizeDisplayText } from '../extensions/ask-user-question/tui-primitives.ts';
+import { stripVTControlCharacters } from 'node:util';
 
 const input: PostedInput = { question: 'Keep this local?', urgency: 'blocking', why: 'Release scope belongs to you.', boundary: 'Publishing waits. Local checks can continue.' };
 const call = (option: string) => ({ option, why: 'It matches the stated need.', buys: 'A shorter later path.', reversible: true, confidence: 'high' as const, revisit: 'the need changes' });
@@ -289,7 +290,7 @@ test('native standalone posting returns immediately; overlay back keeps draft; e
   let opening = h.commands.get('questions').handler('q1', h.ctx); await tick();
   let f = h.forms.at(-1); assert.equal(f.options.overlay, true);
   assert.equal(f.options.overlayOptions.anchor, 'bottom-center', 'the panel stays at the bottom while the transcript scrolls');
-  assert.equal(f.options.overlayOptions.width, '75%');
+  assert.equal(f.options.overlayOptions.width, '100%', 'the sheet fills the place, not a narrower column');
   assert.equal(f.options.overlayOptions.maxHeight, '85%');
   assert.match(sanitizeDisplayText(f.component.render(100).join('\n')), /Standalone question|stated boundary/);
   f.component.handleInput('Keep it local'); f.component.handleInput('\x1b');
@@ -467,4 +468,41 @@ test('the answer card groups a sheet and labels each answer in accent, without d
   assert.deepEqual(painted.find(([, t]) => t === 'Answer'), ['accent', 'Answer']);
   // An older single-question message still renders.
   assert.match(answerCard({ label: 'You submitted a response', question: b.questions[0] }, theme).render(80).join('\n'), /Your answer\b/);
+});
+
+test('the automatic offer starts on the full-width summary and collapse returns to it with the draft', async () => {
+  const h = harness(); await h.emit('session_start');
+  await h.call({ op: 'post', question: input });
+  await h.emit('agent_end');
+  await tick();
+  assert.equal(h.forms.length, 1, 'the offer starts on one summary frame');
+  assert.equal(h.forms[0].options.overlayOptions.width, '100%', 'the summary reaches the terminal edge');
+  assert.equal(h.forms[0].options.overlayOptions.anchor, 'bottom-center');
+  const rail = sanitizeDisplayText(h.forms[0].component.render(90).join('\n'));
+  assert.match(rail, /Keep this local\?/);
+  assert.match(rail, /Blocks stated boundary/);
+  assert.match(rail, /Enter expand/);
+
+  h.forms[0].component.handleInput('\r');
+  await tick();
+  assert.equal(h.forms.length, 2, 'Enter opens the answer sheet');
+  assert.equal(h.forms[1].options.overlayOptions.width, '100%', 'the sheet shares the summary\'s place');
+  h.forms[1].component.handleInput('A local handoff');
+  const rows = h.forms[1].component.render(90).map((row: string) => stripVTControlCharacters(row));
+  const y = rows.findIndex((row: string) => row.includes('Collapse'));
+  assert.ok(y >= 0, 'the open sheet names its collapse corner');
+  h.forms[1].component.handleMouse({ type: 'click', button: 'left', x: rows[y].indexOf('Collapse'), y, width: 90, height: rows.length,
+    screenX: 0, screenY: 0, shift: false, alt: false, ctrl: false });
+  await tick();
+  assert.equal(h.forms.length, 3, 'collapsing returns to the summary');
+  assert.equal(h.forms[2].options.overlayOptions.width, '100%');
+  assert.match(sanitizeDisplayText(h.forms[2].component.render(90).join('\n')), /Keep this local\?/);
+  assert.doesNotMatch(sanitizeDisplayText(h.forms[2].component.render(90).join('\n')), /A local handoff/, 'the summary names the question, not the draft');
+
+  h.forms[2].component.handleInput('\x1b');
+  await tick();
+  const q = h.entries.filter(e => e.customType === POSTED_ENTRY).at(-1).data.questions[0];
+  assert.equal(q.state, 'awaiting', 'dismissing the summary sends nothing');
+  assert.equal(q.draft.textBuffer, 'A local handoff', 'the draft survives the round trip');
+  assert.equal(h.messages.length, 0);
 });

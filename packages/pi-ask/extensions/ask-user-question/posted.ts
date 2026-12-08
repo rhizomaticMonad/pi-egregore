@@ -52,7 +52,8 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
     const count = (state: string, urgency?: string) => open.filter(q=>q.state === state && (!urgency || q.urgency === urgency)).length;
     const attention = [[count('awaiting','blocking'),'needs you'],[count('awaiting','deferred'),'can wait'],[count('submitted'),'delivery pending'],[count('delivered'),'agent follow-up']].filter(([n])=>n).map(([n,label])=>`${n} ${label}`).join(' · ');
     ctx.ui.setWidget('pi-ask:posted', fault ? [`Question history unreadable · /questions · ${sanitizeDisplayText(fault)}`] :
-      !(catalogue?.attentionHosted ?? catalogue?.available) && open.length ? [`Questions · ${attention} · ${count('awaiting') ? `${ANSWER_SHORTCUT_LABEL} answer` : '/questions'}`] : undefined);
+      !(catalogue?.attentionHosted ?? catalogue?.available) && open.length ? [`Questions · ${attention} · ${count('awaiting') ? `${ANSWER_SHORTCUT_LABEL} answer` : '/questions'}`] : undefined,
+      { placement: 'aboveEditor' });
   };
   const publish = () => {
     if (!ctx) return;
@@ -135,8 +136,9 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
   };
   const waiting = () => book.questions.filter(q => q.state === 'awaiting').sort(sheetOrder);
   const responseFor = (answer: any): PostedResponse => ({ status: answer.skipped ? 'skipped' : 'answered', answers: [{ ...answer, questionIndex: 0 }] });
-  /** Open every waiting question as one sheet, starting at `request.id` when it is waiting. */
-  const open = async (request: Partial<QuestionOpen>) => {
+  /** Open every waiting question as one sheet, starting at `request.id` when it is waiting.
+   * `startCollapsed` shows the full-width summary first; explicit opens and Alt+A stay expanded. */
+  const open = async (request: Partial<QuestionOpen>, startCollapsed = false) => {
     if (!ctx || request.version !== 1 || request.sessionId !== sid()) return;
     if (fault) { ctx.ui.notify(`Ask: ${fault}`, 'warning'); return; }
     if (busy) { ctx.ui.notify('Questions are already open.', 'info'); return; }
@@ -165,7 +167,7 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
         };
         const sheet: SheetQuestion[] = views.map(q => ({ question: q, links: linkLines(q) }));
         const start = Math.max(0, asked ? views.findIndex(q => q.id === asked.id) : 0);
-        const { result, drafts, activeIndex } = await postedSheetUI(context, sheet, current, bindClose, start);
+        const { result, drafts, activeIndex } = await postedSheetUI(context, sheet, current, bindClose, start, startCollapsed);
         if (epoch !== openedEpoch) { context.ui.notify('Question/session changed. The stale response was not submitted.', 'warning'); return; }
         const submitted: PostedQuestion[] = [];
         let stale = 0;
@@ -223,7 +225,9 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
       context.ui.notify(`${fresh.length === 1 ? 'A question needs' : `${fresh.length} questions need`} your answer · ${ANSWER_SHORTCUT_LABEL}`, 'info');
       return;
     }
-    void open({ version: 1, sessionId: sid()!, id: fresh[0]!.id });
+    // The automatic offer starts on the summary so the last response stays readable; Enter,
+    // a click or F2 opens the full sheet, and Ask+K keeps the words `Alt+A answer` true.
+    void open({ version: 1, sessionId: sid()!, id: fresh[0]!.id }, true);
   };
   pi.registerTool({ name: 'question_queue', label: 'Questions', renderShell: 'self', executionMode: 'sequential', parameters: Params,
     description: 'Post a question the user can answer later, without pausing your other work. Link it to tasks with planId and taskIds; it shows at the top of the Tasks dock. The answer arrives as a message. Use consult instead when you cannot continue without the answer.',

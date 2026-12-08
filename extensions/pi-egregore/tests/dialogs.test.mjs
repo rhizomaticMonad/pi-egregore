@@ -59,7 +59,7 @@ test("terminal prompts default to the composer and text can opt into a centered 
   assert.equal(await askText(tuiCtx, "T"), "x");
   assert.equal(seen[0].overlay, undefined, "input placement: in place, not floating");
   assert.equal(await askText(tuiCtx, "T", "", { placement: "panel" }), "x");
-  assert.deepEqual(seen[1], { overlay: true, overlayOptions: { anchor: "center", width: "100%", maxHeight: "80%" } });
+  assert.deepEqual(seen[1], { overlay: true, overlayOptions: { anchor: "bottom-center", width: "100%", maxHeight: "85%" } });
   const rpc = { mode: "rpc", ui: { input: async () => "typed", select: async (_t, c) => c[1], confirm: async () => true } };
   assert.equal(await askText(rpc, "T"), "typed"); assert.equal(await askChoice(rpc, "T", ["a", "b"]), "b"); assert.equal(await askConfirm(rpc, "T"), true);
   assert.equal(await askChoice(tuiCtx, "T", []), undefined, "an empty list asks nothing");

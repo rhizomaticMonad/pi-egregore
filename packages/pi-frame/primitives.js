@@ -288,7 +288,7 @@ export function railRows(rows, width) {
  * mounting, focus and input. */
 export const FRAME_PLACEMENTS = Object.freeze({
   input: Object.freeze({ weight: "heavy", share: .55, custom: Object.freeze({}) }),
-  panel: Object.freeze({ weight: "heavy", share: .8, custom: Object.freeze({ overlay: true, overlayOptions: Object.freeze({ anchor: "center", width: "100%", maxHeight: "80%" }) }) }),
+  panel: Object.freeze({ weight: "heavy", share: .85, custom: Object.freeze({ overlay: true, overlayOptions: Object.freeze({ anchor: "bottom-center", width: "100%", maxHeight: "85%" }) }) }),
   dock: Object.freeze({ weight: "heavy", share: .25, custom: Object.freeze({}) }),
   transcript: Object.freeze({ weight: "light", share: 1, custom: Object.freeze({}) }),
 });

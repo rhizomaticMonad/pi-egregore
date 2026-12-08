@@ -30,13 +30,13 @@ Ask lets the agent bring you into a decision: a focused question when it can't c
 
 ### Answering posted questions
 
-- **One sheet.** `Alt+A`, a click on a dock question, or `/questions <id>` opens every waiting question as tabs, blocking ones first, starting on the one you picked.
+- **One sheet.** `Alt+A`, a click on a dock question, or `/questions <id>` opens every waiting question as tabs, blocking ones first, starting on the one you picked. The summary, inbox, sheet and outcome share one full-width composer panel, so moving between them never changes place.
 - **Choosing is answering.** Enter or a number on an option answers and moves to the next waiting question. A lone question sends immediately; with several, Review appears when they are all answered, or on `Ctrl+Enter`.
 - **Send what you have.** Review sends the answered and skipped questions; the rest stay open with their drafts. Closing the sheet keeps every draft and sends nothing.
 - **Choices first.** Under the question is one line saying what it is for and what waits. F2 → *Why this is asked* shows the reason, boundary and linked work.
 - **Pause and ask first.** `Ctrl+?` (or F2 → *Pause and ask first*) closes the sheet without answering or skipping anything. Your question reaches the agent with the whole waiting set and your drafts; the agent answers, then replaces or withdraws only the questions it changed. Reopen with `Alt+A` and everything is still waiting.
 - **Rework the set.** `Ctrl+R` (F2 → *Regenerate unanswered questions*) asks the agent to revise the waiting questions using your drafts and notes, without submitting an answer.
-- **It comes to you when it must.** When the agent stops with a new blocking question, the sheet opens on it once, unless you are typing a draft or another panel is open; then a notice points at `Alt+A`. Deferred questions wait in the dock.
+- **It comes to you as a summary when it must.** When the agent stops with a new blocking question, a full-width summary frame opens once with the question and what waits, so the last response stays readable. Enter, a click or F2 opens the answer sheet; Escape dismisses it and nothing is sent. It does not open this way while you are typing a draft or another panel is open; then a notice points at `Alt+A`. Deferred questions wait in the dock.
 - **One record.** The transcript shows a single *Your answer(s)* card: each question, a purple **Answer** label and what you chose. Delivery status lives in `/questions`.
 - **How often the agent asks** is yours to set: `/egregore` → Ask → Question frame → **How often to ask**. *Only when needed* asks when it is blocked or before something hard to undo. *Balanced* (the default) also asks at real forks and on taste, naming or scope. *Curious* also checks in at milestones.
 
@@ -84,7 +84,7 @@ The footer shows the keys that apply right now; F2 More lists everything else.
 
 **Pointer.** A click on a choice answers it (single-select) or toggles it (multi-select); a click on `+ Note` opens the note, and a click on a counted `N more` row pages the sheet. The wheel scrolls the region under the pointer: the whole sheet on a phone-sized terminal, the question or the choices on a roomy one.
 
-**Collapse.** The top-right **Collapse** label shrinks the panel to a small frame holding only its controls, centered in the panel's column so you can read the transcript; the frame's own **Expand** corner, a click anywhere on it, or Enter brings the panel back. The frame carries the question set's progress and never holds an editor, so it cannot answer for you. Collapsing is remembered until you expand, and expanding keeps later questions in the set open. One short transition marks the change; motion-off settings leave it still.
+**Collapse.** The top-right **Collapse** label shrinks the panel to a full-width summary frame holding only the active question, the set's progress and its controls, so you can read the transcript above it. The frame's own **Expand** corner, a click anywhere on it, or Enter brings the panel back. It never holds an editor, so it cannot answer for you. From the automatic offer, collapsing returns to the same summary with your drafts and active question kept; F2 → *Collapse to compact box* does the same by keyboard. Explicit `Alt+A` and `/questions` opens start on the sheet itself.
 
 ## Tool parameters
 

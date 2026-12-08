@@ -617,6 +617,11 @@ export class TabbedQuestions {
 		return this.reviewing ? "Review" : `${this.activeTab + 1} of ${this.tabs.length}`;
 	}
 
+	/** The collapsed summary names the question it is holding, not the editor's state. */
+	getCollapsedSummary(): string {
+		return this.reviewing ? "Review your answers" : this.questions[this.activeTab]?.question ?? "";
+	}
+
 	invalidate(): void {
 		this.cachedWidth = undefined;
 		this.cachedRows = undefined;

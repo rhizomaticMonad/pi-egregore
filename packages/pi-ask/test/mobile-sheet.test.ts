@@ -29,7 +29,7 @@ function batch(rows: number, questions: QuestionDef[], options: any = {}) {
 	const results: any[] = [];
 	const tui = { terminal: { rows }, requestRender() {} };
 	const form = new TabbedQuestions(questions, questionViewport(tui), theme, getKeybindings(), value => results.push(value), process.cwd(), undefined, true, options);
-	const shell = frameQuestion(form, theme, tui, { motion: "off" });
+	const shell = frameQuestion(form, theme, tui);
 	shell.focused = true;
 	return { form, shell, results, render: (width = 48) => plain(shell.render(width)) };
 }

@@ -41,6 +41,8 @@ Every new surface declares one of Frame's placements before choosing a frame, co
 
 `chrome` is not a licence to redesign Pi. It is the narrow category for a guarded adapter with a native fallback, such as the startup resource inventory. Anything that wants the person's input is `input`, even if it is drawn as a panel.
 
+`panel` mounts full width at the composer edge (`bottom-center`, 85%); it never floats centered over the transcript. An `input` drawn as an overlay shares that mount. An `input` that replaces the editor keeps the composer's place.
+
 No surface may invent a fifth placement, float in an unowned corner, or take a full screen for a one-line choice.
 
 ### 3. One rail, one left edge

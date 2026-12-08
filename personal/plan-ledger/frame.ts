@@ -442,8 +442,8 @@ export const FRAME_PLACEMENTS: Readonly<Record<FramePlacementKind, { weight: Fra
 	input: Object.freeze({ weight: "heavy" as const, share: 0.55, custom: Object.freeze({}) }),
 	panel: Object.freeze({
 		weight: "heavy" as const,
-		share: 0.8,
-		custom: Object.freeze({ overlay: true, overlayOptions: Object.freeze({ anchor: "center", width: "100%", maxHeight: "80%" }) }),
+		share: 0.85,
+		custom: Object.freeze({ overlay: true, overlayOptions: Object.freeze({ anchor: "bottom-center", width: "100%", maxHeight: "85%" }) }),
 	}),
 	dock: Object.freeze({ weight: "heavy" as const, share: 0.25, custom: Object.freeze({}) }),
 	transcript: Object.freeze({ weight: "light" as const, share: 1, custom: Object.freeze({}) }),

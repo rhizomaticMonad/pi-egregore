@@ -133,7 +133,7 @@ test("real framed Ask copies prompt, draft blanks, literals and note while mixed
   });
 });
 
-test("real posted Ask overlay honors column offsets, row-local drift, resize and native fallback", async () => {
+test("real posted Ask overlay shares the composer edge, honors row-local drift, resize and native fallback", async () => {
   await withEmptyAgentDir(async () => {
     const f = fixture();
     const q = postQuestion(emptyPostedBook(), {
@@ -152,7 +152,8 @@ test("real posted Ask overlay honors column offsets, row-local drift, resize and
     try {
       f.paint();
       let layout = overlayLayout(f.tui, shell);
-      assert.ok(layout.col > 0, "posted overlay is horizontally inset");
+      assert.equal(layout.col, 0, "the posted overlay shares the composer edge");
+      assert.equal(layout.width, f.terminal.columns, "the posted overlay fills the terminal width");
       const selectOverlay = (reverse = false) => {
         layout = overlayLayout(f.tui, shell);
         return f.select(layout.row, layout.col, layout.row + layout.height - 1, layout.col + layout.width, reverse);
@@ -245,7 +246,7 @@ test("real Tasks panel overlay copies work rows but not rails or action bar", ()
     op: "task", planId: "p1", mutation: { op: "update", id: "t1", changes: { status: "active" } },
   }, "agent", 2000);
   const panel = new TaskPanel(f.tui, theme, () => book, () => undefined, () => {}, { showDone: true });
-  const handle = f.tui.showOverlay(panel, { width: "85%", maxHeight: "85%", anchor: "center" });
+  const handle = f.tui.showOverlay(panel, { width: "100%", maxHeight: "85%", anchor: "bottom-center" });
   try {
     f.paint();
     const selectPanel = (reverse = false) => {
