@@ -38,6 +38,12 @@ export interface TabbedQuestionsOptions {
 	ask?: { label: string; prompt: string };
 }
 
+/** The sheet's one interaction mode. Exactly one owns the keyboard, so "note
+ * focused" and "custom answer focused" cannot both be true. Asking for
+ * clarification is a nested overlay, not a peer: it keeps the underlying mode and
+ * its draft, and Escape returns the keyboard there. */
+type SheetMode = "answer" | "note" | "custom" | "review";
+
 export class TabbedQuestions {
 	private questions: QuestionDef[];
 	private tabs: TabState[];
@@ -48,7 +54,6 @@ export class TabbedQuestions {
 	private cachedWidth?: number;
 	private cachedRows?: number;
 	private cachedLines?: string[];
-	private editMode: boolean;
 	private editor: any;
 	private choiceList: WrappedChoiceList | null;
 	private selected: Map<string, AskAnswer>;
@@ -56,7 +61,6 @@ export class TabbedQuestions {
 	private otherEditor: ReturnType<typeof createQuestionEditor>;
 	private _focused: boolean;
 	private noteEditor: ReturnType<typeof createNoteEditor>;
-	private noteFocused: boolean;
 	/** The form's height before the note opened; the note scrolls inside it rather than moving the screen. */
 	private noteBaseRows?: number;
 	private noteBaseWidth = 0;
@@ -67,7 +71,6 @@ export class TabbedQuestions {
 	private advanceListener?: () => void;
 	private keybindings: KeybindingsManager;
 	private tabChoiceLists: Map<number, WrappedChoiceList>;
-	private reviewing: boolean;
 	private partialReview: boolean;
 	private reviewScroll: number;
 	/** First visible question row; the prompt keeps its own counted window. */
@@ -89,7 +92,14 @@ export class TabbedQuestions {
 	private reviewEditDigits: string;
 	private feedback: string;
 	private clarificationEditor: ReturnType<typeof createQuestionEditor>;
-	private clarificationMode: boolean;
+	/** The one interaction mode; `clarifying` overlays it without replacing it. */
+	private mode: SheetMode = "answer";
+	private clarifying = false;
+	private get editMode(): boolean { return this.mode === "custom"; }
+	private get noteFocused(): boolean { return this.mode === "note"; }
+	private get reviewing(): boolean { return this.mode === "review"; }
+	private get clarificationMode(): boolean { return this.clarifying; }
+	private setMode(mode: SheetMode): void { this.mode = mode; }
 
 	constructor(
 		questions: QuestionDef[],
@@ -108,21 +118,18 @@ export class TabbedQuestions {
 		this.keybindings = keybindings;
 		this.done = done;
 		this.activeTab = 0;
-		this.editMode = false;
 		this._focused = false;
 		this.selected = new Map();
 		this.otherText = "";
 		this.choiceList = null;
 		this.tabChoiceLists = new Map();
-		this.reviewing = false;
 		this.partialReview = false;
 		this.reviewScroll = 0;
 		this.reviewEditDigits = "";
 		this.feedback = "";
-		this.clarificationMode = false;
 		this.clarificationEditor = createQuestionEditor(tui, theme, undefined, cwd);
 		if (draft?.clarificationText) this.clarificationEditor.setText(draft.clarificationText);
-		this.clarificationMode = draft?.clarificationMode === true;
+		this.clarifying = draft?.clarificationMode === true;
 
 		this.otherEditor = createQuestionEditor(tui, theme, undefined, cwd);
 		this.otherEditor.onSubmit = (value: string) => {
@@ -144,7 +151,7 @@ export class TabbedQuestions {
 				this.selected = new Map();
 				this.selected.set("other", answer);
 				tab.selected = new Map(this.selected);
-				this.editMode = false;
+				this.setMode("answer");
 				this.otherEditor.focused = false;
 				this.invalidate();
 				tui.requestRender();
@@ -152,7 +159,7 @@ export class TabbedQuestions {
 				return;
 			}
 			this.selected.set("other", { type: "other" as const, label: trimmed, value: trimmed });
-			this.editMode = false;
+			this.setMode("answer");
 			this.otherEditor.focused = false;
 			this.syncMultiSelectState();
 			this.invalidate();
@@ -162,7 +169,6 @@ export class TabbedQuestions {
 		this.editor = createQuestionEditor(tui, theme, undefined, cwd);
 
 		this.noteEditor = createNoteEditor(tui, theme, cwd);
-		this.noteFocused = false;
 		this.dismissConfirm = false;
 		// The custom "Something else" editor is capped; the note's cap follows the room
 		// the layout gives it, and the answer editor is never capped.
@@ -197,7 +203,7 @@ export class TabbedQuestions {
 		const initialDraft = options.drafts?.[this.activeTab];
 		if (initialDraft?.clarificationText) {
 			this.clarificationEditor.setText(initialDraft.clarificationText);
-			this.clarificationMode = initialDraft.clarificationMode === true;
+			this.clarifying = initialDraft.clarificationMode === true;
 		}
 
 		// Prepare active tab
@@ -322,14 +328,13 @@ export class TabbedQuestions {
 	private openNote(): void {
 		if (this.editMode) {
 			this.saveOtherDraft();
-			this.editMode = false;
 			this.otherEditor.focused = false;
 		} else {
 			this.syncAnswerFromTab();
 		}
 		this.editor.focused = false;
 		this.noteEditor.setText(this.getActiveTab().note);
-		this.noteFocused = true;
+		this.setMode("note");
 		this.noteEditor.focused = this._focused;
 		this.invalidate();
 		this.tui.requestRender();
@@ -348,7 +353,7 @@ export class TabbedQuestions {
 
 	private focusAnswer(): void {
 		if (this.noteFocused) this.getActiveTab().note = this.noteEditor.getExpandedText();
-		this.noteFocused = false;
+		this.setMode("answer");
 		this.noteEditor.focused = false;
 		const tab = this.getActiveTab();
 		if (tab.mode === "text") this.editor.focused = this._focused && !tab.skipped;
@@ -391,13 +396,11 @@ export class TabbedQuestions {
 			if (this.editMode) this.preserveOtherDraft();
 			this.syncAnswerFromTab();
 		}
-		this.reviewing = false;
 		this.partialReview = false;
 		this.activeTab = index;
 		this.promptScroll = 0;
 		this.promptMaxScroll = 0;
-		this.editMode = false;
-		this.noteFocused = false;
+		this.setMode("answer");
 		this.otherEditor.focused = false;
 		this.editor.focused = false;
 		this.noteEditor.focused = false;
@@ -514,8 +517,7 @@ export class TabbedQuestions {
 		else this.syncAnswerFromTab();
 		tab.note = this.noteEditor.getExpandedText();
 		tab.skipped = true;
-		this.editMode = false;
-		this.noteFocused = false;
+		this.setMode("answer");
 		this.otherEditor.focused = false;
 		this.noteEditor.focused = false;
 		this.editor.focused = false;
@@ -566,8 +568,7 @@ export class TabbedQuestions {
 				const tab = this.tabs[i];
 				if (!this.isAnswered(tab) && !tab.skipped) {
 					this.activeTab = i;
-					this.editMode = false;
-					this.noteFocused = false;
+					this.setMode("answer");
 					this.otherEditor.focused = false;
 					this.noteEditor.focused = false;
 					this.prepareActiveTab();
@@ -578,13 +579,11 @@ export class TabbedQuestions {
 				}
 			}
 		}
-		this.reviewing = true;
+		this.setMode("review");
 		this.feedback = "";
 		this.partialReview = this.tabs.some((tab) => !tab.skipped && !this.isAnswered(tab));
 		this.reviewScroll = 0;
 		this.reviewEditDigits = "";
-		this.editMode = false;
-		this.noteFocused = false;
 		this.otherEditor.focused = false;
 		this.noteEditor.focused = false;
 		this.editor.focused = false;
@@ -664,7 +663,7 @@ export class TabbedQuestions {
 		}
 		if (this.clarificationMode) {
 			if (matchesKey(data, Key.escape)) {
-				this.clarificationMode = false;
+				this.clarifying = false;
 				this.clarificationEditor.focused = false;
 				if (this.editMode) this.otherEditor.focused = this._focused;
 				else if (this.noteFocused) this.noteEditor.focused = this._focused;
@@ -675,7 +674,7 @@ export class TabbedQuestions {
 				if (!clarification) this.feedback = "Question required.";
 				else {
 					// The question travels in the result; reopening must not restore a sent ask as a draft.
-					this.clarificationMode = false;
+					this.clarifying = false;
 					this.clarificationEditor.setText("");
 					this.clarificationEditor.focused = false;
 					return this.done({ action: "clarification", clarification, answers: this.clarificationSnapshot(), activeQuestionIndex: this.activeTab });
@@ -689,7 +688,7 @@ export class TabbedQuestions {
 		if (isAskAgentKey(data) && !this.reviewing) {
 			if (this.editMode) this.preserveOtherDraft();
 			else this.syncAnswerFromTab();
-			this.clarificationMode = true;
+			this.clarifying = true;
 			this.otherEditor.focused = false;
 			this.noteEditor.focused = false;
 			this.editor.focused = false;
@@ -784,7 +783,7 @@ export class TabbedQuestions {
 			}
 			if (matchesKey(data, Key.escape)) {
 				this.preserveOtherDraft();
-				this.editMode = false;
+				this.setMode("answer");
 				this.otherEditor.focused = false;
 				this.tabChoiceLists.get(this.activeTab)?.resetOptionScroll();
 				this.invalidate();
@@ -999,7 +998,7 @@ export class TabbedQuestions {
 			tab.selected = new Map();
 			this.selected = new Map();
 		}
-		this.editMode = true;
+		this.setMode("custom");
 		this.otherEditor.setText(this.otherText);
 		this.otherEditor.focused = this._focused;
 		this.invalidate();
