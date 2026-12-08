@@ -84,7 +84,7 @@ export class ComposerEditor extends CustomEditor {
     const theme = this.ctx().ui.theme;
     return top ? composerMessageRail(theme, width, this.homeState, this.now(),
       this.ctx().sessionManager.getSessionName?.() ?? "Untitled session", hint)
-      : composerBottomRail(theme, width, this.homeState, this.ctx(), "", this.hiddenBelow ? hint : "");
+      : composerBottomRail(theme, width, this.homeState, this.ctx(), this.hiddenBelow ? hint : "");
   }
   override render(width: number): string[] {
     forgetCopyProjection(this);

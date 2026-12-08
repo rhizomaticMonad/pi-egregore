@@ -1,6 +1,6 @@
 # 0001: One source repository, separate runtime owners
 
-**Status:** Accepted. The context/decision/consequences below record the initial source-import increment, not current installation state. Private suite packaging was implemented; a separately authorized live switch and later cleanup followed. See [later migration](../MIGRATION.md). The initial no-live-change boundary is preserved below as history.
+**Status:** Accepted. The context/decision/consequences below record the initial source-import increment, not current installation state. Private suite packaging was implemented; a separately authorized live switch and later cleanup followed. See the later migration record (since deleted). The initial no-live-change boundary is preserved below as history.
 
 ## Context
 

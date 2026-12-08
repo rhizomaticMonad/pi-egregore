@@ -149,5 +149,3 @@ pi install "$HOME/.pi/workspaces/pi-vim"
 ```
 
 This requires access to that repository and changes personal package declarations. Egregore can operate without Vim; root integration tests use the checkout's pinned development dependency instead. The optional commands above are source-documented transfer paths, not a fresh remote-install test.
-
-For the current maintainer installation and historical backup limitations, see [migration](MIGRATION.md). Do not execute its historical rollback unchanged.

@@ -6,28 +6,13 @@ import { test } from "node:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { hostModules } from "./host-modules.mjs";
 
 const checkout = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const registry = JSON.parse(readFileSync(join(checkout, "workbench.json"), "utf8"));
 const PLACEMENTS = new Set(["input", "panel", "dock", "transcript", "chrome"]);
 const OWNER_IDS = new Set(registry.owners.map((owner) => owner.id));
 const TOOL_SHELLS = new Set(["self", "custom", "native"]);
-
-/**
- * Prefer the checkout's installed host (the same packages the tests import),
- * then the project-local host override, then the deployed Pi install. This keeps
- * the audit runnable in a packed checkout and on a machine using a release.
- */
-function hostModules() {
-  const checkoutHost = join(checkout, "node_modules");
-  if (existsSync(join(checkoutHost, "@earendil-works/pi-coding-agent/dist/index.js"))) return checkoutHost;
-  const override = process.env.PI_WORKBENCH_HOST_MODULES || process.env.PI_EGREGORE_HOST_MODULES || process.env.PI_HOME_HOST_MODULES;
-  if (override) return override;
-  const install = join(process.env.HOME || process.env.USERPROFILE || "", ".pi", "agent", "install");
-  const current = join(install, "current-version");
-  assert.ok(existsSync(current), "workbench audit needs a Pi host: install dependencies or set PI_WORKBENCH_HOST_MODULES");
-  return join(install, "releases", readFileSync(current, "utf8").trim(), "node_modules");
-}
 
 const host = hostModules();
 const { loadExtensions } = await import(pathToFileURL(join(host, "@earendil-works/pi-coding-agent/dist/core/extensions/loader.js")).href);

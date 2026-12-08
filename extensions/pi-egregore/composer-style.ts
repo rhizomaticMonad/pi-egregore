@@ -117,8 +117,7 @@ export function composerSurface(theme: Theme, text: string, width: number, _inpu
 }
 
 export function composerBottomRail(theme: Theme, width: number, egregore: EgregoreState,
-  context: { cwd?: string; model?: { name?: string; id?: string } }, mode = "", nativeHint = ""): string {
-  egregore.appearanceMode = mode;
+  context: { cwd?: string; model?: { name?: string; id?: string } }, nativeHint = ""): string {
   if (egregore.layout?.appearance) return composerSurface(theme, appearanceRow(theme, width, egregore, "bottom", Date.now(), nativeHint), width);
   const border = appearanceBorder(theme, egregore);
   const icons = egregore.layout?.icons === "plain" ? "plain" : "nerd";
@@ -127,16 +126,17 @@ export function composerBottomRail(theme: Theme, width: number, egregore: Egrego
     ? quietFrameLabel(theme, ` ${icons === "plain" ? "" : `${COMPOSER_ICONS.directory} `}${homePath(context.cwd || "")} `, border) : "";
   const model = meta && egregore.layout?.model !== "off" ? clean(context.model?.name || context.model?.id || "no model") : "";
   const thinking = egregore.layout?.thinking !== "off" ? clean(egregore.thinkingLevel?.() ?? "") : "";
-  // Reserve the right half around a centered Vim label. Shorten the model first
-  // so the level is not silently clipped when a provider has a long model name.
+  // Shorten the model first so the thinking level is not silently clipped when a
+  // provider has a long model name. The rail carries no centred label: the Vim
+  // mode belongs to the editor that owns it and to the optional `vim` element.
   const level = thinking;
-  const available = Math.max(0, Math.floor(width / 2) - Math.ceil(visibleWidth(mode ? ` ${clean(mode)} ` : "") / 2) - 2);
+  const available = Math.max(0, Math.floor(width / 2) - 2);
   const modelName = model ? fitLabel(model, Math.max(0, available - visibleWidth(level) - (level ? 5 : 2))) : "";
   const detail = [modelName, level].filter(Boolean).join(" · ");
   const right = nativeHint || (detail ? modelName
     ? theme.style(` ${modelName} `, { fg: border }) + (level ? quietFrameLabel(theme, `· ${level} `, border) : "")
     : quietFrameLabel(theme, ` ${level} `, border) : "");
-  const center = mode ? theme.style(` ${clean(mode)} `, { fg: border, bold: true }) : "";
+  const center = "";
   return composerRail(theme, width, left, right, false, border, center, COMPOSER_WEIGHT);
 }
 

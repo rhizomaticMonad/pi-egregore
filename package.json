@@ -41,8 +41,6 @@
     "docs/INSTALL.md",
     "docs/TRY-PREVIEW.md",
     "docs/decisions/0001-one-repo-separate-owners.md",
-    "docs/decisions/0002-calm-core-redesign.md",
-    "docs/redesign/*.md",
     "extensions/pi-tasks/README.md",
     "README.md",
     "CONTRIBUTING.md",
@@ -51,7 +49,6 @@
     "ops/dev/README.md",
     "ops/sync/README.md",
     "docs/ACCEPTANCE.md",
-    "docs/MIGRATION.md",
     "docs/SURFACES.md",
     "docs/POSITIONING.md"
   ],
@@ -63,7 +60,7 @@
     ]
   },
   "egregoreSync": {
-    "requiredCommands": ["egregore", "composer", "tasks", "questions", "btw", "aside", "paths", "recaps", "sid", "context", "diff", "plan", "portal", "recall", "textme"]
+    "requiredCommands": ["egregore", "composer", "tasks", "questions", "btw", "aside", "paths", "recaps"]
   },
   "dependencies": {
     "pi-agent-contracts": "0.1.0",
@@ -91,7 +88,7 @@
     "dev": "bash ops/dev/pi",
     "test:frame": "node --test packages/pi-frame/test/*.test.mjs",
     "test:contracts": "node --test packages/pi-agent-contracts/test/*.test.mjs",
-    "test:ask": "node --test packages/pi-ask/test/host.test.mjs packages/pi-ask/test/waiting-status.test.ts",
+    "test:ask": "node --import jiti/register --test packages/pi-ask/test/*.test.ts",
     "test:egregore": "node --test extensions/pi-egregore/tests/*.test.mjs",
     "test:tasks": "node --test extensions/pi-tasks/tests/*.test.mjs",
     "test:examples": "node --test examples/minimal-plan-dock/test.mjs",
@@ -101,7 +98,7 @@
     "test:harness": "node --test eval/harness/*.test.mjs",
     "test:ledger": "node personal/plan-ledger/test/run.mjs && node personal/plan-ledger/test/smoke.mjs",
     "test:recall": "node personal/recall/test/run.mjs",
-    "test:personal": "node --test tests/personal-package.test.mjs personal/pi-diff/*.test.ts personal/at-path-navigation/tests/*.test.ts personal/text-me/tests/*.test.mjs",
+    "test:personal": "node --import jiti/register --test tests/personal-package.test.mjs personal/pi-diff/*.test.ts personal/at-path-navigation/tests/*.test.ts personal/text-me/tests/*.test.mjs",
     "test:text-me": "node --test ops/text-me/test/*.test.mjs personal/text-me/tests/*.test.mjs",
     "eval:harness": "node eval/harness/cli.mjs",
     "pack:check": "npm pack --dry-run --workspace=pi-embeddable-frame && npm pack --dry-run --workspace=pi-ask && npm pack --dry-run",

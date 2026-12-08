@@ -77,7 +77,7 @@
         "priority": "normal"
       },
       "vim": {
-        "visible": true,
+        "visible": false,
         "position": "bottomCenter",
         "order": 4,
         "text": "{value}",

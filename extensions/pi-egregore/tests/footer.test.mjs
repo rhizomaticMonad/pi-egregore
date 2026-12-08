@@ -267,7 +267,7 @@ test("controller preview is transactional: Cancel restores, Apply persists, relo
     assert.equal(h.egregore.layout.style, "powerline");
     h.panel.handleInput("\x1b"); h.panel.handleInput("\x1b"); h.panel.handleInput("\r"); await pick;
     assert.deepEqual(h.footer.render(120), before);
-    assert.throws(() => readFileSync(join(h.scratch, "pi-footer.json")));
+    assert.throws(() => readFileSync(join(h.scratch, "pi-egregore.json")), "discarding writes nothing");
     pick = h.choose(); await h.panelReady();
     h.panel.handleInput("\x1b[Z"); h.panel.handleInput("\x1b[Z"); h.panel.handleInput("\x1b[B");
     h.panel.handleInput("\r"); h.panel.handleInput("\x1b[B"); h.panel.handleInput("\r"); h.panel.handleInput("\x13"); await pick;
@@ -296,7 +296,7 @@ test("session navigation and shutdown abort an open picker and roll back unsaved
     await h.emit("session_tree"); await pick;
     assert.equal(h.egregore.layout.selectionShimmer, "on");
     assert.equal(h.egregore.footerPickerOpen, false);
-    assert.throws(() => readFileSync(join(h.scratch, "pi-footer.json")));
+    assert.throws(() => readFileSync(join(h.scratch, "pi-egregore.json")), "rolling back writes nothing");
     pick = h.choose(); await h.panelReady(); h.panel.handleInput("\x1b[B");
     await h.emit("session_shutdown"); await pick;
     const count = h.renders; await wait(600); assert.equal(h.renders, count);
@@ -377,12 +377,12 @@ test("working timer requests fresh renders without stream or tool events", async
 test("save failures roll back live preview; corrupt settings stay untouched until Apply", async () => {
   const h = await harness();
   try {
-    writeFileSync(join(h.scratch, "pi-footer.json"), "not json");
+    writeFileSync(join(h.scratch, "pi-egregore.json"), '{"version":2}');
     await h.emit("session_start"); assert.match(h.notifications[0][0], /could not be read/);
-    assert.equal(readFileSync(join(h.scratch, "pi-footer.json"), "utf8"), "not json");
-    await h.choose(); // Corrupt legacy settings block editing rather than being overwritten.
-    assert.equal(readFileSync(join(h.scratch, "pi-footer.json"), "utf8"), "not json");
-    await rm(join(h.scratch, "pi-footer.json"), { force: true }); await h.emit("session_start");
+    assert.equal(readFileSync(join(h.scratch, "pi-egregore.json"), "utf8"), '{"version":2}');
+    await h.choose(); // Unreadable settings block editing rather than being overwritten.
+    assert.equal(readFileSync(join(h.scratch, "pi-egregore.json"), "utf8"), '{"version":2}');
+    await rm(join(h.scratch, "pi-egregore.json"), { force: true }); await h.emit("session_start");
     const before = h.footer.render(120), pick = h.choose(); await h.panelReady(); h.panel.handleInput("\r");
     mkdirSync(join(h.scratch, "pi-egregore.json")); h.panel.handleInput("\x13"); await pick;
     assert.deepEqual(h.footer.render(120), before); assert.ok(h.notifications.some(([m, t]) => t === "error" && /not saved/.test(m)));

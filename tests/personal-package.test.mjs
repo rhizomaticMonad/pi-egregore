@@ -4,11 +4,10 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { hostModules as resolveHost } from "./host-modules.mjs";
 
 const checkout = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const install = join(homedir(), ".pi/agent/install");
-const hostModules = process.env.PI_EGREGORE_HOST_MODULES || process.env.PI_HOME_HOST_MODULES
-  || join(install, "releases", readFileSync(join(install, "current-version"), "utf8").trim(), "node_modules");
+const hostModules = resolveHost();
 const loader = join(hostModules, "@earendil-works/pi-coding-agent/dist/core/extensions/loader.js");
 
 test("personal package cold-loads every declared entry and command", { timeout: 60_000 }, async () => {

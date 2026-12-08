@@ -81,7 +81,7 @@ export function composerRows(draft: string): number {
 
 /** Read-only: the Composer's own motion preference decides whether this runs. */
 export function motionOff(directory: string = getAgentDir()): boolean {
-	for (const name of ["pi-composer.json", "pi-home.json"]) {
+	for (const name of ["pi-composer.json"]) {
 		let raw: string;
 		try {
 			raw = readFileSync(join(directory, name), "utf8");

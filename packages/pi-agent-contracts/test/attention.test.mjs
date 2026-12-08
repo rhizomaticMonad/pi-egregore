@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
+import { loadSource } from "../../../tests/load-source.mjs";
+const {
   ATTENTION, QUESTION_ATTENTION, attentionReplyHint, attentionSummary, isAttentionAck, isAttentionQuestion, isAttentionReply, isAttentionSnapshot, isAttentionUpdate,
-} from "../src/attention.ts";
+} = await loadSource(import.meta.url, "../src/attention.ts");
 
 const counts = { waiting: 0, unread: 0, read: 0, working: 0, failed: 0, idle: 0 };
 

@@ -129,8 +129,13 @@ for (const Renderer of [TuiMainScreen, TuiAltScreen]) test(`${Renderer.name}: de
     egregore.promptDepth--;
     assert.deepEqual(editor.getCursor(), beforeCursor);
     input("u"); assert.equal(editor.getText(), "one two 界面", "question restoration does not erase Vim undo");
-    assert.match(editor.render(100).map(plain).join("\n"), /NORMAL/);
-    input("i"); assert.match(editor.render(100).map(plain).join("\n"), /INSERT/);
+    // The composer frame replaces pi-vim's own mode border and does not print the mode;
+    // pi-vim keeps its own mode state, and the optional `vim` element is where it can appear.
+    const composerText = () => editor.render(100).map(plain).join("\n");
+    assert.doesNotMatch(composerText(), /NORMAL/);
+    input("i");
+    assert.match(String(editor.getModeLabel()), /INSERT/);
+    assert.doesNotMatch(composerText(), /INSERT/);
     for (const width of [1, 2, 7, 8, 12, 20, 38, 58, 100, 160]) {
       const lines = editor.render(width);
       for (const line of lines) assert.ok(visibleWidth(line) <= width, `${width}: ${visibleWidth(line)}`);
@@ -237,14 +242,22 @@ test("live ember moves during work and typing; pauses for dialogs/off; stops wit
 test("bottom rail keeps thinking visible with a long model name and gives native scroll indicators priority", () => {
   const egregore = state(); egregore.layout = { ...FOOTER_DEFAULTS }; egregore.thinkingLevel = () => "xhigh";
   const context = { cwd: "/tmp/project", model: { name: "provider/model-with-an-exceptionally-long-name" } };
-  const rail = composerBottomRail(theme, 58, egregore, context, "NORMAL");
+  const rail = composerBottomRail(theme, 58, egregore, context);
   assert.ok(visibleWidth(rail) <= 58);
   assert.match(plain(rail), /project/);
-  assert.match(plain(rail), /NORMAL/);
   assert.match(plain(rail), /xhigh/);
-  const scroll = composerBottomRail(theme, 58, egregore, context, "NORMAL", "↓ 3 more");
+  const scroll = composerBottomRail(theme, 58, egregore, context, "↓ 3 more");
   assert.match(plain(scroll), /↓ 3 more/);
   assert.doesNotMatch(plain(scroll), /xhigh/);
+});
+
+test("the Vim mode element is off by default and appears only when a person turns it on", () => {
+  const egregore = state(); egregore.layout = { ...FOOTER_DEFAULTS }; egregore.appearanceMode = "NORMAL";
+  assert.equal(appearanceDefaults(egregore.layout).elements.vim.visible, false, "a Vim editor does not add a rail label by itself");
+  egregore.layout.appearance = appearanceDefaults(egregore.layout);
+  assert.doesNotMatch(plain(composerBottomRail(theme, 100, egregore, ctx)), /NORMAL/);
+  egregore.layout.appearance.elements.vim.visible = true;
+  assert.match(plain(composerBottomRail(theme, 100, egregore, ctx)), /NORMAL/);
 });
 
 test("session title remains centered at mid-width without displacing run state or native scroll", () => {
@@ -348,7 +361,7 @@ test("Chronomancer makes the native composer frame red and preserves Vim; stale 
     assert.ok(red[1].includes(redAnsi), "composer side is red");
     assert.ok(red.find(row => plain(row).trimStart().startsWith("┗"))?.includes(redAnsi), "bottom rail is red");
     assert.equal(vim.getText(), "unsent red draft");
-    assert.match(plain(red.join("\n")), /INSERT/);
+    assert.doesNotMatch(plain(red.join("\n")), /INSERT/, "the composer does not repeat the editor's mode");
     egregore.layout.appearance = appearanceDefaults(egregore.layout);
     assert.ok(vim.render(90)[0].includes(redAnsi), "the default /egregore layout is red in mode too");
     // Older saved layouts may still carry frame colors; the Composer frame has no such setting now.

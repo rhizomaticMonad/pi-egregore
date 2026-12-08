@@ -306,11 +306,11 @@ class KickTest(unittest.TestCase):
         self.assertIsNone(kick.commit_from("no answer here"))
 
     def test_recognises_this_machine_and_keeps_the_rest(self):
-        names = {"jordan-pc.tail570e1d.ts.net", "jordan-pc", "100.125.248.37"}
+        names = {"pc.example.ts.net", "pc", "100.64.0.2"}
         hosts = [
-            ("mac", "https://jordan-mac-rex.tail570e1d.ts.net", True),
-            ("pc", "http://jordan-pc.tail570e1d.ts.net:7297", False),
-            ("vps", "http://agent-vps.tail570e1d.ts.net:7297", True),
+            ("mac", "https://mac.example.ts.net", True),
+            ("pc", "http://pc.example.ts.net:7297", False),
+            ("vps", "http://vps.example.ts.net:7297", True),
         ]
         targets, skipped, duplicates = kick.plan(hosts, names)
         self.assertEqual([label for label, _e, _r in targets], ["mac", "vps"])
@@ -319,19 +319,19 @@ class KickTest(unittest.TestCase):
         self.assertTrue(kick.is_self("http://127.0.0.1:7297", set()))
         self.assertTrue(kick.is_self("unix:///run/user/1000/rex/server.sock", set()))
         self.assertTrue(kick.is_self("/run/user/1000/rex/server.sock", set()), "a bare path is a local socket")
-        self.assertFalse(kick.is_self("https://jordan-mac-rex.tail570e1d.ts.net", names))
+        self.assertFalse(kick.is_self("https://mac.example.ts.net", names))
 
     def test_one_machine_reached_by_two_endpoints_is_synced_once(self):
         """The real fleet: `pc` by Tailscale name and `wsl` by its address are the same box."""
-        addresses = {"jordan-pc.tail570e1d.ts.net": {"100.125.248.37"}, "100.125.248.37": {"100.125.248.37"}}
+        addresses = {"pc.example.ts.net": {"100.64.0.2"}, "100.64.0.2": {"100.64.0.2"}}
         with mock.patch.object(kick, "resolve", lambda host: addresses.get(host, set())), \
                 mock.patch.dict(kick.RESOLVED, {}, clear=True):
             hosts = [
-                ("pc", "http://jordan-pc.tail570e1d.ts.net:7297", True),
-                ("vps", "http://agent-vps.tail570e1d.ts.net:7297", True),
-                ("wsl", "http://100.125.248.37:7297", True),
+                ("pc", "http://pc.example.ts.net:7297", True),
+                ("vps", "http://vps.example.ts.net:7297", True),
+                ("wsl", "http://100.64.0.2:7297", True),
             ]
-            targets, skipped, duplicates = kick.plan(hosts, {"jordan-mac-rex.tail570e1d.ts.net"})
+            targets, skipped, duplicates = kick.plan(hosts, {"mac.example.ts.net"})
         self.assertEqual([label for label, _e, _r in targets], ["pc", "vps"])
         self.assertEqual([label for label, _e, _r in duplicates], ["wsl"], "a second endpoint for the same box")
         self.assertEqual(skipped, [])
@@ -368,7 +368,7 @@ class KickTest(unittest.TestCase):
         raw = ('{"hosts":[{"label":"mac","status":"unreachable_from_here","detail":"timed out",'
                '"attempts":[{"endpoint":"https://mac","error":"timed out"}]}]}')
         self.assertEqual(kick.discovered(raw), [("mac", "https://mac", False)])
-        targets, skipped, duplicates = kick.plan(kick.discovered(raw), {"agent-vps.tail570e1d.ts.net"})
+        targets, skipped, duplicates = kick.plan(kick.discovered(raw), {"vps.example.ts.net"})
         self.assertEqual(targets, [("mac", "https://mac", False)], "an unreachable machine is still a machine")
         self.assertEqual(skipped, [])
         self.assertEqual(duplicates, [])

@@ -256,7 +256,8 @@ test("temporary Composer preview dresses disabled pi-vim without changing its dr
   try {
     for (const width of [60, 120]) {
       const lines = vim.render(width).map(plain);
-      assert.match(lines.join("\n"), /NORMAL/);
+      assert.match(String(vim.getModeLabel()), /NORMAL/, "the editor keeps its own mode");
+      assert.doesNotMatch(lines.join("\n"), /NORMAL/, "the preview does not add a mode label of its own");
       assert.match(lines.join("\n"), /ne two 界面/);
       assert.ok(lines.every(line => visibleWidth(line) <= width));
     }

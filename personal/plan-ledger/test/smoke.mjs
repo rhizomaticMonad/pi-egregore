@@ -12,23 +12,11 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { hostModules as locateHostModules } from "../../../tests/host-modules.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const extensionDir = path.resolve(here, "..");
 const checkout = path.resolve(here, "..", "..", "..");
-const install = path.join(os.homedir(), ".pi", "agent", "install");
-
-function locateHostModules() {
-	if (process.env.PI_EGREGORE_HOST_MODULES) return process.env.PI_EGREGORE_HOST_MODULES;
-	try {
-		const version = readFileSync(path.join(install, "current-version"), "utf8").trim();
-		if (version) return path.join(install, "releases", version, "node_modules");
-	} catch {
-		// No installed release on this machine; use the checkout's locked host.
-	}
-	return path.join(checkout, "node_modules");
-}
-
 const hostModules = locateHostModules();
 const PI_ROOT = path.join(hostModules, "@earendil-works", "pi-coding-agent");
 const piRequire = createRequire(path.join(PI_ROOT, "package.json"));

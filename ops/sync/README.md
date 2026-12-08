@@ -40,7 +40,7 @@ It then reads back each machine's active commit:
 local    ✓ 168be9ab
 mac      ✓ 168be9ab  1.5s
 vps      ✓ 168be9ab  2.8s
-wsl      · same machine as another Rex host (http://jordan-pc.tail570e1d.ts.net:7297)
+wsl      · same machine as another Rex host (http://pc.example.ts.net:7297)
 
 All machines on 168be9ab.
 ```

@@ -23,13 +23,19 @@ test("Composer shows a white branch icon and name beside Vim, not Git status cou
       initTheme(mode, false);
       const row = appearanceRow(theme, 110, s, "bottom", 3000);
       assert.ok(row.includes(theme.style(branch, { fg: appearanceColor(theme, "#ffffff"), bold: false })));
-      const center = `NORMAL · ${branch}`;
-      const prefix = plain(row).split(center)[0];
-      assert.ok(Math.abs(2 * visibleWidth(prefix) + visibleWidth(center) - 110) <= 1);
+      // The branch is the centre label; the mode is not drawn unless the vim element is on.
+      const prefix = plain(row).split(branch)[0];
+      assert.ok(Math.abs(2 * visibleWidth(prefix) + visibleWidth(branch) - 110) <= 1);
       const narrow = appearanceRow(theme, 52, s, "bottom", 3000);
-      assert.match(plain(narrow), /NORMAL/);
-      assert.ok(!plain(narrow).includes(branch));
+      assert.doesNotMatch(plain(narrow), /NORMAL/);
+      // Without the mode glued to it the branch fits at this width, and the rail still fills its cells.
+      assert.ok(plain(narrow).includes(branch));
       assert.equal(visibleWidth(narrow), 52);
+      s.layout.appearance.elements.vim.visible = true;
+      const withMode = plain(appearanceRow(theme, 110, s, "bottom", 3000));
+      const both = `NORMAL · ${branch}`;
+      assert.ok(Math.abs(2 * visibleWidth(withMode.split(both)[0]) + visibleWidth(both) - 110) <= 1, "mode and branch stay centred together");
+      s.layout.appearance.elements.vim.visible = false;
     }
     s.layout.icons = "plain";
     assert.ok(plain(appearanceRow(theme, 110, s, "bottom", 3000)).includes("⑂ feature/界面"));

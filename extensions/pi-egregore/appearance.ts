@@ -65,7 +65,7 @@ export function appearanceDefaults(p: FooterPrefs): Appearance {
     const visible = id === "session" ? p.railTitle !== "off" : id === "directory" ? p.railDetails !== "off" && p.directory !== "off"
       : id === "model" ? p.railDetails !== "off" && p.model !== "off" : id === "thinking" ? p.thinking !== "off"
       : id === "context" ? p.composerContext === "on" && p.context !== "off" : id === "git" ? p.git !== "off"
-      : id === "hint" ? p.railHint !== "off" : id !== "branch";
+      : id === "hint" ? p.railHint !== "off" : id !== "branch" && id !== "vim";
     elements[id] = { visible, position: DEFAULT_POSITIONS[id], order,
       text: id === "sentTime" ? "Sent {value}" : id === "hint" ? "Next: {value}" : "{value}",
       color: IDENTITY[id] === "user" ? "accent" : IDENTITY[id] === "assistant" ? "text" : ["session", "vim"].includes(id) ? "frame" : id === "status" || id === "attention" || id === "context" || id === "git" ? "auto" : id === "branch" ? "text" : "quiet",

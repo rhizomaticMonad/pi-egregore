@@ -1,6 +1,6 @@
 # Settings surfaces
 
-**Status: four appearance rooms plus More settings and General implemented; private room builders and reversible audition implemented; third-party surface registration remains a design direction.** This inventory distinguishes implemented controls from future adapter work. After explicit approval, the private suite is loaded by the live Pi settings; the old personal Egregore directory was removed and the remaining old Tasks entry is excluded. See [architecture](ARCHITECTURE.md), [migration](MIGRATION.md), the [footer workspace guide](../extensions/pi-egregore/FOOTER.md), and the [Frame feature guide](../packages/pi-frame/FEATURE-GUIDE.md).
+**Status: four appearance rooms plus More settings and General implemented; private room builders and reversible audition implemented; third-party surface registration remains a design direction.** This inventory distinguishes implemented controls from future adapter work. After explicit approval, the private suite is loaded by the live Pi settings; the old personal Egregore directory was removed and the remaining old Tasks entry is excluded. See [architecture](ARCHITECTURE.md), the [footer workspace guide](../extensions/pi-egregore/FOOTER.md), and the [Frame feature guide](../packages/pi-frame/FEATURE-GUIDE.md).
 
 ## Outcome and boundaries
 

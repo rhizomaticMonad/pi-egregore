@@ -4,31 +4,24 @@ import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { footerPrefs, FOOTER_DEFAULTS, type FooterPrefs } from "./footer-state.ts";
 
 export const EGREGORE_SETTINGS = "pi-egregore.json";
-export const PREVIOUS_SETTINGS = "pi-workspace.json";
-export const LEGACY_SETTINGS = "pi-footer.json";
 export const EGREGORE_VERSION = 1;
 
-/** Current file first, then the older names it replaces. One authority: the first file read. */
-const SETTINGS_FILES = [EGREGORE_SETTINGS, PREVIOUS_SETTINGS, LEGACY_SETTINGS];
-
-/** The three appearance files as they are on disk; `null` for one that does not exist.
- * A file that exists but cannot be read throws rather than being treated as missing. */
-function settingsTexts(dir: string): (string | null)[] {
-  return SETTINGS_FILES.map(name => {
-    try { return readFileSync(join(dir, name), "utf8"); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; throw error; }
-  });
+/** The one appearance file as it is on disk; `null` when it is absent. A file that exists but
+ * cannot be read throws rather than being treated as missing. */
+function settingsText(dir: string): string | null {
+  try { return readFileSync(join(dir, EGREGORE_SETTINGS), "utf8"); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; throw error; }
 }
 
 /** The raw bytes Save compares against, so an edit from another session is noticed. */
 export function egregoreSnapshot(dir = getAgentDir()): string {
-  return JSON.stringify(settingsTexts(dir));
+  return JSON.stringify(settingsText(dir));
 }
 
 /** Reject unknown versions before `footerPrefs` can normalize them away. */
-function parsePrefs(text: string, name: string): FooterPrefs {
+function parsePrefs(text: string): FooterPrefs {
   const raw: unknown = JSON.parse(text);
-  if (name !== LEGACY_SETTINGS && (raw as { version?: unknown } | null)?.version !== EGREGORE_VERSION)
+  if ((raw as { version?: unknown } | null)?.version !== EGREGORE_VERSION)
     throw new Error(`Unsupported Egregore settings version: ${String((raw as { version?: unknown } | null)?.version)}`);
   const appearance = (raw as { appearance?: unknown } | null)?.appearance;
   if (appearance !== undefined && (!appearance || typeof appearance !== "object" || (appearance as { version?: unknown }).version !== 1))
@@ -50,16 +43,12 @@ function parsePrefs(text: string, name: string): FooterPrefs {
  * painted before an awaited read can resolve: an async read left `egregore.layout` undefined,
  * so the Composer drew its spaced default (two empty rows above and below the draft) and Pi's
  * native footer for a frame, then snapped to the saved compact density and Egregore's footer.
- * The same pass yields the snapshot the Save transaction compares against, so the files are
+ * The same pass yields the snapshot the Save transaction compares against, so the file is
  * read once per session instead of twice.
  */
 export function readEgregoreSettings(dir = getAgentDir()): { prefs: FooterPrefs; snapshot: string } {
-  const texts = settingsTexts(dir);
-  const snapshot = JSON.stringify(texts);
-  for (let index = 0; index < texts.length; index++) {
-    const text = texts[index];
-    if (text === null) continue;
-    return { prefs: parsePrefs(text, SETTINGS_FILES[index]), snapshot };
-  }
-  return { prefs: { ...FOOTER_DEFAULTS }, snapshot };
+  const text = settingsText(dir);
+  return text === null
+    ? { prefs: { ...FOOTER_DEFAULTS }, snapshot: JSON.stringify(null) }
+    : { prefs: parsePrefs(text), snapshot: JSON.stringify(text) };
 }

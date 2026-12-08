@@ -6,11 +6,11 @@ import { tmpdir, homedir } from "node:os";
 import { resolve, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
+import { hostModules } from "../../../tests/host-modules.mjs";
 
 // No installed dependencies: exercise the same host packages/jiti mapping that pi uses.
 const source = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const install = join(homedir(), ".pi/agent/install");
-const root = process.env.PI_EGREGORE_HOST_MODULES || process.env.PI_HOME_HOST_MODULES || join(install, "releases", readFileSync(join(install, "current-version"), "utf8").trim(), "node_modules");
+const root = hostModules();
 const host = join(root, "@earendil-works/pi-coding-agent/dist");
 const { createJiti } = await import(pathToFileURL(join(root, "jiti/lib/jiti.mjs")));
 const jiti = createJiti(import.meta.url, {
@@ -239,7 +239,7 @@ async function harness(mode = "tui", savedComposerPrefs) {
   const previousDir = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = scratch;
   writeFileSync(join(scratch, "pi-recaps.json"), JSON.stringify({ enabled: false }));
-  if (savedComposerPrefs) writeFileSync(join(scratch, "pi-home.json"), JSON.stringify(savedComposerPrefs));
+  if (savedComposerPrefs) writeFileSync(join(scratch, "pi-composer.json"), JSON.stringify(savedComposerPrefs));
   const handlers = new Map(), commands = new Map(), entries = [], widgets = new Map(), placements = new Map();
   let name;
   let currentFactory, editor, footer, header, picker;
@@ -297,7 +297,7 @@ async function harness(mode = "tui", savedComposerPrefs) {
   };
 }
 
-test("fresh and retired Egregore preferences render only Composer, with migration deferred until an explicit save", async () => {
+test("Composer preferences come from pi-composer.json only; opening never rewrites them", async () => {
   const legacy = { enabled: true, look: "biolume", motion: "ambient", scene: false, gaze: "mouse", theme: true, icons: "plain" };
   for (const saved of [undefined, legacy]) {
     const h = await harness("tui", saved);
@@ -308,10 +308,9 @@ test("fresh and retired Egregore preferences render only Composer, with migratio
       for (const old of ["biolume", "hearth", "studio", "orbit", "lab", "scene", "gaze", "motion ambient"])
         assert.deepEqual(h.completions(old), [], `${old} must not be offered`);
       if (!saved) continue;
-      const path = join(h.ctx.cwd, "pi-home.json");
-      assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), saved, "opening must not rewrite older preferences");
+      const path = join(h.ctx.cwd, "pi-composer.json");
+      assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), saved, "opening must not rewrite preferences");
       await h.command("motion off");
-      assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), saved, "explicit save leaves legacy data intact");
       const persisted = JSON.parse(readFileSync(join(h.ctx.cwd, "pi-composer.json"), "utf8"));
       assert.equal(persisted.look, "composer");
       assert.equal(persisted.motion, "off");
@@ -538,7 +537,9 @@ for (const order of ["before", "after"]) test(`composer adopts pi-vim installed 
     assert.notEqual(rail(), before, "the actual native editor frame advances during work");
     assert.ok(h.renders > renders, "Egregore animation scheduler requests renders with Vim focused");
     vim.handleInput("u"); assert.equal(vim.getText(), "Vim draft 界面", "undo predating adoption survives");
-    assert.match(vim.render(100).map(plain).find(line => line.trimStart().startsWith("┗")), /NORMAL|INSERT/);
+    // pi-vim's own mode border is replaced by the composer frame, and the composer does not
+    // repeat the mode: the optional `vim` element is the one place it can appear.
+    assert.doesNotMatch(plain(vim.render(100).map(plain).find(line => line.trimStart().startsWith("┗"))), /NORMAL|INSERT/);
     assert.ok(visibleWidth(vim.render(100)[0]) <= 100);
     await h.command("off");
     assert.equal(h.editor, vim);

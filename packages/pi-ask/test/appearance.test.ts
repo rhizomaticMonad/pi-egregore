@@ -28,16 +28,17 @@ test("standalone Ask reads persisted visual preferences without Egregore and saf
   const dir = mkdtempSync(join(tmpdir(), "pi-ask-style-")), previous = process.env.PI_CODING_AGENT_DIR;
   try {
     process.env.PI_CODING_AGENT_DIR = dir;
-    writeFileSync(join(dir, "pi-footer.json"), JSON.stringify({ questionLabels: "hierarchy", ask: { version: 1, title: "Ask me", progressPosition: "bottomRight" } }));
-    assert.equal(savedAskAppearance().title, "Ask me");
-    assert.equal(savedAskAppearance().progressPosition, "bottomRight");
-    writeFileSync(join(dir, "pi-egregore.json"), JSON.stringify({ version: 1, density: "compact", ask: { version: 1, title: "Egregore questions" } }));
+    assert.deepEqual(savedAskAppearance(), askAppearanceDefaults(), "no file means defaults");
+    writeFileSync(join(dir, "pi-footer.json"), JSON.stringify({ questionLabels: "hierarchy", ask: { version: 1, title: "Retired" } }));
+    assert.deepEqual(savedAskAppearance(), askAppearanceDefaults(), "a retired file is not read");
+    writeFileSync(join(dir, "pi-egregore.json"), JSON.stringify({ version: 1, density: "compact", ask: { version: 1, title: "Egregore questions", progressPosition: "bottomRight" } }));
     assert.equal(savedAskAppearance().title, "Egregore questions");
+    assert.equal(savedAskAppearance().progressPosition, "bottomRight");
     assert.equal(savedEgregoreVisuals().density, "compact");
     writeFileSync(join(dir, "pi-egregore.json"), '{"version":2}');
     assert.deepEqual(savedAskAppearance(), askAppearanceDefaults());
     await rm(join(dir, "pi-egregore.json"), { force: true });
-    writeFileSync(join(dir, "pi-footer.json"), "not json");
+    writeFileSync(join(dir, "pi-egregore.json"), "not json");
     assert.deepEqual(savedAskAppearance(), askAppearanceDefaults());
   } finally {
     if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = previous;
@@ -49,7 +50,7 @@ test("standalone question applies saved presentation without changing focus or a
   const dir = mkdtempSync(join(tmpdir(), "pi-ask-live-style-")), previous = process.env.PI_CODING_AGENT_DIR;
   try {
     process.env.PI_CODING_AGENT_DIR = dir;
-    writeFileSync(join(dir, "pi-footer.json"), JSON.stringify({ ask: { version: 1, title: "My questions", titlePosition: "topCenter", progressPosition: "bottomRight", questionText: "normal", hints: "muted" } }));
+    writeFileSync(join(dir, "pi-egregore.json"), JSON.stringify({ version: 1, ask: { version: 1, title: "My questions", titlePosition: "topCenter", progressPosition: "bottomRight", questionText: "normal", hints: "muted" } }));
     let panel: any;
     const signal = new AbortController();
     const tui: any = { terminal: { rows: 32, columns: 90 }, requestRender() {} };

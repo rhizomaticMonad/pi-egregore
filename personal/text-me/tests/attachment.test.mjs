@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readImageAttachment, textMeUnavailable } from "../attachment.ts";
+import { loadSource } from "../../../tests/load-source.mjs";
+const { readImageAttachment, textMeUnavailable } = await loadSource(import.meta.url, "../attachment.ts");
 import { MAX_ATTACHMENT_BYTES } from "../../../ops/text-me/message.mjs";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=", "base64");

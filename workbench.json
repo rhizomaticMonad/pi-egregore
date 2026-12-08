@@ -12,7 +12,7 @@
         "extensions/pi-tasks/index.ts",
         "packages/pi-ask/extensions/questions.ts"
       ],
-      "requiredCommands": ["egregore", "composer", "tasks", "questions", "btw", "aside", "paths", "recaps", "sid", "context", "diff", "plan", "portal", "recall", "textme"]
+      "requiredCommands": ["egregore", "composer", "tasks", "questions", "btw", "aside", "paths", "recaps"]
     },
     {
       "id": "personal",
@@ -50,7 +50,7 @@
   "surfaces": [
     { "id": "egregore.composer", "owner": "egregore", "placement": "input", "mount": "extensions/pi-egregore/ui.ts", "fallback": "Pi's native editor", "settings": ["pi-composer.json", "pi-egregore.json"], "test": "extensions/pi-egregore/tests/egregore.test.mjs" },
     { "id": "egregore.header", "owner": "egregore", "placement": "chrome", "mount": "extensions/pi-egregore/ui.ts", "fallback": "Pi's built-in header" },
-    { "id": "egregore.footer", "owner": "egregore", "placement": "chrome", "mount": "extensions/pi-egregore/ui.ts", "fallback": "Pi's built-in footer", "settings": ["pi-egregore.json", "pi-footer.json", "pi-workspace.json"] },
+    { "id": "egregore.footer", "owner": "egregore", "placement": "chrome", "mount": "extensions/pi-egregore/ui.ts", "fallback": "Pi's built-in footer", "settings": ["pi-egregore.json"] },
     { "id": "egregore.dock", "owner": "egregore", "placement": "dock", "mount": "extensions/pi-egregore/dock.ts", "fallback": "Tasks' own fallback widget" },
     { "id": "egregore.welcome", "owner": "egregore", "placement": "dock", "mount": "extensions/pi-egregore/welcome.ts", "fallback": "no welcome line" },
     { "id": "egregore.activity", "owner": "egregore", "placement": "transcript", "mount": "extensions/pi-egregore/activity-blocks.ts", "fallback": "Pi's native tool card" },
@@ -64,7 +64,7 @@
     { "id": "tasks.tool", "owner": "tasks", "placement": "transcript", "mount": "extensions/pi-tasks/transcript.ts", "fallback": "Pi's native tool row" },
     { "id": "tasks.dock", "owner": "tasks", "placement": "dock", "mount": "extensions/pi-tasks/index.ts", "fallback": "no dock when Tasks is off", "settings": ["pi-tasks.json"] },
     { "id": "tasks.panel", "owner": "tasks", "placement": "panel", "mount": "extensions/pi-tasks/panel.ts", "fallback": "command notification" },
-    { "id": "ask.consult", "owner": "ask", "placement": "input", "mount": "packages/pi-ask/extensions/ask-user-question/standalone-ui.ts", "fallback": "tool error when the TUI is unavailable", "settings": ["pi-egregore.json", "pi-workspace.json", "pi-footer.json"] },
+    { "id": "ask.consult", "owner": "ask", "placement": "input", "mount": "packages/pi-ask/extensions/ask-user-question/standalone-ui.ts", "fallback": "tool error when the TUI is unavailable", "settings": ["pi-egregore.json"] },
     { "id": "ask.posted", "owner": "ask", "placement": "input", "mount": "packages/pi-ask/extensions/ask-user-question/posted-ui.ts", "fallback": "synchronous consult or /questions notification", "settings": ["pi-egregore.json"], "test": "packages/pi-ask/test/posted.test.ts" },
     { "id": "ask.dock", "owner": "ask", "placement": "dock", "mount": "packages/pi-ask/extensions/ask-user-question/posted.ts", "fallback": "no row when Tasks hosts attention; /questions lists every question" },
     { "id": "ask.events", "owner": "ask", "placement": "transcript", "mount": "packages/pi-ask/extensions/ask-user-question/question-history.ts", "fallback": "Pi's native custom entry/message" },
@@ -112,11 +112,8 @@
     { "name": "textme", "owner": "text-me", "registrar": "personal/text-me/index.ts" }
   ],
   "settings": [
-    { "file": "pi-egregore.json", "owner": "egregore", "version": 1, "scope": "appearance", "save": "transactional /egregore Save", "legacy": ["pi-workspace.json", "pi-footer.json"] },
-    { "file": "pi-workspace.json", "owner": "egregore", "version": null, "scope": "legacy appearance fallback", "save": "read-only; preserved until first Save", "readOnly": true, "legacyOf": "pi-egregore.json" },
-    { "file": "pi-footer.json", "owner": "egregore", "version": null, "scope": "legacy appearance fallback", "save": "read-only; preserved until first Save", "readOnly": true, "legacyOf": "pi-egregore.json" },
-    { "file": "pi-home.json", "owner": "egregore", "version": null, "scope": "legacy Composer operation fallback", "save": "read-only; preserved until first /composer Save", "readOnly": true, "legacyOf": "pi-composer.json" },
-    { "file": "pi-composer.json", "owner": "egregore", "version": null, "scope": "Composer operation", "save": "immediate /composer control", "legacy": ["pi-home.json"] },
+    { "file": "pi-egregore.json", "owner": "egregore", "version": 1, "scope": "appearance", "save": "transactional /egregore Save" },
+    { "file": "pi-composer.json", "owner": "egregore", "version": null, "scope": "Composer operation", "save": "immediate /composer control" },
     { "file": "pi-tasks.json", "owner": "tasks", "version": null, "scope": "Tasks enablement and fallback", "save": "immediate /tasks control" },
     { "file": "pi-recaps.json", "owner": "egregore", "version": null, "scope": "optional recap inference", "save": "immediate /recaps control" },
     { "file": "client.json", "owner": "text-me", "version": null, "scope": "private gateway endpoint and token", "save": "operator-managed", "readOnly": true },
@@ -140,6 +137,8 @@
     { "id": "tool-rail", "source": "ops/dev/preview/tool-rail.ts", "surface": "tasks.tool" }
   ],
   "vendored": [
-    { "path": "personal/plan-ledger/frame.ts", "source": "packages/pi-frame/primitives.js", "reason": "The personal package loads outside the suite package resolution root. The copy must track the shared grammar and is audited by personal/plan-ledger/test/frame.test.ts." }
+    { "path": "personal/plan-ledger/frame.ts", "source": "packages/pi-frame/primitives.js", "reason": "The personal package loads outside the suite package resolution root. The copy must track the shared grammar and is audited by personal/plan-ledger/test/frame.test.ts." },
+    { "path": "lib/frame.ts", "source": "packages/pi-frame", "reason": "Reload-safe loader: resolves the installed frame package by root and loads its current files by URL, because a cached export map can outlive /reload. Exports the union the suite uses; audited by extensions/pi-egregore/tests/frame-loader.test.mjs." },
+    { "path": "packages/pi-ask/extensions/ask-user-question/frame.ts", "source": "packages/pi-frame", "reason": "Package-local copy of the same reload-safe loader so Ask installs alone; exports only the subset Ask draws with. Audited by packages/pi-ask/test/question-surface.test.ts." }
   ]
 }

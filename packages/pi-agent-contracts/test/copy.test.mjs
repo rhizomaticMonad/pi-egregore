@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import {
+import { loadSource } from "../../../tests/load-source.mjs";
+const {
   COPY_PROJECTION_PROPERTY, CopyLines, appendCopyLines, asCopyLines, cloneCopyLines,
   copyRowSelection, copyRowText, copySegment, forgetCopyProjection, projectCopyLines,
   projectFrameCopy, projectRailCopy, readCopyProjection, rememberCopyProjection, rememberFrameCopy,
-} from "../src/copy.ts";
+} = await loadSource(import.meta.url, "../src/copy.ts");
 
 /** @param {import("../src/copy.ts").CopyProjection["rows"]} rows */
 function projection(rows, revision = 1) {

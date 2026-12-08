@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
+import { loadSource } from "../../../tests/load-source.mjs";
+const {
   formatDuration, formatInboundQuestion, parseBatchLines, parseChatPrefix, summarize,
-} from "../protocol.ts";
+} = await loadSource(import.meta.url, "../protocol.ts");
 
 const single = {
   version: 1, sessionId: "s1", status: "open", id: "call-1", source: "consult",

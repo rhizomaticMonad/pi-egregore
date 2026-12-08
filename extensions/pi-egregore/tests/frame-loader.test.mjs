@@ -104,7 +104,13 @@ for (const mode of ["cold", "require", "native", "require-bare", "native-bare", 
         assert.match(row, /\d{2}:\d{2}/, "send time remains visible after rail prioritization");
         assert.ok(row.includes(title), `${mode}, custom=${custom}: missing recorded title in ${row}`);
         assert.ok(Math.abs(row.indexOf(title) + title.length / 2 - 70) <= 1, "title is centered");
-        assert.match(plain(composerBottomRail(theme, 140, egregore, ctx, "NORMAL")), /NORMAL/);
+        // The rail no longer repeats the editor's mode; the optional `vim` element does.
+        assert.doesNotMatch(plain(composerBottomRail(theme, 140, egregore, ctx)), /NORMAL/);
+        if (custom) {
+          egregore.layout.appearance.elements.vim.visible = true;
+          assert.match(plain(composerBottomRail(theme, 140, egregore, ctx)), /NORMAL/);
+          egregore.layout.appearance.elements.vim.visible = false;
+        }
         title = "Renamed session";
         row = plain(composerMessageRail(theme, 140, egregore, 100000, title));
         assert.ok(row.includes(title), "renames are read live, not a cached fallback label");

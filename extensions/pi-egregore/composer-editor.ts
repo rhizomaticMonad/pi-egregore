@@ -77,7 +77,7 @@ export function dressComposerEditor(editor: EditorComponent, ctx: () => Extensio
       result.push(composerSurface(theme, edge + composerSurface(theme, safe, inner, true) + edge, width));
     }
     if (verticalPad) result.push(blank);
-    result.push(composerBottomRail(theme, width, egregore, ctx(), mode, bottomHint));
+    result.push(composerBottomRail(theme, width, egregore, ctx(), bottomHint));
     for (const line of lines.slice(bottom + 1)) result.push(composerSurface(theme, " " + line + " ", width, true));
     const rendered = railRows(composerFrame(theme, result, width, egregore, now(), bottom + 2 * verticalPad), box);
     return rememberCopyProjection(editor, box, rendered,

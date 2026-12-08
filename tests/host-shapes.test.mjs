@@ -7,10 +7,9 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { hostModules as resolveHost } from "./host-modules.mjs";
 
-const install = join(homedir(), ".pi/agent/install");
-const hostModules = process.env.PI_EGREGORE_HOST_MODULES || process.env.PI_HOME_HOST_MODULES ||
-  join(install, "releases", readFileSync(join(install, "current-version"), "utf8").trim(), "node_modules");
+const hostModules = resolveHost();
 const load = path => import(pathToFileURL(join(hostModules, path)).href);
 
 const hosts = {

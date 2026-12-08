@@ -36,14 +36,11 @@ Choose the path that matches what you need now. These guides cover the suite: Eg
 - [Frame feature guide](../packages/pi-frame/FEATURE-GUIDE.md): describe a meaningful integration and its safety/lifecycle facts.
 - [Project terminology](POSITIONING.md): what the suite is and is not.
 - [Ownership decision record](decisions/0001-one-repo-separate-owners.md): historical decision with later outcome links.
-- [Calm Core decision record](decisions/0002-calm-core-redesign.md): accepted direction; NativeHost and semantic clean copy are implemented, later phases require separate authorization.
-- [Calm Core redesign](redesign/README.md): implemented native compatibility, clean copy and dictation removal; proposed presets, core/auxiliary split, Work Record and later delivery phases.
 - [Upstream: no frame before extensions are bound](upstream/prebind-paint.md): the host change the sync carries so a launch never shows default Pi first, and what it replaces when it lands in Pi.
 
 ## Check evidence and history
 
-- [Acceptance](ACCEPTANCE.md): current executed/source checks, historical increments and remaining human/provider gates. Evidence references are not independent verification.
-- [Migration](MIGRATION.md): the maintainer's installation history and rollback limits, not portable setup instructions.
+- [Acceptance](ACCEPTANCE.md): dated executed/source checks and the remaining human/provider gates. Historical evidence, not current status, and not independent verification.
 - [Changelog](../CHANGELOG.md): source changes, not a published-release announcement.
 - [Opt-in evaluation harness](../eval/harness/README.md): source-checkout-only synthetic development workflow and authorization limits.
 

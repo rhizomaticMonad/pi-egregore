@@ -65,7 +65,7 @@ test("motionOff reads the new authority, then the legacy fallback", () => {
 
 		rmSync(join(dir, "pi-composer.json"));
 		writeFileSync(join(dir, "pi-home.json"), JSON.stringify({ motion: "off" }));
-		assert.equal(motionOff(dir), true);
+		assert.equal(motionOff(dir), false, "a retired file is not read");
 
 		writeFileSync(join(dir, "pi-composer.json"), JSON.stringify({}));
 		assert.equal(motionOff(dir), false, "the new authority wins even without a motion field");
