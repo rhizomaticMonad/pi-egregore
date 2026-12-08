@@ -26,7 +26,7 @@ for (const mode of ["text", "single-select", "multi-select"]) {
       assert.doesNotMatch(sanitizeDisplayText(lines.join("\n")), /Ctrl\+R Regenerate/, "Regenerate lives in F2 More");
       assert.ok(lines.every((line: string) => visibleWidth(line) <= width));
     }
-    c.handleInput("\t"); c.handleInput("\r"); c.handleInput("Try a different framing");
+    c.handleInput("\t"); c.handleInput("Try a different framing");
     c.handleInput("\x12");
     const result = await pending;
     assert.equal(result.details.status, "regenerate");

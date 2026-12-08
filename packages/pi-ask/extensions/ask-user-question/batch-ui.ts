@@ -57,8 +57,7 @@ export class TabbedQuestions {
 	private _focused: boolean;
 	private noteEditor: ReturnType<typeof createNoteEditor>;
 	private noteFocused: boolean;
-	private noteActionFocused: boolean;
-	/** The form's height before the note editor opened; the note trades content for its box, not the screen. */
+	/** The form's height before the note opened; the note scrolls inside it rather than moving the screen. */
 	private noteBaseRows?: number;
 	private noteBaseWidth = 0;
 	private noteBaseTerminalRows = 0;
@@ -164,9 +163,9 @@ export class TabbedQuestions {
 
 		this.noteEditor = createNoteEditor(tui, theme, cwd);
 		this.noteFocused = false;
-		this.noteActionFocused = false;
 		this.dismissConfirm = false;
-		// The custom "Something else" editor is capped; the answer and note editors are not.
+		// The custom "Something else" editor is capped; the note's cap follows the room
+		// the layout gives it, and the answer editor is never capped.
 		this.otherEditor.maxContentLines = 3;
 
 		// Initialize tabs
@@ -231,7 +230,7 @@ export class TabbedQuestions {
 
 	/** Posted overlays close only from the outer form; nested modes retain their own Escape contract. */
 	backFromNestedMode(): boolean {
-		if (!this.dismissConfirm && !this.clarificationMode && !this.reviewing && !this.editMode && !this.noteFocused && !this.noteActionFocused) return false;
+		if (!this.dismissConfirm && !this.clarificationMode && !this.reviewing && !this.editMode && !this.noteFocused) return false;
 		this.handleInput("\x1b"); return true;
 	}
 
@@ -319,7 +318,8 @@ export class TabbedQuestions {
 		return this.regenerationEnabled && answeredCount < this.tabs.length;
 	}
 
-	private focusNote(): void {
+	/** One state: focusing the note opens it. The row the + Note action lived in becomes the field. */
+	private openNote(): void {
 		if (this.editMode) {
 			this.saveOtherDraft();
 			this.editMode = false;
@@ -327,16 +327,8 @@ export class TabbedQuestions {
 		} else {
 			this.syncAnswerFromTab();
 		}
-		this.noteActionFocused = true;
 		this.editor.focused = false;
-		this.noteEditor.focused = false;
-		this.invalidate();
-		this.tui.requestRender();
-	}
-
-	private openNote(): void {
 		this.noteEditor.setText(this.getActiveTab().note);
-		this.noteActionFocused = false;
 		this.noteFocused = true;
 		this.noteEditor.focused = this._focused;
 		this.invalidate();
@@ -357,7 +349,6 @@ export class TabbedQuestions {
 	private focusAnswer(): void {
 		if (this.noteFocused) this.getActiveTab().note = this.noteEditor.getExpandedText();
 		this.noteFocused = false;
-		this.noteActionFocused = false;
 		this.noteEditor.focused = false;
 		const tab = this.getActiveTab();
 		if (tab.mode === "text") this.editor.focused = this._focused && !tab.skipped;
@@ -407,7 +398,6 @@ export class TabbedQuestions {
 		this.promptMaxScroll = 0;
 		this.editMode = false;
 		this.noteFocused = false;
-		this.noteActionFocused = false;
 		this.otherEditor.focused = false;
 		this.editor.focused = false;
 		this.noteEditor.focused = false;
@@ -423,7 +413,7 @@ export class TabbedQuestions {
 		this.tabChoiceLists.get(this.activeTab)?.resetOptionScroll();
 		if (tab.mode === "text") {
 			this.editor.setText(tab.textBuffer || "");
-			this.editor.focused = this._focused && !tab.skipped && !this.noteActionFocused;
+			this.editor.focused = this._focused && !tab.skipped;
 		} else if (tab.mode === "single-select" || tab.mode === "multi-select") {
 			this.selected = new Map(tab.selected || new Map());
 			this.otherText = tab.otherText;
@@ -526,7 +516,6 @@ export class TabbedQuestions {
 		tab.skipped = true;
 		this.editMode = false;
 		this.noteFocused = false;
-		this.noteActionFocused = false;
 		this.otherEditor.focused = false;
 		this.noteEditor.focused = false;
 		this.editor.focused = false;
@@ -579,7 +568,6 @@ export class TabbedQuestions {
 					this.activeTab = i;
 					this.editMode = false;
 					this.noteFocused = false;
-					this.noteActionFocused = false;
 					this.otherEditor.focused = false;
 					this.noteEditor.focused = false;
 					this.prepareActiveTab();
@@ -597,7 +585,6 @@ export class TabbedQuestions {
 		this.reviewEditDigits = "";
 		this.editMode = false;
 		this.noteFocused = false;
-		this.noteActionFocused = false;
 		this.otherEditor.focused = false;
 		this.noteEditor.focused = false;
 		this.editor.focused = false;
@@ -650,7 +637,7 @@ export class TabbedQuestions {
 		} else {
 			const tab = this.getActiveTab();
 			if (tab?.mode === "text") {
-				this.editor.focused = val && !tab.skipped && !this.noteActionFocused;
+				this.editor.focused = val && !tab.skipped;
 			}
 		}
 	}
@@ -681,7 +668,7 @@ export class TabbedQuestions {
 				this.clarificationEditor.focused = false;
 				if (this.editMode) this.otherEditor.focused = this._focused;
 				else if (this.noteFocused) this.noteEditor.focused = this._focused;
-				else if (this.getActiveTab()?.mode === "text") this.editor.focused = this._focused && !this.getActiveTab().skipped && !this.noteActionFocused;
+				else if (this.getActiveTab()?.mode === "text") this.editor.focused = this._focused && !this.getActiveTab().skipped;
 				this.feedback = "";
 			} else if (isSubmitEnter(data)) {
 				const clarification = this.clarificationEditor.getExpandedText().trim();
@@ -783,7 +770,7 @@ export class TabbedQuestions {
 				return;
 			}
 			if (matchesKey(data, Key.tab)) {
-				this.focusNote();
+				this.openNote();
 				return;
 			}
 			// Alt+arrows move the visible option window; Ctrl+arrows and PageUp/Down stay native.
@@ -823,12 +810,6 @@ export class TabbedQuestions {
 			this.noteEditor.handleInput(data);
 			this.invalidate();
 			this.tui.requestRender();
-			return;
-		}
-
-		if (this.noteActionFocused) {
-			if (isSubmitEnter(data) || matchesKey(data, Key.space) || data === "+") this.openNote();
-			else if (matchesKey(data, Key.tab) || matchesKey(data, Key.escape)) this.focusAnswer();
 			return;
 		}
 
@@ -891,9 +872,9 @@ export class TabbedQuestions {
 			return;
 		}
 
-		// Tab to focus note editor
+		// Tab goes straight into the note field; Esc leaves it.
 		if (matchesKey(data, Key.tab)) {
-			this.focusNote();
+			this.openNote();
 			return;
 		}
 
@@ -916,7 +897,7 @@ export class TabbedQuestions {
 		}
 
 		if (tab.mode !== "text" && data === "+") {
-			this.focusNote(); this.openNote(); return;
+			this.openNote(); return;
 		}
 
 		// A draft is not an answer until the user chooses Continue.
@@ -1099,7 +1080,7 @@ export class TabbedQuestions {
 		];
 		const tab = this.getActiveTab();
 		const actions: MoreAction[] = [
-			{ label: this.noteFocused ? "Save note and return to answer" : this.noteActionFocused ? "Back to answer" : "Add or edit note", run: () => this.noteFocused || this.noteActionFocused ? this.focusAnswer() : (this.focusNote(), this.openNote()) },
+			{ label: this.noteFocused ? "Save note and return to answer" : "Add or edit note", run: () => this.noteFocused ? this.focusAnswer() : this.openNote() },
 			{ label: tab.skipped ? "Restore question" : "Skip question (keep draft)", key: "\x13", hint: "Ctrl+S" },
 			{ label: this.options.ask?.label ?? "Ask for clarification", key: "\x1b[47;5u", hint: "Ctrl+?" },
 			{ label: "Review answers", key: "\x1b[13;5u", hint: "Ctrl/Alt+Enter" },
@@ -1113,7 +1094,7 @@ export class TabbedQuestions {
 			actions.push({ label: "Clear this field", key: "\x03", hint: "Ctrl+C" });
 			actions.push({ label: "Insert a new line", key: "\x1b[13;2u", hint: "Shift+Enter" });
 		}
-		if (tab.mode !== "text" && !this.editMode && !this.noteFocused && !this.noteActionFocused) {
+		if (tab.mode !== "text" && !this.editMode && !this.noteFocused) {
 			actions.push({ label: "Clear selection", key: "\x03", hint: "Ctrl+C" });
 		}
 		return actions;
@@ -1142,11 +1123,10 @@ export class TabbedQuestions {
 					secondary: ["Esc Back", "F2 More"] };
 		} else {
 			const tab = this.getActiveTab();
-			const primary = this.noteFocused ? "Enter/Tab Save note" : this.noteActionFocused ? "Enter/+ Edit note" : this.editMode ? "Enter Save answer"
+			const primary = this.noteFocused ? "Enter/Tab Save note" : this.editMode ? "Enter Save answer"
 				: tab.skipped ? "Enter Restore" : this.primaryActionLabel(tab);
 			const skip = tab.skipped ? "Ctrl+S Restore" : "Ctrl+S Skip";
 			if (this.noteFocused) state = { primary: [primary], secondary: [{ label: "Esc Discard note", tone: "error" }, "F2 More"] };
-			else if (this.noteActionFocused) state = { primary: [primary, "Tab/Esc Back"], secondary: [skip, "F2 More"] };
 			else if (this.editMode) state = { primary: [primary, "Ctrl+C Clear", "Alt+↑/↓ Options", "Tab Note"], secondary: ["Esc Back", skip, "F2 More"] };
 			// Choice questions show their "+ Note" row beside the options; only free text needs the Tab hint.
 			else state = { primary: [primary, ...(tab.mode === "text" ? [{ label: "Tab Note", tone: "accent" } as HintToken] : []), skip,
@@ -1271,20 +1251,10 @@ export class TabbedQuestions {
 		if (tab.skipped) { addWrapped(statusLines, th.fg("warning", "Skipped · answer and note not sent. Ctrl+S restores."), width); statusLines.mark(statusLines.length - 1, statusLines.length, "decoration"); }
 		if (this.feedback) statusLines.push(truncateToWidth(th.fg("warning", ` ${this.feedback}`), width));
 
-		// A native one-line note action, not a second bordered editor panel.
-		const noteLines = new CopyLines();
-		renderOptionalNote(noteLines, width, th, this.noteEditor, this.noteFocused, tab.mode === "multi-select" ? 9 : tab.mode === "single-select" ? 10 : 2, this.noteActionFocused);
 		// A keyboard-shrunk phone cannot keep the question and the choices readable
 		// side by side; below sixteen rows they share one scrolling column.
 		const mobile = this.mobileSheet && tab.mode !== "text";
 		const actionLines = this.renderActionBar(width, mobile);
-		if (mobile) {
-			const sheet = this.renderMobileSheet(width, promptLines, statusLines, noteLines, actionLines);
-			this.cachedWidth = width;
-			this.cachedRows = this.tui.terminal?.rows;
-			this.cachedLines = sheet;
-			return sheet;
-		}
 
 		// Text answers hold a fixed editor region instead of a measured choice list.
 		const choiceList = tab.mode === "text" ? null : this.getOrCreateChoiceList(q);
@@ -1294,49 +1264,92 @@ export class TabbedQuestions {
 			showRadio: tab.mode === "single-select",
 		});
 		const headerRows = tab.mode === "multi-select" ? 2 : 0;
-		const fullNeed = (measured ? measured.full + measured.tail : 5) + headerRows;
-		const compressedNeed = (measured ? measured.compressed + measured.tail : 5) + headerRows;
+		// A text answer draws its editor at its natural height, so its measured height is
+		// the budget, not a guess; a choice list reports its own full and compressed needs.
+		const answerNeed = tab.mode === "text"
+			? this.editor.render(Math.max(1, width - (width > 2 ? 2 : 0))).length : 0;
+		const fullNeed = (measured ? measured.full + measured.tail : answerNeed) + headerRows;
+		const compressedNeed = (measured ? measured.compressed + measured.tail : answerNeed) + headerRows;
 
 		const terminalRows = this.tui.terminal?.rows ?? Number.POSITIVE_INFINITY;
-		// The note editor is a second box. Keep the frame at the height it had before the
-		// note opened, so an inline form never pushes the transcript above it.
+		// Keep the frame at the height it had before the note opened, so the transcript
+		// above it never moves while a question waits.
 		const noteBase = this.noteFocused && this.noteBaseRows !== undefined
 			&& this.noteBaseWidth === width && this.noteBaseTerminalRows === this.tui.terminal?.rows
 			? this.noteBaseRows : undefined;
 		const totalRows = noteBase ?? terminalRows;
-		// Blank A precedes the question, B separates it from the choices, C and D close
-		// the body. Tight chrome keeps only B so the question and choices can stay whole.
-		const chromeRows = (spacedBlanks: boolean) => 1 + (width < 10 ? 1 : 0)
-			+ (compactHeight ? 0 : spacedBlanks ? (this.noteFocused ? 3 : 2) : 1)
-			+ statusLines.length + noteLines.length + 1 + actionLines.length + 1;
-		const spacedContent = Math.max(0, totalRows - chromeRows(true));
-		const tightContent = Math.max(0, totalRows - chromeRows(false));
-		// Spaced chrome with full detail wins; each step below trades decoration, then
-		// detail, then the question's height — the last resort keeps two prompt rows.
+		// The note draws itself once so the frame budgets the height it really takes: one
+		// row as an action, three to five as a field.
+		const noteIndent = tab.mode === "multi-select" ? 9 : tab.mode === "single-select" ? 10 : 2;
+		const drawNote = (rows?: number): CopyLines => {
+			if (rows !== undefined) this.noteEditor.maxContentLines = Math.max(1, Math.min(3, rows - 2));
+			const drawn = new CopyLines();
+			renderOptionalNote(drawn, width, th, this.noteEditor, this.noteFocused, noteIndent);
+			return drawn;
+		};
+		this.noteEditor.maxContentLines = 3;
+		let noteLines = drawNote();
+		const noteNeed = noteLines.length;
+		const noteFloor = this.noteFocused ? Math.min(noteNeed, 3) : noteNeed;
+		// Blank A precedes the question, B separates it from the choices, C separates the
+		// note. Chrome yields in that order: decoration, then the separator, then nothing.
+		const budget = (blanks: number) => Math.max(0, totalRows - (1 + (width < 10 ? 1 : 0)
+			+ (compactHeight ? 0 : blanks)
+			+ statusLines.length + 1 + actionLines.length + 1));
+		// The question and the choice labels are never traded for the note: the note gives
+		// up its extra rows first, then the descriptions, then the spacers. Only a frame
+		// too small for the question itself falls back to scrolling it.
+		const detailRows = [fullNeed, compressedNeed];
+		const spacedBlanks = compactHeight ? 0 : this.noteFocused ? 3 : 2;
+		const chromeOptions = [spacedBlanks, compactHeight ? 0 : 1, 0];
+		let plan: { spaced: boolean; blanks: number; rows: number; note: number } | undefined;
+		for (const blanks of chromeOptions)
+			for (const rows of detailRows)
+				for (const note of [noteNeed, noteFloor])
+					if (!plan && promptLines.length + rows + note <= budget(blanks))
+						plan = { spaced: blanks >= (compactHeight ? 0 : 2), blanks, rows, note };
 		let spaced = true;
+		let blanks = spacedBlanks;
 		let windowed = false;
 		let optionRows = fullNeed;
-		if (promptLines.length + fullNeed > spacedContent) {
-			if (promptLines.length + compressedNeed <= spacedContent) {
-				optionRows = compressedNeed;
-			} else if (promptLines.length + fullNeed <= tightContent) {
-				spaced = false;
-			} else if (promptLines.length + compressedNeed <= tightContent) {
-				spaced = false;
-				optionRows = compressedNeed;
-			} else {
-				spaced = false;
-				windowed = true;
-				// Both regions scroll, so split the tight budget instead of stranding the
-				// question on two rows while the choices take everything else. An open
-				// custom-answer editor is pinned chrome: the list must still afford it
-				// plus one choice, or the options vanish behind their own editor.
-				const pinnedOptions = (measured?.tail ?? 0) + 2;
-				const share = Math.min(promptLines.length, Math.max(Math.min(promptLines.length, 2), Math.floor(tightContent * 0.45)));
-				optionRows = Math.min(compressedNeed, Math.max(Math.min(pinnedOptions, tightContent), tightContent - share));
-			}
+		let promptRowsBudget = 0;
+		if (plan) {
+			spaced = plan.spaced;
+			blanks = plan.blanks;
+			optionRows = plan.rows;
+		} else {
+			spaced = false;
+			blanks = 0;
+			windowed = true;
+			// Both regions scroll, so split the tight budget instead of stranding the
+			// question on two rows while the choices take everything else. An open
+			// custom-answer editor is pinned chrome: the list must still afford it
+			// plus one choice, or the options vanish behind their own editor.
+			const tight = budget(0);
+			// The note's floor stays reserved, so the split can only spend what is left.
+			const room = Math.max(0, tight - noteFloor);
+			// The question keeps its rows and the choices take what remains, in that
+			// order: a two-row prompt floor is the last resort, never zero by accident.
+			const promptFloor = Math.min(promptLines.length, 2);
+			const optionFloor = Math.min(compressedNeed, Math.max(0, room - promptFloor));
+			promptRowsBudget = Math.min(promptLines.length, Math.max(promptFloor, room - optionFloor));
+			optionRows = Math.min(compressedNeed, Math.max(0, room - promptRowsBudget));
 		}
-		const promptRows = windowed ? Math.max(0, tightContent - optionRows) : promptLines.length;
+		const promptRows = windowed ? promptRowsBudget : promptLines.length;
+		// The separate answer region never pretends to rows the frame does not have.
+		if (tab.mode === "text") this.editor.maxContentLines = Math.max(1, optionRows - 2);
+		const noteRows = plan?.note ?? noteFloor;
+		if (noteRows < noteNeed) noteLines = drawNote(noteRows);
+		// A spare row is the note's own separator: the frame keeps the height it had, and
+		// the field is not glued to the last choice when the budget allows the gap.
+		const noteGap = !compactHeight && this.noteFocused && budget(blanks) - promptRows - optionRows - noteRows > 0;
+		if (mobile) {
+			const sheet = this.renderMobileSheet(width, promptLines, statusLines, noteLines, actionLines);
+			this.cachedWidth = width;
+			this.cachedRows = this.tui.terminal?.rows;
+			this.cachedLines = sheet;
+			return sheet;
+		}
 
 		// Blank A belongs to the spaced layout only: tight chrome keeps just the
 		// separator between the question and its choices, and the budget knows it.
@@ -1361,7 +1374,7 @@ export class TabbedQuestions {
 		}
 		this.promptRegion = [promptStart, lines.length];
 
-		if (!compactHeight) blank();
+		if (blanks > 0 && !compactHeight) blank();
 
 		if (tab.mode === "text") {
 			this.renderTextTab(width, lines, add, th);
@@ -1374,7 +1387,7 @@ export class TabbedQuestions {
 		appendCopyLines(lines, statusLines);
 		// The answer box closes itself: keep the note action attached to it. An
 		// open note is a second box, so only then keep one separator.
-		if (spaced && this.noteFocused && !compactHeight) blank();
+		if ((spaced || noteGap) && this.noteFocused && !compactHeight) blank();
 		appendCopyLines(lines, noteLines);
 
 		rule(th.fg("borderMuted", "─".repeat(width)));
@@ -1556,7 +1569,7 @@ export class TabbedQuestions {
 		const tap = this.taps.get(event.y);
 		if (!tap) return undefined;
 		if (tap.kind === "note") {
-			if (!this.noteFocused) { this.focusNote(); this.openNote(); }
+			if (!this.noteFocused) this.openNote();
 			return { handled: true, focus: true };
 		}
 		if (tap.kind === "more") {

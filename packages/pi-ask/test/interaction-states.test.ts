@@ -98,10 +98,10 @@ test("choice focus is text-only without shifting rows; note alignment and bottom
   assert.equal(note.indexOf("+ Note"), option.indexOf("Second option"), "note aligns with option labels");
   assert.match(h.view(), /━{20}[\s\S]*↵ Select/, "the bottom action divider remains");
   h.shell.handleInput(keys.tab);
-  h.shell.handleInput(keys.enter);
   const editing = h.view().split("\n");
   const noteRow = editing.findIndex(line => line.includes("+ Note"));
-  assert.equal(editing[noteRow + 1].indexOf("┏"), editing[noteRow].indexOf("+ Note"), "note editor shares note indentation");
+  assert.equal(editing[noteRow].indexOf("┏"), note.indexOf("+ Note"), "the field opens where the note row was");
+  assert.match(editing[noteRow], /┏.*\+ Note /, "one control, named on its own rail");
 });
 
 test("+ Note keeps the frame height and footer at tall and compact heights", () => {
@@ -185,13 +185,9 @@ test("note keeps one visible + control and Tab closes editing directly to the an
   const h = form();
   assert.match(h.view(), /\+ Note/);
   h.shell.handleInput(keys.tab);
-  assert.match(h.view(), /› \+ Note · Enter/);
-  h.shell.handleInput(keys.enter);
   const noteLines = h.view().split("\n");
-  const noteRow = noteLines.findIndex(line => line.includes("+ Note"));
-  assert.ok(noteRow >= 0);
-  assert.match(noteLines[noteRow + 1], /┏━+┓/, "the active note has the same outlined editor as the answer");
-  assert.doesNotMatch(h.view(), /Note \(optional\)|Note · Edit/);
+  assert.equal(noteLines.filter(line => line.includes("+ Note")).length, 1, "one control, not a label plus a box");
+  assert.match(noteLines.join("\n"), /┏.*\+ Note /, "the focused note is one accent-outlined field");
   h.shell.handleInput("Remember this");
   h.shell.handleInput(keys.tab);
   assert.match(h.view(), /\+ Note: Remember this/);
@@ -201,18 +197,15 @@ test("note keeps one visible + control and Tab closes editing directly to the an
   assert.match(h.view(), /↵ Continue/, "the hint bar carries the submit affordance");
 });
 
-test("+ Note is a keyboard action, not a Tab-only editor shortcut", () => {
+test("+ Note opens the field on one keystroke and its text survives the answer flow", () => {
   const h = form();
   assert.match(h.view(), /\+ Note/);
   h.shell.handleInput(keys.tab);
-  assert.match(h.view(), /› \+ Note · Enter/);
-  assert.doesNotMatch(h.view(), /Tab note/);
-  assert.ok(!h.shell.render(100).join("").includes(CURSOR_MARKER), "the action is focused, not the editor");
-  h.shell.handleInput(keys.enter);
-  assert.ok(h.shell.render(100).join("").includes(CURSOR_MARKER), "Enter activates the note editor");
+  assert.ok(h.shell.render(100).join("").includes(CURSOR_MARKER), "Tab puts the caret in the note field");
   h.shell.handleInput("Caveat");
   h.shell.handleInput(keys.enter);
   assert.match(h.view(), /\+ Note: Caveat/);
+  assert.doesNotMatch(h.view(), /› \+ Note/, "saving returns the one row, not a focused action");
   h.shell.handleInput("An answer");
   h.shell.handleInput(keys.enter);
   h.shell.handleInput(keys.skip);

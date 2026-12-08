@@ -137,8 +137,7 @@ test("Esc Back is navigation, not a destructive action, while editing", () => {
 	h.shell.handleInput(other); // "Something else" opens the inline editor.
 	assert.match(h.view(), /Esc Back/);
 	assert.doesNotMatch(h.view(), /<err>Esc Back<\/err>/);
-	h.shell.handleInput(keys.tab); // Note action row.
-	h.shell.handleInput(keys.enter); // Note editor.
+	h.shell.handleInput(keys.tab); // The note row is the field: one keystroke opens it.
 	assert.match(h.view(), /<err>Esc Discard note<\/err>/, "discarding a note edit keeps the error tone");
 	assert.doesNotMatch(h.view(), /Esc Close/, "the note editor does not advertise a form close");
 });
@@ -612,8 +611,8 @@ test("the action bar keeps its height when Tab moves focus to the note", () => {
 	const after = h.view(47).split("\n");
 	assert.equal(after.length, before.length, "the sheet does not grow or shrink");
 	assert.match(before.join("\n"), /Esc Close/);
-	assert.match(after.join("\n"), /Tab\/Esc Back/);
-	assert.match(after.join("\n"), /Ctrl\+S Skip · F2 More/);
+	assert.match(after.join("\n"), /Save note/);
+	assert.match(after.join("\n"), /Discard note · F2 More/);
 	assert.ok(h.shell.render(47).every((row: string) => visibleWidth(row) <= 47));
 });
 

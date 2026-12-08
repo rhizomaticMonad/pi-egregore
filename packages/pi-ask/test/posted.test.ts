@@ -188,7 +188,7 @@ test('urgency-only changes preserve open text/notes, refresh linked context and 
 test('posted Escape respects note mode and clarification survives leaving/reopening', async () => {
   const h = harness(); await h.emit('session_start'); await h.call({ op: 'post', question: input });
   let opening = h.commands.get('questions').handler('q1', h.ctx); await tick(); let f = h.forms.at(-1).component;
-  f.handleInput('Answer'); f.handleInput('\t'); f.handleInput('\r'); f.handleInput('Discard this note');
+  f.handleInput('Answer'); f.handleInput('\t'); f.handleInput('Discard this note');
   f.handleInput('\x1b'); assert.doesNotMatch(sanitizeDisplayText(f.render(90).join('\n')), /Discard this note/);
   f.handleInput('\x1b[47;5u'); f.handleInput('Clarify the scope'); f.handleInput('\x1b');
   f.handleInput('\x1b');

@@ -75,33 +75,31 @@ export function renderOptionalNote(
 	noteEditor: Editor,
 	noteFocused: boolean,
 	indent: number,
-	noteActionFocused = false,
 ): void {
 	const safeIndent = Math.max(2, Math.min(indent, Math.max(2, width - 1)));
 	const labelPrefix = " ".repeat(Math.max(0, safeIndent - 2));
 	const note = sanitizeDisplayText(noteEditor.getExpandedText());
 	if (!noteFocused) {
-		const marker = noteActionFocused ? "› " : "";
+		// One row, always: the note is an annotation on the answer, not a panel.
 		const action = note ? `+ Note: ${note.replace(/\n/g, " / ")}` : "+ Note";
-		const rendered = truncateToWidth(`${labelPrefix}${theme.fg(noteActionFocused ? "accent" : "muted", `${marker}${action}`)}${noteActionFocused ? theme.fg("dim", " · Enter/+ to edit") : ""}`, width);
-		lines.push(rendered);
+		lines.push(truncateToWidth(`${labelPrefix}${theme.fg(note ? "text" : "muted", action)}`, width));
 		if (isCopyLines(lines)) {
 			if (!note) lines.mark(lines.length - 1, lines.length, "decoration");
 			else {
-				const start = visibleWidth(labelPrefix) + visibleWidth(marker) + visibleWidth("+ Note: ");
+				const start = visibleWidth(labelPrefix) + visibleWidth("+ Note: ");
 				lines.mark(lines.length - 1, lines.length, "content", { start, end: Math.min(width, start + visibleWidth(note.replace(/\n/g, " / "))) });
 			}
 		}
 		return;
 	}
 
-	// The + Note control stays put; an active note gets the same accent-outlined
-	// SafeEditor as an answer or clarification. At narrow widths give the box
-	// priority over indentation, without replacing the note's editor instance.
-	lines.push(truncateToWidth(`${labelPrefix}${theme.fg("accent", theme.bold("+ Note"))}`, width));
-	if (isCopyLines(lines)) lines.mark(lines.length - 1, lines.length, "decoration");
+	// Focused, the same row becomes the field: one accent-outlined SafeEditor with
+	// its name on the top rail and its hidden rows on the rails, never a second
+	// label row above a box. At narrow widths give the box priority over indentation,
+	// without replacing the note's editor instance.
 	const editorPrefix = width - visibleWidth(labelPrefix) >= 7 ? labelPrefix : "";
 	const editorWidth = Math.max(1, width - visibleWidth(editorPrefix));
+	if (noteEditor instanceof SafeEditor) noteEditor.fieldLabel = editorWidth >= 12 ? " + Note " : "";
 	appendCopyLines(lines, noteEditor.render(editorWidth), editorLine => {
 		// Sanitization removes the editor's trusted SGR too. Restyle only its
 		// perimeter after sanitizing, leaving input, cursor and interior neutral.
@@ -118,6 +116,8 @@ export class SafeEditor extends Editor {
 	protected boxed = true;
 	/** Optional bound on visible content rows; the cursor row is always kept. */
 	maxContentLines?: number;
+	/** A bounded field's own name, drawn on its top rail so one control needs no label row. */
+	fieldLabel = "";
 	private topLabel = "";
 	private bottomLabel = "";
 	private bottomRail = "";
@@ -134,9 +134,10 @@ export class SafeEditor extends Editor {
 		this.bottomLabel = hidden ? ` ↓ ${hidden} more ` : "";
 		return this.bottomRail = this.roundedRail(width, this.bottomLabel, false);
 	}
-	private roundedRail(width: number, label: string, top: boolean): string {
+	private roundedRail(width: number, hiddenRows: string, top: boolean): string {
 		if (width < 4) return this.borderColor("─".repeat(Math.max(0, width)));
-		return frameRail({ width, left: label, side: top ? "top" : "bottom",
+		// The name stays on the top rail; the hidden-row count takes the opposite side.
+		return frameRail({ width, left: top ? this.fieldLabel : "", right: hiddenRows, side: top ? "top" : "bottom",
 			surface: (text: string) => this.borderColor(text) });
 	}
 	override render(width: number): string[] {
@@ -155,7 +156,8 @@ export class SafeEditor extends Editor {
 			const capped = this.capContent(lines.slice(1, bottom));
 			const framed = frameRows({ width, rows: capped.rows, inset: 1, color: "accent",
 				theme: { style: (text: string) => this.borderColor(text) },
-				corners: { topLeft: capped.top, bottomLeft: capped.bottom } });
+				// The field's name keeps the top-left corner; a hidden-row count takes the right.
+				corners: { topLeft: this.fieldLabel, topRight: capped.top, bottomLeft: capped.bottom } });
 			// Suggestions follow the bottom rail and remain outside the input box.
 			const out = new CopyLines(...framed, ...lines.slice(bottom + 1).map(line => `  ${line}  `));
 			out.mark(0, 1, "decoration");
@@ -254,7 +256,7 @@ export function createQuestionEditor(tui: any, theme: any, options: EditorOption
 }
 
 /** Note edits are committed or discarded by the owning form, not by Editor. */
-export function createNoteEditor(tui: any, theme: any, cwd = process.cwd()): Editor {
+export function createNoteEditor(tui: any, theme: any, cwd = process.cwd()): SafeEditor {
 	const editor = new SafeEditor(tui, questionEditorTheme(theme), { paddingX: 0 });
 	editor.setAutocompleteProvider(fileProvider(cwd));
 	// Enter/Tab save a note; Ctrl+C/Esc discard an edit. Shift+Enter/Ctrl+J

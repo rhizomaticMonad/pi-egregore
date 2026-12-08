@@ -29,8 +29,7 @@ function stage(h: ReturnType<typeof harness>, mode: QuestionDef["mode"]) {
 	h.component.handleInput(mode === "text" ? "Retained answer draft" : mode === "single-select" ? keys.enter : " ");
 }
 function note(h: ReturnType<typeof harness>, text = "Keep this note") {
-	h.component.handleInput(keys.tab); // Focus the visible + Add note action.
-	h.component.handleInput(keys.enter); // Activate it.
+	h.component.handleInput(keys.tab); // The note row is the field: one keystroke opens it.
 	h.component.handleInput(text);
 }
 

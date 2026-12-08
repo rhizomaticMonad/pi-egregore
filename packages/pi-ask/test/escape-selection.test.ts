@@ -21,8 +21,7 @@ test("Esc never clears a staged radio answer; Ctrl+C unselects it instead", () =
 	const select = () => component.handleInput("\r");
 	select();
 	assert.match(render(), /<green>First choice<\/green>/);
-	component.handleInput("\t"); // Focus + Note.
-	component.handleInput("\r"); // Activate it.
+	component.handleInput("\t"); // The note row is the field: one keystroke opens it.
 	component.handleInput("Keep my note");
 	component.handleInput("\t"); // Save note and return directly to the answer.
 	component.handleInput("\x1b");

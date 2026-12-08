@@ -109,14 +109,12 @@ test("note editor leaves cancellation to the form and keeps native cursor and un
 test("standalone Ctrl+C restores an earlier committed note rather than erasing it", async () => {
 	const h = standalone("text");
 	h.component.handleInput("Answer");
-	h.component.handleInput(keys.tab);
-	h.component.handleInput(keys.enter);
+	h.component.handleInput(keys.tab); // the note row is the field, so one keystroke opens it
 	h.component.handleInput("Saved note");
-	h.component.handleInput(keys.enter);
-	h.component.handleInput(keys.tab);
-	h.component.handleInput(keys.enter);
+	h.component.handleInput(keys.enter); // Enter saves and returns to the answer
+	h.component.handleInput(keys.tab); // reopen the committed note
 	h.component.handleInput("Unwanted change");
-	h.component.handleInput(keys.clear);
+	h.component.handleInput(keys.clear); // Ctrl+C discards the edit
 	assert.match(sanitizeDisplayText(h.component.render(80).join("\n")), /\+ Note: Saved note/);
 	h.component.handleInput(keys.enter);
 	assert.equal((await h.pending as any).note, "Saved note");
@@ -130,9 +128,9 @@ test("active note editor has a purple perimeter without coloring its input", () 
 	editor.setText("Neutral text");
 	const rows: string[] = [];
 	renderOptionalNote(rows, 45, palette, editor, true, 10);
-	assert.match(rows[1], /\x1b\[38;2;150;110;230m┏/);
-	assert.match(rows[2], /\x1b\[38;2;150;110;230m┃/);
-	assert.ok(!rows[2].includes(`${purple}Neutral text`), "input text stays neutral");
+	assert.match(rows[0], /\x1b\[38;2;150;110;230m┏.*\+ Note /);
+	assert.match(rows[1], /\x1b\[38;2;150;110;230m┃/);
+	assert.ok(!rows[1].includes(`${purple}Neutral text`), "input text stays neutral");
 	assertCursor(rows, 45);
 });
 
@@ -155,15 +153,13 @@ for (const mode of ["text", "single-select", "multi-select"] as const) {
 		const h = standalone(mode);
 		stage(h.component, mode, true);
 		h.component.handleInput(keys.tab);
-		assert.match(sanitizeDisplayText(h.component.render(80).join("\n")), /› \+ Note/);
-		h.component.handleInput(keys.enter);
+		assert.match(sanitizeDisplayText(h.component.render(80).join("\n")), /┏.*\+ Note /, "the focused note is one bordered field, named on its rail");
 		assertCursor(h.component.render(80), 80);
 		h.component.handleInput("Remove this note");
 		h.component.handleInput(keys.clear);
 		assert.equal(h.result, undefined, "Ctrl+C discards the note, not the question");
 		assert.ok(!sanitizeDisplayText(h.component.render(80).join("\n")).includes("Remove this note"));
 		h.component.handleInput(keys.tab);
-		h.component.handleInput(keys.enter);
 		h.component.handleInput("Keep this note");
 		assert.equal(h.result, undefined);
 		h.component.handleInput(keys.newline);
@@ -173,7 +169,6 @@ for (const mode of ["text", "single-select", "multi-select"] as const) {
 		assertCursor(h.component.render(32), 32);
 		h.component.handleInput(keys.backTab);
 		h.component.handleInput(keys.tab);
-		h.component.handleInput(keys.enter);
 		assertCursor(h.component.render(80), 80);
 		h.component.handleInput(keys.submit);
 		const result: any = await h.pending;
@@ -190,19 +185,16 @@ for (const mode of ["text", "single-select", "multi-select"] as const) {
 		const next = mode === "text" ? "\x1b[1;5C" : keys.right;
 		if (mode === "text") { h.component.handleInput(keys.enter); h.component.handleInput(previous); }
 		h.component.handleInput(keys.tab);
-		assert.match(sanitizeDisplayText(h.component.render(80).join("\n")), /› \+ Note/);
-		h.component.handleInput(keys.enter);
+		assert.match(sanitizeDisplayText(h.component.render(80).join("\n")), /┏.*\+ Note /, "the focused note is one bordered field, named on its rail");
 		h.component.handleInput("First note");
 		assertCursor(h.component.render(80), 80);
 		h.component.handleInput(keys.enhancedClear);
 		h.component.handleInput(keys.tab);
-		h.component.handleInput(keys.enter);
 		h.component.handleInput("Retained first note");
 		h.component.handleInput(keys.enter);
 		h.component.handleInput(next);
 		h.component.handleInput("Second answer");
 		h.component.handleInput(keys.tab);
-		h.component.handleInput(keys.enter);
 		h.component.handleInput("Second note");
 		h.component.handleInput(keys.clear);
 		h.component.handleInput(keys.enter);
@@ -224,7 +216,6 @@ for (const mode of ["text", "single-select", "multi-select"] as const) {
 			const h = make(mode, 24);
 			stage(h.component, mode);
 			h.component.handleInput(keys.tab);
-			h.component.handleInput(keys.enter);
 			h.component.handleInput("Line one");
 			h.component.handleInput(keys.newline);
 			h.component.handleInput("中文 👩‍💻 end");
@@ -252,7 +243,6 @@ for (const mode of ["text", "single-select", "multi-select"] as const) {
 		const one = standalone(mode);
 		stage(one.component, mode, true);
 		one.component.handleInput(keys.tab);
-		one.component.handleInput(keys.enter);
 		one.component.handleInput(paste);
 		one.component.handleInput(keys.submit);
 		assert.equal((await one.pending as any).note, note);
@@ -260,7 +250,6 @@ for (const mode of ["text", "single-select", "multi-select"] as const) {
 		stage(many.component, mode);
 		if (mode === "text") { many.component.handleInput(keys.enter); many.component.handleInput("\x1b[1;5D"); }
 		many.component.handleInput(keys.tab);
-		many.component.handleInput(keys.enter);
 		many.component.handleInput(paste);
 		many.component.handleInput(keys.submit);
 		many.component.handleInput(keys.enter);
@@ -289,7 +278,6 @@ for (const Renderer of [TuiMainScreen, TuiAltScreen]) {
 			tui.start();
 			input(keys.enter);
 			input(keys.tab);
-			input(keys.enter);
 			input("A visible note");
 			tui.renderNow(true);
 			assert.match(writes.join(""), /\x1b\[7m \x1b\[(?:0|27)m/, "cursor remains visible with hardware cursor disabled");
@@ -306,7 +294,6 @@ for (const Renderer of [TuiMainScreen, TuiAltScreen]) {
 			}
 			input(keys.clear);
 			input(keys.tab);
-			input(keys.enter);
 			tui.renderNow(true);
 			const lines = component.render(80);
 			assertCursor(lines, 80, 24);

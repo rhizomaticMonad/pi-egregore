@@ -300,7 +300,6 @@ export function askText(
 		let cachedRows: number | undefined;
 		let cachedLines: string[] | undefined;
 		let noteFocused = false;
-		let noteActionFocused = false;
 		let savedNote = "";
 		let feedback = "";
 		let dismissConfirm = false;
@@ -339,18 +338,9 @@ export function askText(
 			done({ answer: answerEditor.getExpandedText(), note: noteEditor.getExpandedText() });
 		}
 
-		function focusNote(): void {
-			noteFocused = false;
-			noteActionFocused = true;
-			answerEditor.focused = false;
-			noteEditor.focused = false;
-			invalidate();
-			tui.requestRender();
-		}
-
 		function openNote(): void {
 			savedNote = noteEditor.getExpandedText();
-			noteActionFocused = false;
+			answerEditor.focused = false;
 			noteFocused = true;
 			noteEditor.focused = _focused;
 			invalidate(); tui.requestRender();
@@ -358,7 +348,6 @@ export function askText(
 
 		function focusPrimary(): void {
 			noteFocused = false;
-			noteActionFocused = false;
 			noteEditor.focused = false;
 			answerEditor.focused = _focused;
 			invalidate();
@@ -388,7 +377,7 @@ export function askText(
 				appendCopyLines(lines, answerEditor.render(Math.max(1, width - editorPadding * 2)), line => `${editorIndent}${sanitizeEditorFrame(theme, line, Math.max(1, width - editorPadding * 2))}`, editorPadding);
 				if (feedback) add(theme.fg("warning", ` ${feedback}`));
 				blank();
-				renderOptionalNote(lines, width, theme, noteEditor, noteFocused, 2, noteActionFocused);
+				renderOptionalNote(lines, width, theme, noteEditor, noteFocused, 2);
 				blank();
 				if (clarification.active) {
 					appendCopyLines(lines, clarification.render(width));
@@ -401,8 +390,6 @@ export function askText(
 				} else {
 					const tokens: HintToken[] = noteFocused
 						? ["Enter/Tab Save note", { label: "Esc Discard note", tone: "error" }, "F2 More"]
-						: noteActionFocused
-							? ["Enter/+ Edit note", "Tab/Esc Back", "F2 More"]
 							: [answerEditor.getExpandedText().trim() ? "Enter Submit" : "Write answer",
 								{ label: "Tab Note", tone: "accent" }, "Ctrl+S Skip",
 								{ label: "Esc Close", tone: "error" }, "F2 More"];
@@ -426,22 +413,17 @@ export function askText(
 				if (clarification.active) { clarification.handle(data); invalidate(); return; }
 				if (matchesKey(data, Key.ctrl("r"))) return done({ action: "regenerate", note: noteEditor.getExpandedText() });
 				if (matchesKey(data, Key.ctrl("s"))) return done({ action: "skip" });
-				if (handleFileCompletion(noteFocused ? noteEditor : noteActionFocused ? undefined : answerEditor, data)) { invalidate(); tui.requestRender(); return; }
+				if (handleFileCompletion(noteFocused ? noteEditor : answerEditor, data)) { invalidate(); tui.requestRender(); return; }
 				if (isAskAgentKey(data)) { feedback = ""; clarification.open(); invalidate(); return; }
 				data = normalizeFocusCycleKey(data);
 				if (!matchesKey(data, Key.escape)) feedback = "";
-				if (noteActionFocused) {
-					if (isSubmitEnter(data) || matchesKey(data, Key.space) || data === "+") return openNote();
-					if (matchesKey(data, Key.tab) || matchesKey(data, Key.escape)) return focusPrimary();
-					return;
-				}
 				if (noteFocused) {
 					if (matchesKey(data, Key.ctrl("enter")) || matchesKey(data, Key.alt("enter"))) return finish();
 					if (matchesKey(data, Key.escape) || matchesKey(data, Key.ctrl("c"))) return discardNote();
 					if (matchesKey(data, Key.tab) || isSubmitEnter(data)) return focusPrimary();
 					noteEditor.handleInput(data);
 				} else {
-					if (matchesKey(data, Key.tab)) return focusNote();
+					if (matchesKey(data, Key.tab)) return openNote();
 					if (matchesKey(data, Key.ctrl("c"))) answerEditor.setText("");
 					else if (matchesKey(data, Key.ctrl("enter")) || matchesKey(data, Key.alt("enter")) || isSubmitEnter(data)) return finish();
 					else if (matchesKey(data, Key.escape)) return requestDismiss();
@@ -456,12 +438,12 @@ export function askText(
 				invalidate();
 				clarification.setFocused(value);
 				if (clarification.active) { answerEditor.focused = false; noteEditor.focused = false; return; }
-				answerEditor.focused = value && !noteFocused && !noteActionFocused;
+				answerEditor.focused = value && !noteFocused;
 				noteEditor.focused = value && noteFocused;
 			},
 			isConfirmingDismiss() { return dismissConfirm; },
 			getMoreActions() { return [
-				{ label: "Add or edit note", run: () => { focusNote(); openNote(); } },
+				{ label: "Add or edit note", run: () => openNote() },
 				{ label: "Regenerate question", key: "\x12", hint: "Ctrl+R" },
 				{ label: "Skip question", key: "\x13", hint: "Ctrl+S" },
 				{ label: "Ask for clarification", key: "\x1b[47;5u", hint: "Ctrl+?" },
@@ -485,7 +467,6 @@ export function askSingleChoice(
 	return customWithAbort<AnswerWithNote<AskAnswer> | ClarificationRequest | RegenerateRequest | SkipRequest | null>(ctx, signal, (tui: any, theme: any, keybindings: KeybindingsManager, done) => {
 		let editMode = false;
 		let noteFocused = false;
-		let noteActionFocused = false;
 		let cachedWidth: number | undefined;
 		let cachedRows: number | undefined;
 		let cachedLines: string[] | undefined;
@@ -544,7 +525,7 @@ export function askSingleChoice(
 				{ count: clarification.text() ? 1 : 0, one: "clarification draft", many: "clarification drafts" },
 			]);
 		}
-		function focusNote(): void {
+		function openNote(): void {
 			if (editMode) {
 				otherEditorValue = editor.getText();
 				const customAnswer = otherEditorValue.trim();
@@ -552,22 +533,13 @@ export function askSingleChoice(
 			}
 			editMode = false;
 			editor.focused = false;
-			noteFocused = false;
-			noteActionFocused = true;
-			noteEditor.focused = false;
-			invalidate();
-			tui.requestRender();
-		}
-		function openNote(): void {
 			savedNote = noteEditor.getExpandedText();
-			noteActionFocused = false;
 			noteFocused = true;
 			noteEditor.focused = _focused;
 			invalidate(); tui.requestRender();
 		}
 		function focusPrimary(): void {
 			noteFocused = false;
-			noteActionFocused = false;
 			noteEditor.focused = false;
 			invalidate();
 			tui.requestRender();
@@ -629,16 +601,14 @@ export function askSingleChoice(
 				prompt.push("");
 				const tokens: HintToken[] = noteFocused
 					? ["Enter/Tab Save note", { label: "Esc Discard note", tone: "error" }, "F2 More"]
-					: noteActionFocused
-						? ["Enter/+ Edit note", "Tab/Esc Back", "F2 More"]
-						: editMode
-							? ["Enter Save answer", "Ctrl+C Clear", "Alt+↑/↓ Options", "Tab Note", "Esc Back", "Ctrl+S Skip", "F2 More"]
-							: [choiceList.selectedCall ? "Enter take my call" : "Enter Answer",
-								"Ctrl+S Skip", { label: "Esc Close", tone: "error" }, "F2 More"];
+					: editMode
+						? ["Enter Save answer", "Ctrl+C Clear", "Alt+↑/↓ Options", "Tab Note", "Esc Back", "Ctrl+S Skip", "F2 More"]
+						: [choiceList.selectedCall ? "Enter take my call" : "Enter Answer",
+							"Ctrl+S Skip", { label: "Esc Close", tone: "error" }, "F2 More"];
 				const mobile = mobileSheet(tui);
 				const { tail, noteIndex } = buildSheetTail({
 					width, theme, mobile, feedback, noteIsTarget: !noteFocused,
-					note: target => renderOptionalNote(target, width, theme, noteEditor, noteFocused, 9, noteActionFocused),
+					note: target => renderOptionalNote(target, width, theme, noteEditor, noteFocused, 9),
 					hints: target => {
 						if (clarification.active) appendCopyLines(target, clarification.render(width));
 						else if (dismissConfirm) renderDismissBanner(target, width, theme, dismissSummary());
@@ -679,11 +649,6 @@ export function askSingleChoice(
 				if (isAskAgentKey(data)) { feedback = ""; clarification.open(); invalidate(); return; }
 				data = normalizeFocusCycleKey(data);
 				if (!matchesKey(data, Key.escape)) feedback = "";
-				if (noteActionFocused) {
-					if (isSubmitEnter(data) || matchesKey(data, Key.space) || data === "+") return openNote();
-					if (matchesKey(data, Key.tab) || matchesKey(data, Key.escape)) return focusPrimary();
-					return;
-				}
 				if (noteFocused) {
 					if (isSubmitEnter(data)) return focusPrimary();
 					if (matchesKey(data, Key.ctrl("enter")) || matchesKey(data, Key.alt("enter"))) {
@@ -698,7 +663,7 @@ export function askSingleChoice(
 				} else if (editMode) {
 					if (matchesKey(data, Key.ctrl("c"))) {
 						clearSelection();
-					} else if (matchesKey(data, Key.tab)) return focusNote();
+					} else if (matchesKey(data, Key.tab)) return openNote();
 					else if (matchesKey(data, Key.alt("up")) || matchesKey(data, Key.alt("down"))) {
 						choiceList.scrollOptions(matchesKey(data, Key.alt("up")) ? -1 : 1);
 					} else if (matchesKey(data, Key.escape)) {
@@ -708,8 +673,8 @@ export function askSingleChoice(
 						choiceList.resetOptionScroll();
 					} else editor.handleInput(data);
 				} else {
-					if (matchesKey(data, Key.tab)) return focusNote();
-					if (data === "+") { focusNote(); openNote(); return; }
+					if (matchesKey(data, Key.tab)) return openNote();
+					if (data === "+") return openNote();
 					if (matchesKey(data, Key.ctrl("c")) && stagedAnswer) { clearSelection(); return; }
 					if (sheetKey(sheet, tui, data)) return;
 					if (/^[1-9]$/.test(data)) {
@@ -737,7 +702,7 @@ export function askSingleChoice(
 				const tap = taps.get(event.y);
 				if (!tap) return undefined;
 				if (tap.kind === "note") {
-					if (!noteFocused) { focusNote(); openNote(); }
+					if (!noteFocused) openNote();
 					return { handled: true, focus: true };
 				}
 				if (tap.kind === "more") {
@@ -760,7 +725,7 @@ export function askSingleChoice(
 			},
 			isConfirmingDismiss() { return dismissConfirm; },
 			getMoreActions() { return [
-				{ label: "Add or edit note", run: () => { focusNote(); openNote(); } },
+				{ label: "Add or edit note", run: () => openNote() },
 				{ label: "Regenerate question", key: "\x12", hint: "Ctrl+R" },
 				{ label: "Skip question", key: "\x13", hint: "Ctrl+S" },
 				{ label: "Ask for clarification", key: "\x1b[47;5u", hint: "Ctrl+?" },
@@ -784,7 +749,6 @@ export function askMultiChoice(
 	return customWithAbort<AnswerWithNote<AskAnswer[]> | ClarificationRequest | RegenerateRequest | SkipRequest | null>(ctx, signal, (tui: any, theme: any, keybindings: KeybindingsManager, done) => {
 		let editMode = false;
 		let noteFocused = false;
-		let noteActionFocused = false;
 		let cachedWidth: number | undefined;
 		let cachedRows: number | undefined;
 		let cachedLines: string[] | undefined;
@@ -853,7 +817,7 @@ export function askMultiChoice(
 				{ count: clarification.text() ? 1 : 0, one: "clarification draft", many: "clarification drafts" },
 			]);
 		}
-		function focusNote(): void {
+		function openNote(): void {
 			if (editMode) {
 				otherText = otherEditor.getText();
 				const customAnswer = otherText.trim();
@@ -866,22 +830,13 @@ export function askMultiChoice(
 			}
 			editMode = false;
 			otherEditor.focused = false;
-			noteFocused = false;
-			noteActionFocused = true;
-			noteEditor.focused = false;
-			invalidate();
-			tui.requestRender();
-		}
-		function openNote(): void {
 			savedNote = noteEditor.getExpandedText();
-			noteActionFocused = false;
 			noteFocused = true;
 			noteEditor.focused = _focused;
 			invalidate(); tui.requestRender();
 		}
 		function focusPrimary(): void {
 			noteFocused = false;
-			noteActionFocused = false;
 			noteEditor.focused = false;
 			invalidate();
 			tui.requestRender();
@@ -953,16 +908,14 @@ export function askMultiChoice(
 				const header = [selected.size > 0 ? theme.fg("success", ` ✓ ${selected.size} selected`) : theme.fg("dim", " ○ Select options below"), ""];
 				const tokens: HintToken[] = noteFocused
 					? ["Enter/Tab Save note", { label: "Esc Discard note", tone: "error" }, "F2 More"]
-					: noteActionFocused
-						? ["Enter/+ Edit note", "Tab/Esc Back", "F2 More"]
-						: editMode
-							? ["Enter Save answer", "Ctrl+C Clear", "Alt+↑/↓ Options", "Tab Note", "Esc Back", "Ctrl+S Skip", "F2 More"]
-							: [choiceList.selectedItem.isOther ? "Enter Edit" : selected.size ? "Enter Submit" : "Space Select",
-								"Ctrl+S Skip", { label: "Esc Close", tone: "error" }, "F2 More"];
+					: editMode
+						? ["Enter Save answer", "Ctrl+C Clear", "Alt+↑/↓ Options", "Tab Note", "Esc Back", "Ctrl+S Skip", "F2 More"]
+						: [choiceList.selectedItem.isOther ? "Enter Edit" : selected.size ? "Enter Submit" : "Space Select",
+							"Ctrl+S Skip", { label: "Esc Close", tone: "error" }, "F2 More"];
 				const mobile = mobileSheet(tui);
 				const { tail, noteIndex } = buildSheetTail({
 					width, theme, mobile, feedback, noteIsTarget: !noteFocused,
-					note: target => renderOptionalNote(target, width, theme, noteEditor, noteFocused, 9, noteActionFocused),
+					note: target => renderOptionalNote(target, width, theme, noteEditor, noteFocused, 9),
 					hints: target => {
 						if (clarification.active) appendCopyLines(target, clarification.render(width));
 						else if (dismissConfirm) renderDismissBanner(target, width, theme, dismissSummary());
@@ -997,11 +950,6 @@ export function askMultiChoice(
 				if (isAskAgentKey(data)) { feedback = ""; clarification.open(); invalidate(); return; }
 				data = normalizeFocusCycleKey(data);
 				if (!matchesKey(data, Key.escape)) feedback = "";
-				if (noteActionFocused) {
-					if (isSubmitEnter(data) || matchesKey(data, Key.space) || data === "+") return openNote();
-					if (matchesKey(data, Key.tab) || matchesKey(data, Key.escape)) return focusPrimary();
-					return;
-				}
 				if (noteFocused) {
 					if (isSubmitEnter(data)) return focusPrimary();
 					if (matchesKey(data, Key.ctrl("enter")) || matchesKey(data, Key.alt("enter"))) {
@@ -1033,7 +981,7 @@ export function askMultiChoice(
 						otherPending = false;
 						return finish();
 					}
-					if (matchesKey(data, Key.tab)) return focusNote();
+					if (matchesKey(data, Key.tab)) return openNote();
 					if (matchesKey(data, Key.alt("up")) || matchesKey(data, Key.alt("down"))) {
 						choiceList.scrollOptions(matchesKey(data, Key.alt("up")) ? -1 : 1);
 					} else if (matchesKey(data, Key.escape)) {
@@ -1045,8 +993,8 @@ export function askMultiChoice(
 						choiceList.resetOptionScroll();
 					} else otherEditor.handleInput(data);
 				} else {
-					if (matchesKey(data, Key.tab)) return focusNote();
-					if (data === "+") { focusNote(); openNote(); return; }
+					if (matchesKey(data, Key.tab)) return openNote();
+					if (data === "+") return openNote();
 					if (matchesKey(data, Key.ctrl("enter")) || matchesKey(data, Key.alt("enter"))) {
 						return finish();
 					}
@@ -1091,7 +1039,7 @@ export function askMultiChoice(
 				const tap = taps.get(event.y);
 				if (!tap) return undefined;
 				if (tap.kind === "note") {
-					if (!noteFocused) { focusNote(); openNote(); }
+					if (!noteFocused) openNote();
 					return { handled: true, focus: true };
 				}
 				if (tap.kind === "more") {
@@ -1114,7 +1062,7 @@ export function askMultiChoice(
 			},
 			isConfirmingDismiss() { return dismissConfirm; },
 			getMoreActions() { return [
-				{ label: "Add or edit note", run: () => { focusNote(); openNote(); } },
+				{ label: "Add or edit note", run: () => openNote() },
 				{ label: "Regenerate question", key: "\x12", hint: "Ctrl+R" },
 				{ label: "Skip question", key: "\x13", hint: "Ctrl+S" },
 				{ label: "Ask for clarification", key: "\x1b[47;5u", hint: "Ctrl+?" },
