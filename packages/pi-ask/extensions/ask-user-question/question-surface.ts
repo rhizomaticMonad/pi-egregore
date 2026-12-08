@@ -24,13 +24,15 @@ export function questionTheme(theme: any, appearance?: AskAppearance): any {
   });
 }
 
-/** The same semantic roles as the live composer; no dependency on the Egregore implementation. */
-function surface(theme: any, text: string, width: number, raised = false): string {
+/** The same semantic roles as the live composer; no dependency on the Egregore implementation.
+ * A question surface never paints its own fill: it takes the composer's place, so it inherits the
+ * place's background exactly as the editor does. */
+function surface(theme: any, text: string, width: number): string {
   const safe = visibleWidth(text) <= width ? text : truncateToWidth(text, Math.max(0, width), "");
   const padded = safe + " ".repeat(Math.max(0, width - visibleWidth(safe)));
   if (!theme.colors || !theme.getColorMode) return "\x1b[49m" + padded;
   const fg = foregroundAnsi(theme.colors.text, theme.getColorMode());
-  const bg = raised ? backgroundAnsi(mixColors(theme.colors.customMessageBg, theme.colors.text, .08, "srgb"), theme.getColorMode()) : "\x1b[49m";
+  const bg = "\x1b[49m";
   // Reapply only inherited colors after SGR resets. Preserve styled choices and the native IME marker.
   const inherited = padded.replace(/\x1b\[([0-9;:]*)m/g, (escape, params: string) => {
     const parts = params === "" ? ["0"] : params.split(";");
@@ -54,17 +56,17 @@ function surface(theme: any, text: string, width: number, raised = false): strin
 
 /**
  * The panel may use the whole screen except the two rows the host keeps for its own
- * chrome; `maxRows` narrows it further when an overlay applies its own cap.
+ * chrome. A question takes the composer's place, so the host's own cap never narrows it.
  */
-export function questionHeight(tui: any, maxRows?: number): number {
-  return Math.max(1, Math.min((tui.terminal?.rows ?? 30) - 2, maxRows ?? Number.POSITIVE_INFINITY));
+export function questionHeight(tui: any): number {
+  return Math.max(1, (tui.terminal?.rows ?? 30) - 2);
 }
 
 /** Keep the existing question state machine and editors; supply only a bounded viewport. */
-export function questionViewport(tui: any, maxRows?: number): any {
+export function questionViewport(tui: any): any {
   const terminal = new Proxy(tui.terminal ?? {}, {
     get(target, property) {
-      if (property === "rows") return Math.max(1, questionHeight(tui, maxRows) - 2);
+      if (property === "rows") return Math.max(1, questionHeight(tui) - 2);
       return Reflect.get(target, property);
     },
   });
@@ -84,10 +86,6 @@ export interface MoreAction { label: string; key?: string; hint?: string; danger
 export interface QuestionFrameOptions {
   /** Display-only appearance override; live frames read their own settings once. */
   appearance?: AskAppearance;
-  /** Overlay hosts raise the surface off the terminal background. */
-  raised?: boolean;
-  /** Host cap on the frame's rows, already reduced for the host's own overlay chrome. */
-  maxRows?: number;
   /** Start on the collapsed summary instead of the full panel. Previews still show the panel. */
   startCollapsed?: boolean;
   /** The collapsed frame is a summary, not the editor: this opens the host's full surface. */
@@ -120,7 +118,6 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
   const saved = savedEgregoreVisuals();
   const appearance = options.appearance ?? theme.askAppearance ?? saved.appearance;
   const density = saved.density;
-  const raised = options.raised ?? false;
   const preview = options.appearance !== undefined;
   let disposed = false, framed = false, removedHeader = false;
   let copyRevision = 0;
@@ -149,7 +146,7 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
   };
   const paint = () => { component.invalidate?.(); if (typeof tui.requestRender === "function") tui.requestRender(); };
   /** The summary box's resting height: a frame where it can be read, one clickable row when not. */
-  const collapsedHeight = (width: number) => width >= 20 && questionHeight(tui, options.maxRows) >= 3 ? 3 : 1;
+  const collapsedHeight = (width: number) => width >= 20 && questionHeight(tui) >= 3 ? 3 : 1;
   /** Rows the open panel last drew, which is where a collapse starts from. */
   let drawnHeight = 0, lastWidth = 0;
   /** A box edge in motion: from one height to another, and what settles it when it lands. */
@@ -216,7 +213,7 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
   };
   const menuLines = (width: number) => {
     const rows: string[] = [];
-    const budget = Math.max(1, questionHeight(tui, options.maxRows) - 5);
+    const budget = Math.max(1, questionHeight(tui) - 5);
     // A destructive row keeps its own tone; the cursor is the only selection cue.
     const entries = menu!.map((action, index) => wrapTextWithAnsi(
       action.danger ? theme.fg("error", `${index === selected ? "›" : " "} ${action.label}${action.hint ? ` · ${action.hint}` : ""}`)
@@ -263,7 +260,7 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
     const progressLabel = header ? ` ${header} ` : "";
     const summary = (component.getCollapsedSummary?.() ?? "").replace(/\s+/g, " ").trim();
     const hints = collapsedHints();
-    if (width < 20 || questionHeight(tui, options.maxRows) < 3) {
+    if (width < 20 || questionHeight(tui) < 3) {
       // A tiny terminal keeps one clickable row instead of a frame whose labels cannot fit.
       const label = " Expand ";
       const content = packHints(hints, Math.max(0, width - visibleWidth(label) - 2));
@@ -300,7 +297,7 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
       content = " ".repeat(Math.max(0, Math.floor((inner - packed.cells) / 2))) + hintText;
     }
     const rows = frameRows({ theme, width, rows: [content], inset: 1, color: accent, weight: "heavy", corners,
-      surface: (text, cells) => surface(theme, text, cells, raised) });
+      surface: (text, cells) => surface(theme, text, cells) });
     // The shell pads every row with the place's left rail after this function.
     boxHit = { x: RAIL, width, height: rows.length };
     return rows;
@@ -319,10 +316,10 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
   /** The open panel. `height` narrows it for a reveal: the same content with its last rows not yet in view. */
   const panelRows = (width: number, box: number, height?: number): string[] => {
     boxHit = undefined;
-    framed = box >= 10 && questionHeight(tui, options.maxRows) >= 5;
+    framed = box >= 10 && questionHeight(tui) >= 5;
     if (!framed) {
       forgetCopyProjection(shell);
-      return railRows(menu ? menuLines(width).slice(0, questionHeight(tui, options.maxRows)) : component.render(width), box);
+      return railRows(menu ? menuLines(width).slice(0, questionHeight(tui)) : component.render(width), box);
     }
     const inner = width - 4;
     const lines = menu ? new CopyLines(...menuLines(inner)) : cloneAskCopyLines(component.render(inner));
@@ -331,7 +328,7 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
     removedHeader = rule(lines[0]);
     if (removedHeader) lines.shift();
     if (rule(lines.at(-1))) lines.pop();
-    const limit = Math.max(0, questionHeight(tui, options.maxRows) - 2);
+    const limit = Math.max(0, questionHeight(tui) - 2);
     // A small stable body avoids jumps between short tabs. Pad after content, never move the cursor.
     if (density === "spaced") while (lines.length < Math.min(12, limit)) {
       lines.push("");
@@ -356,7 +353,7 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
       corners: { [appearance.titlePosition]: theme.style ? theme.style(title, { fg: accent, bold: true }) : theme.fg("accent", title),
         ...(position ? { [appearance.progressPosition]: theme.style ? theme.style(position, { fg: progress, bold: true }) : theme.fg(appearance.labels === "matched" ? "accent" : "muted", position) } : {}),
         ...(collapseFits ? { topRight: theme.style ? theme.style(collapseLabel, { fg: accent, bold: true }) : theme.fg("accent", collapseLabel) } : {}) },
-      surface: (text, cells) => surface(theme, text, cells, raised) });
+      surface: (text, cells) => surface(theme, text, cells) });
     const painted = railRows(rendered, box);
     if (height !== undefined || !lines.copySafe) { forgetCopyProjection(shell); return painted; }
     return rememberCopyProjection(shell, box, painted,

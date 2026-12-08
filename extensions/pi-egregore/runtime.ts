@@ -23,7 +23,7 @@ import { loadComposerPreferences, saveComposerPreferences, COMPOSER_SETTINGS } f
 import { SurfaceScope } from "./surface-lifecycle.ts";
 import {
   DEFAULTS, TIMING_ENTRY, RunClock, shouldAnimate,
-  type EgregoreState, type Outcome, type Preferences, QUESTION_TOOLS, settling } from "./state.ts";
+  type EgregoreState, type Outcome, type Preferences, composerQuestion, QUESTION_TOOLS, settling } from "./state.ts";
 import { composerEnergyMoving } from "./composer-style.ts";
 
 type EditorFactory = Parameters<ExtensionContext["ui"]["setEditorComponent"]>[0];
@@ -41,6 +41,8 @@ export default function egregore(pi: ExtensionAPI) {
   pi.events.on(POSTED.interaction, (event: any) => {
     if (event?.version !== 1 || event.sessionId !== context?.sessionManager.getSessionId() || !["pi-tasks:browser", "pi-ask:posted"].includes(event.id) || typeof event.active !== "boolean") return;
     if (event.active) passiveDialogs.add(event.id); else passiveDialogs.delete(event.id);
+    // Ask's sheet takes the composer's place, so Egregore's dock moves below it like a consult's.
+    if (event.id === "pi-ask:posted") { state.postedAskOpen = event.active; if (installed && context) mountEgregore(context); }
   });
   state.promptBlocksWork = kind => kind !== "custom" || !passiveDialogs.size ||
     [...state.tools.values()].some(name => QUESTION_TOOLS.has(name));
@@ -232,9 +234,9 @@ export default function egregore(pi: ExtensionAPI) {
   }
 
   function mountEgregore(ctx: ExtensionContext) {
-    // Native custom questions replace the editor. Move Egregore as one unit below
-    // that surface, so the question does not split the egregore and footer.
-    const question = state.promptDepth > 0 && [...state.tools.values()].some(name => QUESTION_TOOLS.has(name));
+    // A question surface replaces the editor. Move Egregore as one unit below it, so the
+    // question does not split the egregore and footer.
+    const question = composerQuestion(state);
     const scope = surfaces;
     if (!scope) return;
     // A click on a dock question opens Ask's sheet through the shared posted contract; Egregore never imports Ask.

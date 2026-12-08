@@ -12,11 +12,15 @@ for (const Renderer of [TuiMainScreen, TuiAltScreen]) {
     const terminal:any={columns:100,rows:36,kittyProtocolActive:false,start(cb:any){send=cb;},stop(){},async drainInput(){},write(){},moveBy(){},hideCursor(){},showCursor(){},clearLine(){},clearFromCursor(){},clearScreen(){},setTitle(){},setProgress(){}};
     const tui=new Renderer(terminal,false),native=new Input();native.setValue('Preserved draft');tui.addChild(native);tui.setFocus(native);
     let shell:any;
-    const ctx:any={cwd:process.cwd(),ui:{custom(make:any,options:any){return new Promise(resolve=>{let handle:any;shell=make(tui,theme,getKeybindings(),(value:any)=>{handle.hide();resolve(value);});handle=tui.showOverlay(shell,options.overlayOptions);});}}};
+    // The real host mounts a non-overlay custom in the editor's place; the inbox is that surface.
+    const ctx:any={cwd:process.cwd(),ui:{custom(make:any,options:any){mountOptions=options;return new Promise(resolve=>{shell=make(tui,theme,getKeybindings(),(value:any)=>{tui.removeChild(shell);tui.addChild(native);tui.setFocus(native);resolve(value);});tui.removeChild(native);tui.addChild(shell);tui.setFocus(shell);});}}};
+    let mountOptions:any;
     let book=emptyPostedBook();
     for(let i=0;i<30;i++)book=postQuestion(book,{question:`Question ${i+1}: ${'long wording '.repeat(12)}`,why:'Your perspective matters',boundary:'Only this decision waits',urgency:i?'deferred':'blocking'});
     try {
       tui.start();const pending=postedInboxUI(ctx,()=>book.questions,()=>{});
+      assert.equal(mountOptions.overlay ?? false,false,'the inbox is the composer, not an overlay');
+      assert.equal(mountOptions.overlayOptions,undefined);
       tui.renderNow(true);assert.equal(tui.getFocusedComponent(),shell);
       send('\x1b[B');send('\x1b[B');
       terminal.columns=48;terminal.rows=24;tui.renderNow(true);
@@ -28,27 +32,27 @@ for (const Renderer of [TuiMainScreen, TuiAltScreen]) {
       assert.equal(native.getValue(),'Preserved draft');
     }finally{tui.stop();}
   });
-  test(`${Renderer.name}: posted Ask stacks above a task overlay, keeps the native draft/cursor, and restores focus`, async () => {
+  test(`${Renderer.name}: posted Ask takes the composer's place and keeps the native draft`, async () => {
     let send = (_data: string) => {}; const writes: string[] = [];
     const terminal: any = { columns: 100, rows: 36, kittyProtocolActive: false,
       start(callback: any) { send = callback; }, stop() {}, async drainInput() {}, write(data: string) { writes.push(data); },
       moveBy() {}, hideCursor() {}, showCursor() {}, clearLine() {}, clearFromCursor() {}, clearScreen() {}, setTitle() {}, setProgress() {} };
     const tui = new Renderer(terminal, false), native = new Input(); native.setValue('Native draft remains untouched'); tui.addChild(native); tui.setFocus(native);
-    let taskFocus = false;
-    const task: any = { get focused() { return taskFocus; }, set focused(v: boolean) { taskFocus = v; }, render: (width: number) => ['Tasks → Questions · selected release question'.slice(0, width)], handleInput() {}, invalidate() {} };
-    let taskHandle: any;
     try {
-      tui.start(); taskHandle = tui.showOverlay(task, { width: '100%', maxHeight: '85%', anchor: 'bottom-center' });
-      let shell: any;
+      tui.start();
+      let shell: any, mount: any;
       const ctx: any = { cwd: process.cwd(), ui: { custom(make: any, options: any) {
+        mount = options;
         return new Promise(resolve => {
-          let handle: any;
-          shell = make(tui, theme, getKeybindings(), (value: any) => { handle.hide(); resolve(value); });
-          handle = tui.showOverlay(shell, options.overlayOptions);
+          // Pi's non-overlay custom replaces the editor in its place; the composer is not an overlay.
+          shell = make(tui, theme, getKeybindings(), (value: any) => { tui.removeChild(shell); tui.addChild(native); tui.setFocus(native); resolve(value); });
+          tui.removeChild(native); tui.addChild(shell); tui.setFocus(shell);
         });
       } } };
       const q = postQuestion(emptyPostedBook(), { question: 'Which release boundary?', urgency: 'blocking', why: 'This is your decision.', boundary: 'Only release waits.' }).questions[0];
       const pending = postedSheetUI(ctx, [{ question: q, links: () => [] }], () => true, () => {});
+      assert.equal(mount.overlay ?? false, false, 'the sheet is the composer, not an overlay over it');
+      assert.equal(mount.overlayOptions, undefined, 'no floating geometry');
       assert.equal(tui.getFocusedComponent(), shell);
       send('Keep the handoff local'); tui.renderNow(true);
       assert.equal(native.getValue(), 'Native draft remains untouched');
@@ -57,10 +61,7 @@ for (const Renderer of [TuiMainScreen, TuiAltScreen]) {
       terminal.columns = 54; terminal.rows = 24; tui.renderNow(true);
       send('\x1b'); send('\x1b'); const outcome = await pending;
       assert.equal(outcome.result, null); assert.equal(outcome.drafts[0]?.textBuffer, 'Keep the handoff local');
-      assert.equal(tui.getFocusedComponent(), task); assert.equal(taskFocus, true);
-      taskHandle.hide(); taskHandle = undefined;
-      assert.equal(tui.getFocusedComponent(), native);
-      send('!'); assert.equal(native.getValue(), '!Native draft remains untouched', 'native cursor position is preserved');
-    } finally { taskHandle?.hide(); tui.stop(); }
+      assert.equal(tui.getFocusedComponent(), native, 'closing returns the editor');
+    } finally { tui.stop(); }
   });
 }

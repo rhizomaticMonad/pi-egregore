@@ -133,62 +133,59 @@ test("real framed Ask copies prompt, draft blanks, literals and note while mixed
   });
 });
 
-test("real posted Ask overlay shares the composer edge, honors row-local drift, resize and native fallback", async () => {
+test("real posted Ask takes the composer's place, honors row-local drift, resize and native fallback", async () => {
   await withEmptyAgentDir(async () => {
     const f = fixture();
     const q = postQuestion(emptyPostedBook(), {
       question: "Posted | 界面?", details: "Posted context | line", why: "Needed | reason", boundary: "Only | this waits", urgency: "blocking",
     }).questions[0];
     q.draft = structuredClone(questionDraft);
-    let shell, handle;
+    let shell, mount, restored = false;
     const ctx = { cwd: process.cwd(), ui: { custom(make, options) {
+      mount = options;
       return new Promise(resolve => {
-        let overlay;
-        shell = make(f.tui, theme, kb, value => { overlay.hide(); resolve(value); });
-        overlay = f.tui.showOverlay(shell, options.overlayOptions); handle = overlay;
+        // A non-overlay custom replaces the editor in its place; the sheet is the composer.
+        shell = make(f.tui, theme, kb, value => { restored = true; resolve(value); });
+        f.tui.setLayoutRoot(shell); f.tui.setFocus(shell);
       });
     } } };
     const pending = postedSheetUI(ctx, [{ question: q, links: () => [] }], () => true, () => {});
     try {
+      assert.equal(mount.overlay ?? false, false, "the sheet is the composer, not an overlay");
+      assert.equal(mount.overlayOptions, undefined, "no floating geometry");
       f.paint();
-      let layout = overlayLayout(f.tui, shell);
-      assert.equal(layout.col, 0, "the posted overlay shares the composer edge");
-      assert.equal(layout.width, f.terminal.columns, "the posted overlay fills the terminal width");
-      const selectOverlay = (reverse = false) => {
-        layout = overlayLayout(f.tui, shell);
-        return f.select(layout.row, layout.col, layout.row + layout.height - 1, layout.col + layout.width, reverse);
+      const box = () => f.tui.currentLayout.root;
+      assert.equal(box().rect.x, 0, "the sheet shares the composer edge");
+      assert.equal(box().rect.width, f.terminal.columns, "the sheet fills the terminal width");
+      const selectSheet = (reverse = false) => {
+        const rect = box().rect, lines = box().lines?.length ?? rect.height;
+        return f.select(rect.y, rect.x, rect.y + lines - 1, rect.x + rect.width, reverse);
       };
-      const selected = selectOverlay();
+      const selected = selectSheet();
       assert.ok(selected.includes(q.definition.question), selected);
       assert.ok(selected.includes(draft), selected);
-      assert.ok(!selected.includes("Enter Submit"), "overlay action hints are decoration");
-      assert.equal(selectOverlay(true), selected);
+      assert.ok(!selected.includes("Enter Submit"), "action hints are decoration");
+      assert.equal(selectSheet(true), selected);
       const row = f.rowOf("alpha");
       assert.equal(f.select(row, f.colOf(row, "alpha"), row, f.colOf(row, "alpha") + 5), "alpha");
       assert.equal(f.native.getValue(), "Native draft | unchanged");
 
       f.terminal.columns = 80; f.terminal.rows = 30; f.paint();
-      const resized = selectOverlay();
-      assert.ok(resized.includes(draft), resized);
-      layout = overlayLayout(f.tui, shell);
-      const driftRow = layout.row + 2, saved = f.tui.previousScreen[driftRow];
-      f.tui.previousScreen[driftRow] = "unowned overlay | │".padEnd(f.terminal.columns, " ");
-      const drifted = selectOverlay();
-      assert.ok(drifted.includes("unowned overlay | │"), "drifted row falls back on its own");
-      assert.ok(drifted.includes(draft), "other overlay rows remain clean");
+      assert.ok(selectSheet().includes(draft));
+      const driftRow = box().rect.y + 2, saved = f.tui.previousScreen[driftRow];
+      f.tui.previousScreen[driftRow] = "unowned row | │".padEnd(f.terminal.columns, " ");
+      const drifted = selectSheet();
+      assert.ok(drifted.includes("unowned row | │"), "drifted row falls back on its own");
+      assert.ok(drifted.includes(draft), "other rows remain clean");
       f.tui.previousScreen[driftRow] = saved;
 
-      const hidden = { ...layout };
-      handle.hide(); f.paint();
-      // The old bounds still identify the selected screen area after hiding.
-      f.select(hidden.row, hidden.col, hidden.row + hidden.height - 1, hidden.col + hidden.width);
-      f.fallback();
       shell.handleInput("\x1b"); shell.handleInput("\x1b");
       const outcome = await pending;
+      assert.equal(restored, true, "closing hands the place back to the editor");
       assert.equal(outcome.result, null);
       assert.equal(outcome.drafts[0].textBuffer, draft);
       assert.equal(f.native.getValue(), "Native draft | unchanged");
-    } finally { handle?.hide(); shell?.dispose(); f.stop(); }
+    } finally { shell?.dispose(); f.stop(); }
   });
 });
 

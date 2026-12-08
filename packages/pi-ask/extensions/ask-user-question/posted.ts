@@ -51,7 +51,7 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
     const open = book.questions.filter(q => unresolved(projectQuestion(q)));
     const count = (state: string, urgency?: string) => open.filter(q=>q.state === state && (!urgency || q.urgency === urgency)).length;
     const attention = [[count('awaiting','blocking'),'needs you'],[count('awaiting','deferred'),'can wait'],[count('submitted'),'delivery pending'],[count('delivered'),'agent follow-up']].filter(([n])=>n).map(([n,label])=>`${n} ${label}`).join(' · ');
-    ctx.ui.setWidget('pi-ask:posted', fault ? [`Question history unreadable · /questions · ${sanitizeDisplayText(fault)}`] :
+    ctx.ui.setWidget('pi-ask:posted', busy ? undefined : fault ? [`Question history unreadable · /questions · ${sanitizeDisplayText(fault)}`] :
       !(catalogue?.attentionHosted ?? catalogue?.available) && open.length ? [`Questions · ${attention} · ${count('awaiting') ? `${ANSWER_SHORTCUT_LABEL} answer` : '/questions'}`] : undefined,
       { placement: 'aboveEditor' });
   };

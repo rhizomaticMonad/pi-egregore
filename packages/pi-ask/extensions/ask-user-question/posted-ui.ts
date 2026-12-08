@@ -11,10 +11,11 @@ import { questionStatus } from 'pi-agent-contracts/posted';
 import type { PostedQuestion } from './posted-state.ts';
 import { CopyLines, appendCopyLines, forgetCopyProjection, projectCopyRows, rememberCopyProjection } from './copy.ts';
 
-/** Ask's posted overlays share Frame's panel mount: full place width at the composer edge,
- * so the summary, inbox, sheet and outcome never jump to a different part of the terminal. */
-const PANEL_MOUNT = framePlacement('panel');
-const overlayRows = (tui: any) => Math.max(1, Math.floor((tui.terminal?.rows ?? 30) * PANEL_MOUNT.share));
+/** Ask's posted surfaces are something the person answers or steps through, so they take the
+ * composer's place — Frame's `input` placement, exactly as the consult sheet does. They are not
+ * overlays: an overlay covers the transcript with a painted fill and leaves the editor hidden
+ * underneath, which is neither an answer surface nor the place the person was already working. */
+const PLACEMENT = framePlacement('input');
 
 /** The inbox shares Ask's frame, appearance and native selection instead of Pi's generic dialog. */
 export async function postedInboxUI(ctx: ExtensionContext, questions: () => PostedQuestion[], bindClose: (close?: () => void) => void): Promise<string | undefined> {
@@ -23,7 +24,7 @@ export async function postedInboxUI(ctx: ExtensionContext, questions: () => Post
     let list: SelectList | undefined, signature="", selected: string | undefined;
     const refresh=()=> {
       const rows=questions();
-      const height=Math.max(1,questionViewport(tui, overlayRows(tui)).terminal.rows-4);
+      const height=Math.max(1,questionViewport(tui).terminal.rows-4);
       const next=JSON.stringify([height,rows.map(q=>[q.id,q.revision,q.definition.question,q.state,q.urgency])]);
       if (next===signature && list) return list;
       selected=list?.getSelectedItem()?.value ?? selected;
@@ -50,8 +51,8 @@ export async function postedInboxUI(ctx: ExtensionContext, questions: () => Post
       handleMouse(event:any) {const result=refresh().handleMouse({...event,y:event.y-1});if(result)tui.requestRender();return result;},
       invalidate() {signature="";},getHeaderLabel(){return 'Question inbox';},getMoreActions(){return [{label:'Close inbox',run:()=>done(undefined)}];},
     };
-    return frameQuestion(component,palette,tui,{raised:true,maxRows:overlayRows(tui)});
-  },{ ...PANEL_MOUNT.custom }).finally(()=>bindClose(undefined));
+    return frameQuestion(component,palette,tui);
+  },{ ...PLACEMENT.custom }).finally(()=>bindClose(undefined));
 }
 
 export interface SheetQuestion {
@@ -74,9 +75,8 @@ export function fullContext(q: PostedQuestion, links: string[]): string {
     q.urgency === 'blocking' ? 'Only the stated boundary waits. Independent authorized work may continue.' : 'Can wait until this boundary needs the answer.'].filter(Boolean).join('\n\n');
 }
 
-/** The collapsed posted-question summary. Pi fixes an overlay's width when it opens, so the
- * full-width rail is its own overlay and the answer sheet keeps its narrower column. Enter, a
- * click or F2 opens the sheet with every draft intact; Escape closes without submitting. */
+/** The collapsed posted-question summary: one framed row in the composer's place. Enter, a click
+ * or F2 opens the sheet with every draft intact; Escape closes without submitting. */
 async function postedRailUI(ctx: ExtensionContext, sheet: SheetQuestion[], bindClose: (close?: () => void) => void, activeIndex: number): Promise<boolean> {
   const q = sheet[activeIndex]?.question;
   const urgency = q?.urgency === 'blocking' ? q.taskIds.length ? 'Blocks linked work' : 'Blocks stated boundary' : 'Can wait';
@@ -92,10 +92,9 @@ async function postedRailUI(ctx: ExtensionContext, sheet: SheetQuestion[], bindC
   return ctx.ui.custom<boolean>((tui, theme, _kb, done) => {
     bindClose(() => done(false));
     return frameQuestion(rail, questionTheme(theme, savedAskAppearance()), tui, {
-      raised: true, maxRows: overlayRows(tui), startCollapsed: true,
-      onExpand: () => done(true), onDismiss: () => done(false),
+      startCollapsed: true, onExpand: () => done(true), onDismiss: () => done(false),
     });
-  }, { ...PANEL_MOUNT.custom }).finally(() => bindClose(undefined));
+  }, { ...PLACEMENT.custom }).finally(() => bindClose(undefined));
 }
 
 type SheetEvent = { kind: 'done'; result: BatchUIResult } | { kind: 'collapsed' };
@@ -118,7 +117,7 @@ async function postedSheetOnce(ctx: ExtensionContext, sheet: SheetQuestion[], cu
     const finish = (result: BatchUIResult) => settle({ kind: 'done', result });
     const palette = questionTheme(theme, savedAskAppearance());
     const form = new TabbedQuestions(sheet.map((item, index) => ({ ...item.question.definition, details: details(index) })),
-      questionViewport(tui, overlayRows(tui)), palette, kb, finish, ctx.cwd, undefined, true,
+      questionViewport(tui), palette, kb, finish, ctx.cwd, undefined, true,
       { quick: true, keepUnansweredOpen: true, initialTab, drafts: initialDrafts,
         ask: { label: 'Pause and ask first', prompt: 'What do you want to ask before answering?' } });
     // Closing a sheet is not a submission: every question keeps its draft.
@@ -156,9 +155,10 @@ async function postedSheetOnce(ctx: ExtensionContext, sheet: SheetQuestion[], cu
         ];
       },
     };
-    return frameQuestion(component, palette, tui, { raised: true, maxRows: overlayRows(tui), expandOnMount,
-      onCollapse: () => settle({ kind: 'collapsed' }) });
-  }, { ...PANEL_MOUNT.custom }).finally(() => bindClose(undefined));
+    // The host hands the surface over folded when the rail expands it: grow it back from the
+    // summary it just left. The frame owns that transition, so placement stays the composer's.
+    return frameQuestion(component, palette, tui, { expandOnMount, onCollapse: () => settle({ kind: 'collapsed' }) });
+  }, { ...PLACEMENT.custom }).finally(() => bindClose(undefined));
   return outcome;
 }
 
@@ -213,15 +213,15 @@ export async function postedOutcomeUI(ctx: ExtensionContext, q: PostedQuestion, 
         if (matchesKey(data, 'up') || matchesKey(data, 'down')) scroll = Math.max(0, scroll + (matchesKey(data, 'up') ? -1 : 1)); tui.requestRender(); },
       render(width: number) {
         const lines = new CopyLines(...body.flatMap(s => s.split('\n').flatMap(line => wrapTextWithAnsi(palette.fg('text', sanitizeDisplayText(line)), Math.max(1, width)))));
-        const room = Math.max(1, questionHeight(tui, overlayRows(tui)) - 4); scroll = Math.min(scroll, Math.max(0, lines.length - room));
+        const room = Math.max(1, questionHeight(tui) - 4); scroll = Math.min(scroll, Math.max(0, lines.length - room));
         const visible = new CopyLines(...lines.slice(scroll, scroll + room).map(line => truncateToWidth(line, Math.max(0, width), '')));
         visible.push(truncateToWidth(palette.fg('muted', '↑↓ scroll · Esc back'), Math.max(0, width), ''));
         visible.mark(visible.length - 1, visible.length, 'decoration');
         return visible;
       }, getHeaderLabel() { return questionStatus(q); }, invalidate() {},
     };
-    return frameQuestion(component, palette, tui, { raised: true, maxRows: overlayRows(tui) });
-  }, { ...PANEL_MOUNT.custom }).finally(() => bindClose(undefined));
+    return frameQuestion(component, palette, tui);
+  }, { ...PLACEMENT.custom }).finally(() => bindClose(undefined));
 }
 export function questionEventCard(details: any, theme: any, expanded = false) {
   let revision = 0;

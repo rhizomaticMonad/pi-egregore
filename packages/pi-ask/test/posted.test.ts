@@ -292,14 +292,12 @@ test('answered/skipped/clarification labels preserve response kind without grant
   }
 });
 
-test('native standalone posting returns immediately; overlay back keeps draft; explicit submission steers; context receipts deliver', async () => {
+test('native standalone posting returns immediately; the composer keeps the draft; explicit submission steers; context receipts deliver', async () => {
   const h = harness(); await h.emit('session_start'); await h.call({ op: 'post', question: input });
   assert.equal(h.forms.length, 0); assert.equal(h.messages.length, 0); assert.ok(h.widgets.has('pi-ask:posted'));
   let opening = h.commands.get('questions').handler('q1', h.ctx); await tick();
-  let f = h.forms.at(-1); assert.equal(f.options.overlay, true);
-  assert.equal(f.options.overlayOptions.anchor, 'bottom-center', 'the panel stays at the bottom while the transcript scrolls');
-  assert.equal(f.options.overlayOptions.width, '100%', 'the sheet fills the place, not a narrower column');
-  assert.equal(f.options.overlayOptions.maxHeight, '85%');
+  let f = h.forms.at(-1); assert.equal(f.options.overlay ?? false, false, 'a question takes the composer\'s place, not an overlay');
+  assert.equal(f.options.overlayOptions, undefined, 'no overlay geometry: the sheet is the composer');
   assert.match(sanitizeDisplayText(f.component.render(100).join('\n')), /Standalone question|stated boundary/);
   f.component.handleInput('Keep it local'); f.component.handleInput('\x1b');
   assert.match(sanitizeDisplayText(f.component.render(100).join('\n')), /Close this question and keep your draft\?/,
@@ -478,14 +476,13 @@ test('the answer card groups a sheet and labels each answer in accent, without d
   assert.match(answerCard({ label: 'You submitted a response', question: b.questions[0] }, theme).render(80).join('\n'), /Your answer\b/);
 });
 
-test('the automatic offer starts on the full-width summary and collapse returns to it with the draft', async () => {
+test('the automatic offer starts on the summary in the composer place and collapse returns to it with the draft', async () => {
   const h = harness(); await h.emit('session_start');
   await h.call({ op: 'post', question: input });
   await h.emit('agent_end');
   await tick();
   assert.equal(h.forms.length, 1, 'the offer starts on one summary frame');
-  assert.equal(h.forms[0].options.overlayOptions.width, '100%', 'the summary reaches the terminal edge');
-  assert.equal(h.forms[0].options.overlayOptions.anchor, 'bottom-center');
+  assert.equal(h.forms[0].options.overlay ?? false, false, 'the summary is the composer, not an overlay over it');
   const rail = sanitizeDisplayText(h.forms[0].component.render(90).join('\n'));
   assert.match(rail, /Keep this local\?/);
   assert.match(rail, /Blocks stated boundary/);
@@ -494,7 +491,7 @@ test('the automatic offer starts on the full-width summary and collapse returns 
   h.forms[0].component.handleInput('\r');
   await tick();
   assert.equal(h.forms.length, 2, 'Enter opens the answer sheet');
-  assert.equal(h.forms[1].options.overlayOptions.width, '100%', 'the sheet shares the summary\'s place');
+  assert.equal(h.forms[1].options.overlayOptions, undefined, 'the sheet shares the summary\'s place');
   h.forms[1].component.handleInput('A local handoff');
   const rows = h.forms[1].component.render(90).map((row: string) => stripVTControlCharacters(row));
   const y = rows.findIndex((row: string) => row.includes('Collapse'));
@@ -503,7 +500,7 @@ test('the automatic offer starts on the full-width summary and collapse returns 
     screenX: 0, screenY: 0, shift: false, alt: false, ctrl: false });
   await tick();
   assert.equal(h.forms.length, 3, 'collapsing returns to the summary');
-  assert.equal(h.forms[2].options.overlayOptions.width, '100%');
+  assert.equal(h.forms[2].options.overlayOptions, undefined);
   assert.match(sanitizeDisplayText(h.forms[2].component.render(90).join('\n')), /Keep this local\?/);
   assert.doesNotMatch(sanitizeDisplayText(h.forms[2].component.render(90).join('\n')), /A local handoff/, 'the summary names the question, not the draft');
 

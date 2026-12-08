@@ -156,6 +156,8 @@ export interface EgregoreState {
   phase: "working" | "thinking" | "responding";
   tools: Map<string, string>;
   promptDepth: number;
+  /** Ask's posted sheet is open in the composer's place. Announced by its interaction event. */
+  postedAskOpen?: boolean;
   /** Input-owning overlays need not stop independent agent work. Absent retains legacy behavior. */
   blockingPromptDepth?: number;
   /** Shared execution policy; focus/motion suppression remains independent. */
@@ -194,3 +196,9 @@ export function shouldAnimate(state: EgregoreState, now: number, focused: boolea
 
 /** Tools that open a blocking question form. Old names stay for restored sessions. */
 export const QUESTION_TOOLS: ReadonlySet<string> = new Set(["consult", "ask_user_question", "ask_questions"]);
+
+/** A question surface owns the composer: a consult tool still waiting, or Ask's posted sheet,
+ * which announces itself through the shared interaction contract instead of running a tool. */
+export function composerQuestion(state: EgregoreState): boolean {
+  return state.promptDepth > 0 && (state.postedAskOpen === true || [...state.tools.values()].some((name) => QUESTION_TOOLS.has(name)));
+}

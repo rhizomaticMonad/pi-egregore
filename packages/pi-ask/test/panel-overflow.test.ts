@@ -231,13 +231,13 @@ test("the real Pi screen writes all three choices at 132x29", () => {
   } finally { tui.stop(); }
 });
 
-test("an overlay cap bounds the frame even when the screen is tall", () => {
+test("a tall screen still bounds the frame to the composer's place", () => {
   const tui = { terminal: { rows: 40 }, requestRender() {} };
-  const form = new TabbedQuestions([question], questionViewport(tui, Math.floor(40 * 0.85)), theme, getKeybindings(), () => {});
-  const shell = frameQuestion(form, theme, tui, { raised: true, maxRows: Math.floor(40 * 0.85) });
+  const form = new TabbedQuestions([question], questionViewport(tui), theme, getKeybindings(), () => {});
+  const shell = frameQuestion(form, theme, tui);
   const rows = shell.render(132);
-  assert.ok(rows.length <= Math.floor(40 * 0.85), `the overlay cap holds (${rows.length})`);
-  assert.equal(shownChoices(rows.map((row: string) => sanitizeDisplayText(row))), 3, "the cap does not drop the choices");
+  assert.ok(rows.length <= questionHeight(tui), `the place bounds the frame (${rows.length})`);
+  assert.equal(shownChoices(rows.map((row: string) => sanitizeDisplayText(row))), 3, "the bound does not drop the choices");
 });
 
 test("multi-select keeps its selection header inside the allocated region", () => {

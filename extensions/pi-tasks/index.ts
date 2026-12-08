@@ -430,6 +430,14 @@ export default function tasks(pi: ExtensionAPI) {
         if (fault) { context.ui.notify(`Task history unreadable: ${fault}. /tasks clear can reset it.`, "warning"); return; }
         if (context.mode !== "tui") { context.ui.notify(command === "history" ? JSON.stringify(book.plans.map((p) => planInfo(p, book))) : bookContext(book), "info"); return; }
         const nav: PanelNavigation = { history: command === "history" };
+        // Ask's question takes the composer's place, which is under this panel: the browser
+        // yields the screen while a question is open and returns focused when it closes.
+        let panelHandle: { setHidden(hidden: boolean): void } | undefined;
+        const releaseYield = pi.events.on(POSTED.interaction, (value: any) => {
+          if (!value || value.version !== 1 || value.id !== "pi-ask:posted" || value.sessionId !== sessionId() || typeof value.active !== "boolean") return;
+          panelHandle?.setHidden(value.active);
+        });
+        try {
         for (;;) {
           pi.events.emit(POSTED.interaction, { version: 1, sessionId: sessionId(), id: "pi-tasks:browser", active: true });
           let result: PanelResult;
@@ -439,7 +447,7 @@ export default function tasks(pi: ExtensionAPI) {
               get available() { return !!questions?.available; }, get fault() { return questions?.fault; }, records: questionRecords,
               open(q) { pi.events.emit(POSTED.open, { version: 1, sessionId: sessionId(), id: q.id, revision: q.revision }); },
             });
-          }, { ...TASK_PANEL_MOUNT });
+          }, { ...TASK_PANEL_MOUNT, onHandle: (handle) => { panelHandle = handle; } });
           } finally { pi.events.emit(POSTED.interaction, { version: 1, sessionId: context.sessionManager.getSessionId(), id: "pi-tasks:browser", active: false }); }
           panelTui = undefined;
           if (!result) break;
@@ -447,6 +455,7 @@ export default function tasks(pi: ExtensionAPI) {
           if (result !== "off" && ["new", "select", "restore"].includes(result.op)) { nav.viewId = book.selectedId ?? undefined; nav.history = false; }
           if (!enabled) break;
         }
+        } finally { releaseYield(); panelHandle = undefined; }
       } catch (error) { context.ui.notify(`Tasks: ${String(error)}`, "warning"); }
       finally { panelTui = undefined; }
     },

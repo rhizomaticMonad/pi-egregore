@@ -1,15 +1,18 @@
-/** Live preview of the posted-question summary and sheet from this checkout.
+/** Live preview of /questions — the inbox, the summary and the answer sheet — from this checkout.
  *
  * Run it in a Rex pane beside the work:
  *   ops/dev/pi -e ops/dev/preview/ask-posted.ts
  *
- * The automatic offer now starts on the full-width summary. This module mounts the
- * real postedSheetUI with that same startCollapsed path, so `Enter` opens the sheet
- * and `Collapse` returns to the summary with drafts intact. Answers go nowhere: the
- * promise resolves to this preview and is discarded, so no model turn runs and no
- * record is written. `/ask-posted-preview` reopens it after a close.
+ * It mounts the real `postedInboxUI` first, exactly what `/questions` opens, so the
+ * first thing on screen is the surface that used to float as a gray overlay over the
+ * transcript: it should now sit in the composer's place, on the terminal's own
+ * background, with the draft you had typed waiting underneath it. Choosing a question
+ * opens the real sheet on that question; collapsing it returns to the summary with
+ * every draft intact. Answers go nowhere: the promise resolves to this preview and is
+ * discarded, so no model turn runs and no record is written. `/ask-posted-preview`
+ * reopens the inbox after a close.
  */
-import { postedSheetUI } from "../../../packages/pi-ask/extensions/ask-user-question/posted-ui.ts";
+import { postedInboxUI, postedSheetUI } from "../../../packages/pi-ask/extensions/ask-user-question/posted-ui.ts";
 import { emptyPostedBook, postQuestion } from "../../../packages/pi-ask/extensions/ask-user-question/posted-state.ts";
 
 const blocking = { question: "Keep the release handoff local, or send it to the studio?",
@@ -30,12 +33,14 @@ const sheet = book.questions.map(question => ({ question, links: () => [] }));
 
 async function open(ctx: any): Promise<void> {
   if (ctx.mode !== "tui") return;
-  await postedSheetUI(ctx, sheet, () => true, () => {}, 0, true);
+  const chosen = await postedInboxUI(ctx, () => book.questions, () => {});
+  const start = Math.max(0, book.questions.findIndex(question => question.id === chosen));
+  await postedSheetUI(ctx, sheet, () => true, () => {}, start, true);
 }
 
 export default function askPostedPreview(pi: any) {
   pi.registerCommand("ask-posted-preview", {
-    description: "Open the posted-question summary and sheet preview",
+    description: "Open the /questions inbox, summary and answer-sheet preview",
     handler: async (_args: string, ctx: any) => { await open(ctx); },
   });
   pi.on("session_start", (_event: any, ctx: any) => { setTimeout(() => { void open(ctx); }, 0); });

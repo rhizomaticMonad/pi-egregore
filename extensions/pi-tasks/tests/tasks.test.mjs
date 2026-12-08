@@ -1263,7 +1263,7 @@ test("unresolved questions lead the work list with readable plan links", () => {
   assert.match(text(), /Questions/); assert.match(text(), /Second boundary/); assert.doesNotMatch(text(), /First boundary/);
 });
 
-test("Tasks keeps its selected question under an Ask overlay and stable across answer reordering", async () => {
+test("Tasks keeps its selected question while Ask takes the composer, and stable across answer reordering", async () => {
   const h = await harness({ ask: true });
   try {
     await h.emit("session_start");
@@ -1276,7 +1276,8 @@ test("Tasks keeps its selected question under an Ask overlay and stable across a
       { available: true, records, open(q) { h.events.emit(POSTED.open, { version: 1, sessionId: "test-session", id: q.id, revision: q.revision }); } });
     panel.render(100); panel.handleInput("\r");
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.equal(forms.at(-1).options.overlay, true);
+    assert.equal(forms.at(-1).options.overlay ?? false, false, "the question takes the composer, not an overlay");
+    assert.equal(forms.at(-1).options.overlayOptions, undefined);
     forms.at(-1).component.handleInput("Keep it local"); forms.at(-1).component.handleInput("\x1b"); forms.at(-1).component.handleInput("\x1b");
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(nav.key, "q:q1"); assert.match(panel.render(100).map(plain).join("\n"), /› ! First question/);
@@ -1292,6 +1293,33 @@ test("Tasks keeps its selected question under an Ask overlay and stable across a
     const q = JSON.parse((await h.callQuestion({ op: "list" })).content[0].text).questions[0];
     await h.callQuestion({ op: "apply", id: q.id, revision: q.revision, reason: "A local handoff, not publication." });
     panel.render(100); assert.equal(nav.key, "q:q2", "an answered question leaves the list and the selection follows the remaining records");
+  } finally { await h.close(); }
+});
+
+test("the Tasks browser hands the composer back while a posted question is open", async () => {
+  const h = await harness({ ask: true });
+  try {
+    await h.emit("session_start");
+    const hidden = [];
+    let panelComponent;
+    h.context.ui.custom = (make, options) => new Promise(resolve => {
+      panelComponent = make(h.tui, theme, kb, resolve);
+      options.onHandle?.({ setHidden: value => hidden.push(value) });
+    });
+    const browsing = h.command("tasks");
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.ok(panelComponent, "the browser opened");
+    assert.deepEqual(hidden, [], "the browser owns the screen until a question opens");
+    h.events.emit(POSTED.interaction, { version: 1, sessionId: "test-session", id: "pi-ask:posted", active: true });
+    assert.deepEqual(hidden, [true], "the question takes the composer, so the browser yields the screen");
+    h.events.emit(POSTED.interaction, { version: 1, sessionId: "test-session", id: "pi-ask:posted", active: false });
+    assert.deepEqual(hidden, [true, false], "closing the question brings the browser back");
+    h.events.emit(POSTED.interaction, { version: 1, sessionId: "other-session", id: "pi-ask:posted", active: true });
+    assert.deepEqual(hidden, [true, false], "another session's question cannot hide this browser");
+    h.events.emit(POSTED.interaction, { version: 1, sessionId: "test-session", id: "pi-tasks:browser", active: true });
+    assert.deepEqual(hidden, [true, false], "the browser's own interaction does not hide it");
+    panelComponent.handleInput("\x1b");
+    await browsing;
   } finally { await h.close(); }
 });
 

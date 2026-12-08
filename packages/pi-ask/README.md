@@ -30,13 +30,13 @@ Ask lets the agent bring you into a decision: a focused question when it can't c
 
 ### Answering posted questions
 
-- **One sheet.** `Alt+A`, a click on a dock question, or `/questions <id>` opens every waiting question as tabs, blocking ones first, starting on the one you picked. The summary, inbox, sheet and outcome share one full-width composer panel, so moving between them never changes place.
+- **One sheet.** `Alt+A`, a click on a dock question, or `/questions <id>` opens every waiting question as tabs, blocking ones first, starting on the one you picked. The summary, inbox, sheet and outcome all take the composer's place, so moving between them never changes place and nothing floats over the transcript.
 - **Choosing is answering.** Enter or a number on an option answers and moves to the next waiting question. A lone question sends immediately; with several, Review appears when they are all answered, or on `Ctrl+Enter`.
 - **Send what you have.** Review sends the answered and skipped questions; the rest stay open with their drafts. Closing the sheet keeps every draft and sends nothing.
 - **Choices first.** Under the question is one line saying what it is for and what waits. F2 → *Why this is asked* shows the reason, boundary and linked work.
 - **Pause and ask first.** `Ctrl+?` (or F2 → *Pause and ask first*) closes the sheet without answering or skipping anything. Your question reaches the agent with the whole waiting set and your drafts; the agent answers, then replaces or withdraws only the questions it changed. Reopen with `Alt+A` and everything is still waiting.
 - **Rework the set.** `Ctrl+R` (F2 → *Regenerate unanswered questions*) asks the agent to revise the waiting questions using your drafts and notes, without submitting an answer.
-- **It comes to you as a summary when it must.** When the agent stops with a new blocking question, a full-width summary frame opens once with the question and what waits, so the last response stays readable. Enter, a click or F2 opens the answer sheet; Escape dismisses it and nothing is sent. It does not open this way while you are typing a draft or another panel is open; then a notice points at `Alt+A`. Deferred questions wait in the dock.
+- **It comes to you as a summary when it must.** When the agent stops with a new blocking question, a summary frame opens once in the composer's place with the question and what waits, so the last response stays readable. Enter, a click or F2 opens the answer sheet; Escape dismisses it and nothing is sent. It does not open this way while you are typing a draft or another panel is open; then a notice points at `Alt+A`. Deferred questions wait in the dock.
 - **One record.** The transcript shows a single *Your answer(s)* card: each question, a purple **Answer** label and what you chose. Delivery status lives in `/questions`.
 - **How often the agent asks** is yours to set: `/egregore` → Ask → Question frame → **How often to ask**. *Only when needed* asks when it is blocked or before something hard to undo. *Balanced* (the default) also asks at real forks and on taste, naming or scope. *Curious* also checks in at milestones.
 

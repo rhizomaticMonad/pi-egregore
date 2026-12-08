@@ -352,6 +352,23 @@ test("questions stay above the complete Egregore surface and restore placement a
   } finally { await h.close(); }
 });
 
+test("a posted question takes the composer, so the Egregore dock moves below it until the question closes", async () => {
+  const h = await harness();
+  try {
+    await h.emit("session_start");
+    await h.command("composer");
+    const key = "pi-egregore:dock";
+    assert.equal(h.placements.get(key), "aboveEditor");
+    // Ask announces its posted surface through the shared interaction contract, not a tool name.
+    h.events.emit("pi-egregore:interaction:v1", { version: 1, sessionId: "egregore-test", id: "pi-ask:posted", active: true });
+    await h.emit("ui_prompt_start", { kind: "custom" });
+    assert.equal(h.placements.get(key), "belowEditor", "the question owns the composer; Egregore sits under it as one unit");
+    await h.emit("ui_prompt_end", { kind: "custom" });
+    h.events.emit("pi-egregore:interaction:v1", { version: 1, sessionId: "egregore-test", id: "pi-ask:posted", active: false });
+    assert.equal(h.placements.get(key), "aboveEditor", "closing restores the ordinary layout");
+  } finally { await h.close(); }
+});
+
 test("lifecycle: timings, parallel tools, prompts, command persistence, restore and shutdown", async () => {
   const h = await harness();
   try {

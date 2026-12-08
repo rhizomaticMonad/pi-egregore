@@ -1,7 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, type Component, type TUI } from "@earendil-works/pi-tui";
 import { cleanText, layoutDock, type DockSnapshot } from "pi-agent-contracts/dock";
-import { QUESTION_TOOLS, type EgregoreState } from "./state.ts";
+import { composerQuestion, QUESTION_TOOLS, type EgregoreState } from "./state.ts";
 import { composerPadding, composerSurface } from "./composer-style.ts";
 import { TaskPanel } from "./task-presentation.ts";
 import { forgetCopyProjection, projectCopyRows, rememberCopyProjection, type CopyRegion } from "../../lib/copy.ts";
@@ -46,7 +46,7 @@ export function createDock(tui: TUI, ctx: () => ExtensionContext, state: Egregor
       const theme = ctx().ui.theme, terminalRows = tui.terminal.rows;
       // Ask already assumes it owns rows-2 while a question waits, so any dock row here
       // is taken from the question. The dock yields whole rows until the question closes.
-      const asking = state.promptDepth > 0 && [...state.tools.values()].some((name) => QUESTION_TOOLS.has(name));
+      const asking = composerQuestion(state);
       if (asking) {
         targets = new Map();
         forgetCopyProjection(component);
