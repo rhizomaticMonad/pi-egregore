@@ -18,17 +18,23 @@ for (const Renderer of [TuiMainScreen, TuiAltScreen]) {
     let book=emptyPostedBook();
     for(let i=0;i<30;i++)book=postQuestion(book,{question:`Question ${i+1}: ${'long wording '.repeat(12)}`,why:'Your perspective matters',boundary:'Only this decision waits',urgency:i?'deferred':'blocking'});
     try {
-      tui.start();const pending=postedInboxUI(ctx,()=>book.questions,()=>{});
+      tui.start();const pending=postedInboxUI(ctx,()=>book.questions,()=>undefined,()=>{});
       assert.equal(mountOptions.overlay ?? false,false,'the inbox is the composer, not an overlay');
       assert.equal(mountOptions.overlayOptions,undefined);
       tui.renderNow(true);assert.equal(tui.getFocusedComponent(),shell);
       send('\x1b[B');send('\x1b[B');
       terminal.columns=48;terminal.rows=24;tui.renderNow(true);
       for(const width of [16,32,48,100])assert.ok(shell.render(width).every((line:string)=>visibleWidth(line)<=width));
-      assert.match(sanitizeDisplayText(shell.render(100).join('\n')),/Question inbox/);
-      assert.match(sanitizeDisplayText(shell.render(100).join('\n')),/Can wait/);
+      const inbox = sanitizeDisplayText(shell.render(100).join('\n'));
+      assert.match(inbox, /Can wait/, 'the section the cursor is in leads the window and carries the status');
+      assert.doesNotMatch(inbox, /\bq\d+ /, 'the internal id is not in the row');
+      assert.equal(inbox.match(/Question inbox/), null, 'no jargon heading');
+      // Walking back up brings the earlier section back with its own heading.
+      send('\x1b[A'); send('\x1b[A');
+      assert.match(sanitizeDisplayText(shell.render(100).join('\n')), /Waiting on you/);
+      send('\x1b[B'); send('\x1b[B');
       send('\r');assert.equal(await pending,'q3');assert.equal(tui.getFocusedComponent(),native);
-      const cancelled=postedInboxUI(ctx,()=>book.questions,()=>{});send('\x1b');assert.equal(await cancelled,undefined);
+      const cancelled=postedInboxUI(ctx,()=>book.questions,()=>undefined,()=>{});send('\x1b');assert.equal(await cancelled,undefined);
       assert.equal(native.getValue(),'Preserved draft');
     }finally{tui.stop();}
   });

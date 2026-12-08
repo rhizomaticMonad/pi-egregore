@@ -288,7 +288,6 @@ export default function textMe(pi: ExtensionAPI) {
 		if (!enabled) return;
 		const questions = value.questions ?? (value.question ? [value.question] : []);
 		if (!questions.length) return;
-		if (value.source === "posted" && questions.some(question => question.urgency !== "blocking")) return;
 		const revision = questionRevision(questions);
 		const key = `${value.id}:${revision ?? ""}`;
 		if (sentQuestions.has(key)) return;

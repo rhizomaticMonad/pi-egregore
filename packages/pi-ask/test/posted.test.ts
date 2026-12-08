@@ -8,6 +8,7 @@ import { emptyPostedBook, postQuestion, changeQuestion, restorePostedBook, POSTE
 import { registerPostedQuestions } from '../extensions/ask-user-question/posted.ts';
 import { TabbedQuestions } from '../extensions/ask-user-question/batch-ui.ts';
 import { POSTED, isTaskCatalogue } from 'pi-agent-contracts/posted';
+import { QUESTION_ATTENTION } from 'pi-agent-contracts/attention';
 import { questionEventCard, answerCard, pauseCard } from '../extensions/ask-user-question/posted-ui.ts';
 import { sanitizeDisplayText } from '../extensions/ask-user-question/tui-primitives.ts';
 import { stripVTControlCharacters } from 'node:util';
@@ -144,8 +145,23 @@ function harness(mode = 'tui') {
     registerEntryRenderer() {}, registerMessageRenderer() {}, appendEntry(customType: string, data: any) { if (fail) throw new Error('Storage failed'); entries.push({ type: 'custom', customType, data: structuredClone(data) }); }, sendMessage: (m: any, opts: any) => messages.push({ ...structuredClone(m), role: 'custom', opts }) };
   registerPostedQuestions(pi, fn => fn());
   const emit = async (k: string, d: any = {}) => { let result: any; for (const fn of hooks.get(k) ?? []) result = await fn(d, ctx) ?? result; return result; };
-  const call = (p: any) => tools.get('question_queue').execute('test', p, undefined, undefined, ctx);
-  return { pi, ctx, entries, messages, forms, notices, widgets, tools, emit, call, commands, shortcuts, type(text: string) { editorText = text; }, branch(b: any[]) { branch = b; }, fail() { fail = true; } };
+  /** A posted question now opens itself; a test that is about something else closes it the way
+   * the person does — Esc — and the offer is still recorded for the tests that are about it. */
+  const settle = async (since: number) => {
+    const opened = forms.splice(since);
+    for (const form of opened) form.component.handleInput('\x1b');
+    if (opened.length) await tick();
+    return opened;
+  };
+  const call = async (p: any) => {
+    const since = forms.length;
+    const result = await tools.get('question_queue').execute('test', p, undefined, undefined, ctx);
+    const offered = await settle(since);
+    return Object.assign(result, { offered });
+  };
+  /** Post without closing the offer: for the tests that are about the offer itself. */
+  const callRaw = (p: any) => tools.get('question_queue').execute('test', p, undefined, undefined, ctx);
+  return { pi, ctx, entries, messages, forms, notices, widgets, tools, emit, call, callRaw, commands, shortcuts, settle, type(text: string) { editorText = text; }, branch(b: any[]) { branch = b; }, fail() { fail = true; } };
 }
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 test('inbox to sheet: a note goes in first, then choosing the option sends at once with one-based choices',async()=>{
@@ -153,7 +169,7 @@ test('inbox to sheet: a note goes in first, then choosing the option sends at on
   await h.call({op:'post',question:{...input,options:[{label:'Local'},{label:'Hosted'}],call:call('Hosted')}});
   const opening=h.commands.get('questions').handler('',h.ctx);await tick();
   const inbox=h.forms.at(-1).component;
-  assert.match(sanitizeDisplayText(inbox.render(90).join('\n')),/Question inbox/);
+  assert.match(sanitizeDisplayText(inbox.render(90).join('\n')),/Waiting on you/);
   inbox.handleInput('\r');await tick();
   const form=h.forms.at(-1).component;assert.notEqual(form,inbox);
   form.handleInput('+');form.handleInput('Only after review');form.handleInput('\r');
@@ -414,38 +430,45 @@ test('/questions <id> opens the sheet on that question; closing keeps every draf
   assert.equal(book(h).questions[0].draft, undefined, 'an untouched question gets no empty draft');
 });
 
-test('a blocking question opens itself once when the agent stops, but never while you are typing', async () => {
+test('a posted question opens itself as soon as it is posted, blocking or not, but never over a draft', async () => {
+  // A question the agent can work around still waits on the person: waiting for /questions is not a plan.
+  const posted = harness(); await posted.emit('session_start');
+  await posted.callRaw({ op: 'post', question: { ...input, urgency: 'deferred' } });
+  assert.equal(posted.forms.length, 1, 'a deferred question comes to the person on its own');
+  assert.match(sanitizeDisplayText(posted.forms[0].component.render(100).join('\n')), /Can wait/, 'the summary says it can wait');
+  posted.forms[0].component.handleInput('\x1b'); await tick();
+  await posted.emit('agent_end'); await tick();
+  assert.equal(posted.forms.length, 1, 'closing it is respected: no re-pop on the next turn');
+
+  // A typed draft is never interrupted; the question waits for the next moment the person is free.
   const typing = harness(); await typing.emit('session_start');
-  await typing.call({ op: 'post', question: input });
-  typing.type('half a thought'); await typing.emit('agent_end'); await tick();
+  typing.type('half a thought');
+  await typing.callRaw({ op: 'post', question: input });
   assert.equal(typing.forms.length, 0, 'a draft in the editor is never interrupted');
   assert.match(typing.notices.join('\n'), /needs your answer · Alt\+A/);
+  await typing.emit('agent_end'); await tick();
+  assert.match(typing.notices.join('\n'), /needs your answer · Alt\+A/, 'still typing: one notice, not a second one');
+  typing.type('');
+  await typing.emit('agent_end'); await tick();
+  assert.equal(typing.forms.length, 1, 'once the draft is gone the question opens');
 
-  const idle = harness(); await idle.emit('session_start');
-  await idle.call({ op: 'post', question: { ...input, urgency: 'deferred' } });
-  await idle.emit('agent_end'); await tick();
-  assert.equal(idle.forms.length, 0, 'deferred questions wait in the dock');
-  await idle.call({ op: 'post', question: { ...input, question: 'Now blocking?' } });
-  await idle.emit('agent_end'); await tick();
-  assert.equal(idle.forms.length, 1);
-  assert.match(sanitizeDisplayText(idle.forms[0].component.render(100).join('\n')), /Now blocking\?/, 'it opens on the blocking question');
-  idle.forms[0].component.handleInput('\x1b'); await tick();
-  await idle.emit('agent_end'); await tick();
-  assert.equal(idle.forms.length, 1, 'closing it is respected: no re-pop on the next turn');
-  const drafted = harness(); await drafted.emit('session_start');
-  await drafted.call({ op: 'post', question: input });
-  await drafted.emit('agent_end'); await tick();
-  drafted.forms[0].component.handleInput('A draft I am keeping');
-  drafted.forms[0].component.handleInput('\x1b'); drafted.forms[0].component.handleInput('\x1b');
-  await tick(); await tick();
-  await drafted.emit('agent_end'); await tick();
-  assert.equal(drafted.forms.length, 1, 'closing with a saved draft is still respected: no re-pop on the next turn');
-
+  // Another surface owning the screen is not covered either.
   const busy = harness(); await busy.emit('session_start');
   busy.pi.events.emit(POSTED.interaction, { version: 1, sessionId: 'posted-test', id: 'pi-tasks:browser', active: true });
-  await busy.call({ op: 'post', question: input });
-  await busy.emit('agent_end'); await tick();
+  await busy.callRaw({ op: 'post', question: input });
   assert.equal(busy.forms.length, 0, 'another open panel is not covered');
+  assert.match(busy.notices.join('\n'), /needs your answer/);
+
+  // A draft kept in the answer sheet is not lost by closing the offer.
+  const drafted = harness(); await drafted.emit('session_start');
+  await drafted.callRaw({ op: 'post', question: input });
+  await tick();
+  drafted.forms[0].component.handleInput('\r'); await tick();
+  drafted.forms[1].component.handleInput('A draft I am keeping');
+  drafted.forms[1].component.handleInput('\x1b'); drafted.forms[1].component.handleInput('\x1b');
+  await tick(); await tick();
+  await drafted.emit('agent_end'); await tick();
+  assert.equal(drafted.forms.length, 2, 'closing with a saved draft is still respected: no re-pop on the next turn');
 });
 
 test('reworking a drafted question keeps the question history readable across a compact', async () => {
@@ -476,12 +499,33 @@ test('the answer card groups a sheet and labels each answer in accent, without d
   assert.match(answerCard({ label: 'You submitted a response', question: b.questions[0] }, theme).render(80).join('\n'), /Your answer\b/);
 });
 
+test('every waiting posted question is announced to transports, blocking or not, and closed when answered', async () => {
+  const h = harness(); await h.emit('session_start');
+  const seen: any[] = [];
+  h.pi.events.on(QUESTION_ATTENTION.update, (value: any) => seen.push(value));
+  await h.call({ op: 'post', question: { ...input, urgency: 'deferred' } });
+  const open = seen.filter(v => v.status === 'open');
+  assert.equal(open.length, 1, 'a question the agent can work around still announces itself');
+  assert.equal(open[0].source, 'posted');
+  assert.equal(open[0].question.urgency, 'deferred');
+  assert.equal(open[0].question.question, input.question);
+
+  // A rework or a new revision announces itself again; a draft does not.
+  await h.call({ op: 'draft', id: 'q1', revision: 1, draft: undefined as any }).catch(() => undefined);
+  await h.call({ op: 'replace', id: 'q1', revision: 1, reason: 'Reworded', question: { ...input, question: 'Keep this local, or send it?' } });
+  assert.equal(seen.filter(v => v.status === 'open').length, 2, 'the wording the person saw changed');
+
+  await h.call({ op: 'withdraw', id: 'q2', revision: 1, reason: 'No longer applies' });
+  const closed = seen.filter(v => v.status === 'closed');
+  assert.ok(closed.length >= 1, 'a withdrawn question stops being announced');
+  assert.equal(closed[0].reason, 'cancelled');
+});
+
 test('the automatic offer starts on the summary in the composer place and collapse returns to it with the draft', async () => {
   const h = harness(); await h.emit('session_start');
-  await h.call({ op: 'post', question: input });
-  await h.emit('agent_end');
+  await h.callRaw({ op: 'post', question: input });
   await tick();
-  assert.equal(h.forms.length, 1, 'the offer starts on one summary frame');
+  assert.equal(h.forms.length, 1, 'the offer starts on one summary frame, as soon as the question is posted');
   assert.equal(h.forms[0].options.overlay ?? false, false, 'the summary is the composer, not an overlay over it');
   const rail = sanitizeDisplayText(h.forms[0].component.render(90).join('\n'));
   assert.match(rail, /Keep this local\?/);

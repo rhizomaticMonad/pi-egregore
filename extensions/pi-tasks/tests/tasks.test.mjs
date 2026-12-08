@@ -221,7 +221,13 @@ async function harness({ egregore = false, ask = false, order = "egregore-first"
   const command = (name, args = "") => commands.get(name).handler(args, context);
   const call = (params, signal) => tools.get("tasks").execute("task-test", params, signal, undefined, context);
   return { scratch, context, tools, handlers, entries, messages, widgets, notices, events, active, tui, emit, command, call,
-    callQuestion: params => tools.get("question_queue").execute("question-test", params, undefined, undefined, context),
+    // A posted question now opens itself; let it appear and be dismissed the way a person
+    // would before the rest of the test drives tasks or Ask, unless the test is about the offer.
+    callQuestion: async params => {
+      const result = await tools.get("question_queue").execute("question-test", params, undefined, undefined, context);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      return result;
+    },
     get editor() { return editor; }, get renders() { return renderCount; }, get sessionName() { return sessionName; }, setSessionName(value) { sessionName = value; },
     branch(value) { branch = value; }, failStorage() { failStorage = true; },
     async close() { await emit("session_shutdown"); events.clear(); if (previousDir === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = previousDir; await rm(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); },

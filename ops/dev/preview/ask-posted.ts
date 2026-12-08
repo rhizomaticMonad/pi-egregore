@@ -33,7 +33,7 @@ const sheet = book.questions.map(question => ({ question, links: () => [] }));
 
 async function open(ctx: any): Promise<void> {
   if (ctx.mode !== "tui") return;
-  const chosen = await postedInboxUI(ctx, () => book.questions, () => {});
+  const chosen = await postedInboxUI(ctx, () => book.questions, () => undefined, () => {});
   const start = Math.max(0, book.questions.findIndex(question => question.id === chosen));
   await postedSheetUI(ctx, sheet, () => true, () => {}, start, true);
 }

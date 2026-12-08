@@ -6,7 +6,7 @@ import { QUESTION_ATTENTION, isAttentionReply, type AttentionAck, type Attention
 import { attentionQuestionFromDef, parseSingleRemote } from './remote-answer.ts';
 import { ANSWER_MESSAGE, PAUSE_MESSAGE, QUESTION_EVENT, POSTED_ENTRY, emptyPostedBook, restorePostedBook, postQuestion, changeQuestion,
   projectQuestion, postedContext, type PostedBook, type PostedQuestion, type PostedInput, type PostedPause, type PostedResponse } from './posted-state.ts';
-import { postedSheetUI, postedOutcomeUI, postedInboxUI, questionEventCard, answerCard, pauseCard, type SheetQuestion } from './posted-ui.ts';
+import { postedSheetUI, postedOutcomeUI, postedInboxUI, inboxContext, questionEventCard, answerCard, pauseCard, type SheetQuestion } from './posted-ui.ts';
 import { sanitizeDisplayText } from './tui-primitives.ts';
 import { toolRows } from './frame.ts';
 import { questionAccent } from './question-surface.ts';
@@ -34,11 +34,17 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
   if (!pi.on || !pi.events?.on) return;
   let ctx: ExtensionContext | undefined, book: PostedBook = emptyPostedBook(), fault: string | undefined;
   let epoch = 0, busy = false, closeUI: (() => void) | undefined, catalogue: TaskCatalogue | undefined;
+  /** The current surface is the collapsed offer, not a sheet someone is answering. */
+  let offerShown = false;
+  /** An explicit open that arrived while the offer was showing, replayed once it closes. */
+  let pendingOpen: { request: Partial<QuestionOpen>; startCollapsed: boolean } | undefined;
   /** Other surfaces (Tasks browser, Egregore settings) that own the screen right now. */
   const otherInteractions = new Set<string>();
-  /** Blocking questions already opened once on their own; closing one never re-pops it. */
+  /** Questions already opened on their own; closing one never re-pops it. */
   const offered = new Set<string>();
-  /** Blocking questions announced to remote transports, keyed by the definition the user saw. */
+  /** Questions already announced with a notice, so a typed draft is interrupted once, not every turn. */
+  const noticed = new Set<string>();
+  /** Waiting questions announced to remote transports, keyed by the definition the user saw. */
   const announced = new Map<string, { revision: number; definition: string }>();
   const definitionKey = (q: PostedQuestion) => JSON.stringify([q.definition.question, q.definition.details, q.definition.mode,
     q.definition.options, q.urgency, q.boundary, q.planId, q.taskIds]);
@@ -60,11 +66,13 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
     const sessionId = sid();
     pi.events.emit(POSTED.update, { version: 1, sessionId, available: true, questions: fault ? [] : book.questions.map(projectQuestion), fault });
     if (sessionId) {
-      const blocking = new Map<string, PostedQuestion>();
+      // Every waiting question is announced, blocking or not: a question the agent can work
+      // around still waits on the person, and the transport decides how loudly to say so.
+      const waiting = new Map<string, PostedQuestion>();
       if (!fault) for (const q of book.questions) {
-        if (q.urgency === 'blocking' && q.state === 'awaiting') blocking.set(q.id, q);
+        if (q.state === 'awaiting') waiting.set(q.id, q);
       }
-      for (const [id, q] of blocking) {
+      for (const [id, q] of waiting) {
         const definition = definitionKey(q);
         const previous = announced.get(id);
         if (previous?.definition === definition) { previous.revision = q.revision; continue; }
@@ -74,7 +82,7 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
         pi.events.emit(QUESTION_ATTENTION.update, update);
       }
       for (const id of [...announced.keys()]) {
-        if (blocking.has(id)) continue;
+        if (waiting.has(id)) continue;
         announced.delete(id);
         const q = book.questions.find(item => item.id === id);
         const reason = q && ['submitted', 'delivered', 'applied'].includes(q.state) ? 'answered' : 'cancelled';
@@ -83,9 +91,15 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
     }
     fallback();
   };
-  const commit = (next: PostedBook) => { if (fault) throw new Error(`Question history unreadable: ${fault}`); pi.appendEntry(POSTED_ENTRY, structuredClone(next)); book = next; publish(); };
+  const commit = (next: PostedBook) => {
+    if (fault) throw new Error(`Question history unreadable: ${fault}`);
+    pi.appendEntry(POSTED_ENTRY, structuredClone(next)); book = next; publish();
+  };
   const recordEvent = (label: string, q: PostedQuestion) => pi.appendEntry(QUESTION_EVENT, { label, question: structuredClone(q) });
-  const bindClose = (close?: () => void) => { closeUI = close; };
+  const bindClose = (close?: () => void, kind?: { offer?: boolean }) => {
+    closeUI = close;
+    offerShown = close !== undefined && kind?.offer === true;
+  };
   const restore = (context: ExtensionContext) => {
     closeUI?.(); epoch++; ctx = context; fault = undefined; catalogue = undefined; announced.clear();
     try {
@@ -141,7 +155,15 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
   const open = async (request: Partial<QuestionOpen>, startCollapsed = false) => {
     if (!ctx || request.version !== 1 || request.sessionId !== sid()) return;
     if (fault) { ctx.ui.notify(`Ask: ${fault}`, 'warning'); return; }
-    if (busy) { ctx.ui.notify('Questions are already open.', 'info'); return; }
+    if (busy) {
+      // An offer waiting to be expanded is not a lock. A person who clicks a dock question, opens
+      // one from /tasks or presses Alt+A wants that question, so the offer steps aside and the
+      // request replays once it has closed. A sheet someone is answering still holds the screen.
+      if (!offerShown || !closeUI) { ctx.ui.notify('Questions are already open.', 'info'); return; }
+      pendingOpen = { request, startCollapsed };
+      closeUI();
+      return;
+    }
     busy = true;
     const context = ctx, openedEpoch = epoch;
     try {
@@ -154,7 +176,7 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
         if (asked && asked.state !== 'awaiting') { await postedOutcomeUI(context, structuredClone(asked), bindClose); return; }
         const opened = waiting();
         if (!opened.length) { context.ui.notify('No questions are waiting on you.', 'info'); return; }
-        for (const q of opened) if (q.urgency === 'blocking') offered.add(offerKey(q));
+        for (const q of opened) offered.add(offerKey(q));
         const views = opened.map(q => structuredClone(q));
         // A question is still answerable while it awaits with the same wording; urgency may advance.
         const current = (index: number) => {
@@ -210,21 +232,32 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
         }
       });
     } catch (error) { if (epoch === openedEpoch) context.ui.notify(`Ask: ${String(error)}`, 'warning'); }
-    finally { pi.events.emit(POSTED.interaction, { version: 1, sessionId: context.sessionManager.getSessionId(), id: 'pi-ask:posted', active: false }); busy = false; bindClose(); }
+    finally {
+      pi.events.emit(POSTED.interaction, { version: 1, sessionId: context.sessionManager.getSessionId(), id: 'pi-ask:posted', active: false });
+      busy = false; bindClose();
+      const next = pendingOpen; pendingOpen = undefined;
+      if (next) void open(next.request, next.startCollapsed);
+    }
   };
-  /** When the agent stops, a new blocking question opens by itself, once, unless you are mid-draft
-   * or another surface owns the screen; then a notice points at the shortcut instead. */
-  const offerBlocking = (context: ExtensionContext) => {
-    if (!ctx || fault || busy || context.mode !== 'tui' || context.sessionManager.getSessionId() !== sid()) return;
-    const fresh = waiting().filter(q => q.urgency === 'blocking' && !offered.has(offerKey(q)));
+  /** A waiting question opens by itself — when it is posted, and again when the agent stops if
+   * it could not be shown then — once per wording, for both urgencies. A question the agent can
+   * keep working around still waits on the person, and expecting them to type /questions is not
+   * a plan. A typed draft or another surface owning the screen defers it to one notice; the next
+   * trigger opens it once that draft is gone, so nothing is marked offered before it is shown. */
+  const offerNew = () => {
+    const context = ctx;
+    if (!context || fault || busy || context.mode !== 'tui') return;
+    const fresh = waiting().filter(q => !offered.has(offerKey(q)));
     if (!fresh.length) return;
-    for (const q of fresh) offered.add(offerKey(q));
     let typing = false;
     try { typing = !!context.ui.getEditorText?.().trim(); } catch { /* no editor text API: treat as idle */ }
     if (typing || otherInteractions.size) {
+      if (fresh.every(q => noticed.has(offerKey(q)))) return;
+      for (const q of fresh) noticed.add(offerKey(q));
       context.ui.notify(`${fresh.length === 1 ? 'A question needs' : `${fresh.length} questions need`} your answer · ${ANSWER_SHORTCUT_LABEL}`, 'info');
       return;
     }
+    for (const q of fresh) { offered.add(offerKey(q)); noticed.delete(offerKey(q)); }
     // The automatic offer starts on the summary so the last response stays readable; Enter,
     // a click or F2 opens the full sheet, and Ask+K keeps the words `Alt+A answer` true.
     void open({ version: 1, sessionId: sid()!, id: fresh[0]!.id }, true);
@@ -248,6 +281,9 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
         commit(changeQuestion(book, params.id, params.revision, params.op === 'replace' ? { op: 'replace', reason: params.reason, input: params.question } : { op: params.op, reason: params.reason }));
         changed = book.questions.find(q => q.id === params.id);
       }
+      // A question that was just posted (or re-posted as a replacement) reaches the person now,
+      // not at the next /questions they were never going to type.
+      if (changed && (params.op === 'post' || params.op === 'replace')) offerNew();
       const offset = params.offset ?? 0, limit = params.limit ?? 20;
       const questions = changed ? [changed, ...(changed.replacementId ? book.questions.filter(q => q.id === changed!.replacementId) : [])] : book.questions.slice(offset, offset + limit);
       return { content: [{ type: 'text', text: JSON.stringify({ revision: book.revision, total: book.questions.length, questions, ...(book.questions.length > offset + limit && !changed ? { nextOffset: offset + limit } : {}) }) }],
@@ -274,7 +310,7 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
     if (!value || value.version !== 1 || typeof value.id !== 'string' || value.id === 'pi-ask:posted') return;
     if (value.active) otherInteractions.add(value.id); else otherInteractions.delete(value.id);
   });
-  pi.on('agent_end', (_event, context) => offerBlocking(context));
+  pi.on('agent_end', () => offerNew());
   pi.registerShortcut?.(ANSWER_SHORTCUT, { description: 'Answer waiting questions',
     handler: () => { if (ctx) void open({ version: 1, sessionId: sid()! }); } });
   pi.events.on(POSTED.needed, (request: any) => {
@@ -284,6 +320,8 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
     try {
       commit(changeQuestion(book, q.id, q.revision, { op: 'needed', reason: 'The agent reached linked work that needs this answer. Only that work waits.' }));
       recordEvent('Question needed now · linked work waits', book.questions.find(x => x.id === q.id)!);
+      // Escalation makes an already-waiting question newly urgent, so it earns one offer.
+      offerNew();
     } catch (error) { ctx.ui.notify(`Ask: could not record question urgency: ${String(error)}`, 'warning'); }
   });
   // A remote transport (text-me) submits the same answer the sheet would. The
@@ -353,12 +391,12 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
       if (verb) { const q = book.questions.find(q => q.id === verb); if (q) await open({ version: 1, sessionId: sid()!, id: q.id, revision: q.revision }); else context.ui.notify('Unknown question. Use /questions.', 'warning'); return; }
       if (context.mode !== 'tui') { context.ui.notify(JSON.stringify(book), 'info'); return; }
       if (busy) { context.ui.notify('A question is already open.', 'info'); return; }
-      const items = () => [...book.questions].sort((a, b) => Number(unresolved(projectQuestion(b))) - Number(unresolved(projectQuestion(a))) || Number(b.urgency === 'blocking') - Number(a.urgency === 'blocking'));
-      if (!items().length) { context.ui.notify('No posted questions.', 'info'); return; }
+      // The inbox owns its own order: it groups by what each question asks of the person.
+      if (!book.questions.some(q => unresolved(projectQuestion(q)))) { context.ui.notify('Nothing is waiting on you.', 'info'); return; }
       const openedEpoch=epoch;
       busy=true;
       let chosen: string | undefined;
-      try { chosen=await lock(()=>postedInboxUI(context,items,bindClose)); }
+      try { chosen=await lock(()=>postedInboxUI(context, () => book.questions, q => inboxContext(q, linkLines(q)()), bindClose)); }
       finally { busy=false; }
       if(epoch!==openedEpoch) return;
       const q = book.questions.find(q => q.id === chosen);

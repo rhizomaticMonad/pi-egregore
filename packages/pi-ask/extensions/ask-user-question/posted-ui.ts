@@ -1,5 +1,5 @@
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
-import { matchesKey, Text, SelectList, wrapTextWithAnsi, truncateToWidth } from '@earendil-works/pi-tui';
+import { matchesKey, Text, wrapTextWithAnsi, truncateToWidth } from '@earendil-works/pi-tui';
 import { frameRows, framePlacement, placeWidth, railRows } from './frame.ts';
 import { questionAccent } from './question-surface.ts';
 import { TabbedQuestions, type BatchUIResult, type QuestionDraft } from './batch-ui.ts';
@@ -17,42 +17,125 @@ import { CopyLines, appendCopyLines, forgetCopyProjection, projectCopyRows, reme
  * underneath, which is neither an answer surface nor the place the person was already working. */
 const PLACEMENT = framePlacement('input');
 
-/** The inbox shares Ask's frame, appearance and native selection instead of Pi's generic dialog. */
-export async function postedInboxUI(ctx: ExtensionContext, questions: () => PostedQuestion[], bindClose: (close?: () => void) => void): Promise<string | undefined> {
+/** What is waiting on the person, in the words they would use. One fact per section,
+ * so no row has to repeat a status; answered questions are not listed at all — each
+ * already has its own card in the transcript, and a list that keeps growing stops being
+ * readable. `Not sent yet` appears only when a saved answer has not reached the agent. */
+export function inboxSections(questions: PostedQuestion[]): { title: string; questions: PostedQuestion[] }[] {
+  const asked = (q: PostedQuestion) => Number(q.id.replace(/\D/g, '')) || 0;
+  const group = (title: string, pick: (q: PostedQuestion) => boolean) =>
+    ({ title, questions: questions.filter(pick).sort((a, b) => asked(a) - asked(b)) });
+  return [
+    group('Waiting on you', (q) => q.state === 'awaiting' && q.urgency === 'blocking'),
+    group('Can wait', (q) => q.state === 'awaiting' && q.urgency === 'deferred'),
+    group('Not sent yet', (q) => q.state === 'submitted'),
+  ].filter((section) => section.questions.length > 0);
+}
+
+/** One quiet line under the question the cursor is on: what it is for, or what is stuck. */
+export function inboxContext(q: PostedQuestion, links: string[]): string | undefined {
+  if (q.state === 'submitted') return 'Your answer is saved but has not reached the agent · Enter to retry';
+  const work = links.find((line) => line.startsWith('Linked work: '))?.slice('Linked work: '.length).replace(/ · t\d+$/, '');
+  const plan = links.find((line) => line.startsWith('Linked plan: '))?.slice('Linked plan: '.length);
+  return work ? `For ${work}${plan ? ` · ${plan}` : ''}` : plan ? `For ${plan}` : undefined;
+}
+
+type InboxRow = { text: string; question?: PostedQuestion; section?: string; heading?: number };
+
+/** The host keeps the close handle for the surface it currently shows. An offer says so, because
+ * an explicit open for a question may take over from it while the sheet may not. */
+export type BindClose = (close?: () => void, kind?: { offer?: boolean }) => void;
+
+/** The inbox: every question waiting on you as plain sections, the question first and
+ * wrapped rather than cut, the cursor's own row carrying what that question is for. */
+export async function postedInboxUI(ctx: ExtensionContext, questions: () => PostedQuestion[],
+  context: (q: PostedQuestion) => string | undefined, bindClose: BindClose): Promise<string | undefined> {
   return ctx.ui.custom<string | undefined>((tui, theme, _kb, done) => {
-    const palette=questionTheme(theme,savedAskAppearance());
-    let list: SelectList | undefined, signature="", selected: string | undefined;
-    const refresh=()=> {
-      const rows=questions();
-      const height=Math.max(1,questionViewport(tui).terminal.rows-4);
-      const next=JSON.stringify([height,rows.map(q=>[q.id,q.revision,q.definition.question,q.state,q.urgency])]);
-      if (next===signature && list) return list;
-      selected=list?.getSelectedItem()?.value ?? selected;
-      signature=next;
-      list=new SelectList(rows.map(q=>({value:q.id,label:`${q.id} · ${q.state==='awaiting' ? q.urgency==='blocking' ? 'Needs your input' : 'Can wait' : questionStatus(q)} · ${sanitizeDisplayText(q.definition.question)}`})),height,{
-        selectedPrefix:s=>palette.fg('accent',s),selectedText:s=>palette.fg('accent',s),description:s=>palette.fg('muted',s),scrollInfo:s=>palette.fg('dim',s),noMatch:s=>palette.fg('muted',s),
-      });
-      list.setSelectedIndex(Math.max(0,rows.findIndex(q=>q.id===selected)));
-      list.onSelect=item=>done(item.value);list.onCancel=()=>done(undefined);
+    const palette = questionTheme(theme, savedAskAppearance());
+    let chosen = '', top = 0;
+    const sections = () => inboxSections(questions());
+    const flat = () => sections().flatMap((section) => section.questions);
+    /** A question can be answered, replaced or withdrawn while the list is open. */
+    const settle = () => {
+      const list = flat();
+      if (!list.some((q) => q.id === chosen)) chosen = list[0]?.id ?? '';
       return list;
     };
-    bindClose(()=>done(undefined));
-    const component={
-      render(width:number) {
+    const move = (delta: number) => {
+      const list = settle(), at = list.findIndex((q) => q.id === chosen);
+      const next = Math.max(0, Math.min(list.length - 1, at + delta));
+      if (next !== at) chosen = list[next]!.id;
+      tui.requestRender?.();
+    };
+    /** Every rendered row, in order, with the heading each question sits under. */
+    const rowsFor = (width: number): InboxRow[] => {
+      const out: InboxRow[] = [];
+      const room = Math.max(8, width - 4);
+      sections().forEach((section, index) => {
+        if (index) out.push({ text: '' });
+        const heading = out.length;
+        out.push({ text: palette.fg('dim', section.questions.length > 1 ? `${section.title} · ${section.questions.length}` : section.title), section: section.title });
+        for (const q of section.questions) {
+          const marker = q.id === chosen ? palette.fg('accent', '→ ') : '  ';
+          const text = sanitizeDisplayText(q.definition.question).replace(/\s+/g, ' ').trim();
+          wrapTextWithAnsi(palette.fg('text', text), room)
+            .forEach((line, lineIndex) => out.push({ text: (lineIndex ? '  ' : marker) + line, question: q, heading }));
+          const note = q.id === chosen ? context(q) : undefined;
+          if (note) for (const line of wrapTextWithAnsi(palette.fg('muted', note), room)) out.push({ text: `  ${line}`, question: q, heading });
+        }
+      });
+      return out;
+    };
+    /** The section the cursor is in leads the window, so a long list always says what kind
+     * of question you are looking at. A section taller than the screen follows the cursor
+     * instead and lets its heading scroll away. */
+    const windowRows = (all: InboxRow[], budget: number): InboxRow[] => {
+      const start = all.findIndex((row) => row.question?.id === chosen);
+      if (start < 0) { top = 0; return all.slice(0, budget); }
+      const height = all.filter((row) => row.question?.id === chosen).length;
+      const heading = all[start]?.heading ?? start;
+      top = start + height - heading <= budget ? heading : Math.max(0, start + height - budget);
+      return all.slice(top, top + budget);
+    };
+    bindClose(() => done(undefined));
+    const component = {
+      render(width: number) {
+        settle();
+        const budget = Math.max(1, questionViewport(tui).terminal.rows - 1);
+        const all = rowsFor(width), shown = windowRows(all, budget);
         const lines = new CopyLines();
-        lines.push(truncateToWidth(palette.fg('muted','Choose a question to answer or inspect'),width));
-        lines.mark(0, 1, 'decoration');
-        appendCopyLines(lines, refresh().render(width));
-        lines.push(truncateToWidth(palette.fg('muted','↑↓ choose · Enter open · Esc close'),width));
+        for (const row of shown) {
+          lines.push(truncateToWidth(row.text, width));
+          // Headings, blank separators and scroll hints are chrome; a question and its
+          // context line are what copying this list is for.
+          if (!row.question) lines.mark(lines.length - 1, lines.length, 'decoration');
+        }
+        // A scroll position is only worth a row when something is off screen.
+        lines.push(truncateToWidth(palette.fg('muted', '↑↓ choose · Enter open · Esc close'), width));
         lines.mark(lines.length - 1, lines.length, 'decoration');
         return lines;
       },
-      handleInput(data:string) {refresh().handleInput(data);tui.requestRender();},
-      handleMouse(event:any) {const result=refresh().handleMouse({...event,y:event.y-1});if(result)tui.requestRender();return result;},
-      invalidate() {signature="";},getHeaderLabel(){return 'Question inbox';},getMoreActions(){return [{label:'Close inbox',run:()=>done(undefined)}];},
+      handleInput(data: string) {
+        if (matchesKey(data, 'up')) return move(-1);
+        if (matchesKey(data, 'down')) return move(1);
+        if (matchesKey(data, 'return')) { if (chosen) done(chosen); return; }
+        if (matchesKey(data, 'escape')) { done(undefined); return; }
+      },
+      handleMouse(event: any) {
+        if (event.button !== 'left') return undefined;
+        const row = rowsFor(event.width ?? 80)[top + event.y];
+        if (!row?.question) return undefined;
+        if (event.type === 'press' || event.type === 'wheel') { chosen = row.question.id; tui.requestRender?.(); return { handled: true }; }
+        if (event.type === 'click') { done(row.question.id); return { handled: true }; }
+        return undefined;
+      },
+      invalidate() {},
+      getHeaderLabel() { const list = settle(); return list.length === 1 ? '1 waiting' : `${list.length} waiting`; },
+      getCollapsedSummary() { const list = settle(); return list.length ? `${list[0]!.definition.question}` : ''; },
+      getMoreActions() { return [{ label: 'Close inbox', run: () => done(undefined) }]; },
     };
-    return frameQuestion(component,palette,tui);
-  },{ ...PLACEMENT.custom }).finally(()=>bindClose(undefined));
+    return frameQuestion(component, palette, tui);
+  }, { ...PLACEMENT.custom }).finally(() => bindClose(undefined));
 }
 
 export interface SheetQuestion {
@@ -77,7 +160,7 @@ export function fullContext(q: PostedQuestion, links: string[]): string {
 
 /** The collapsed posted-question summary: one framed row in the composer's place. Enter, a click
  * or F2 opens the sheet with every draft intact; Escape closes without submitting. */
-async function postedRailUI(ctx: ExtensionContext, sheet: SheetQuestion[], bindClose: (close?: () => void) => void, activeIndex: number): Promise<boolean> {
+async function postedRailUI(ctx: ExtensionContext, sheet: SheetQuestion[], bindClose: BindClose, activeIndex: number): Promise<boolean> {
   const q = sheet[activeIndex]?.question;
   const urgency = q?.urgency === 'blocking' ? q.taskIds.length ? 'Blocks linked work' : 'Blocks stated boundary' : 'Can wait';
   const header = sheet.length > 1 ? `${urgency} · ${activeIndex + 1} of ${sheet.length}` : urgency;
@@ -90,7 +173,7 @@ async function postedRailUI(ctx: ExtensionContext, sheet: SheetQuestion[], bindC
     getCollapsedSummary: () => sanitizeDisplayText(q?.definition.question ?? ''),
   };
   return ctx.ui.custom<boolean>((tui, theme, _kb, done) => {
-    bindClose(() => done(false));
+    bindClose(() => done(false), { offer: true });
     return frameQuestion(rail, questionTheme(theme, savedAskAppearance()), tui, {
       startCollapsed: true, onExpand: () => done(true), onDismiss: () => done(false),
     });
@@ -103,7 +186,7 @@ type SheetOutcome = SheetEvent & { drafts: QuestionDraft[]; activeIndex: number 
 /** One live answer sheet over the retained transcript. Collapsing closes it with the drafts and
  * active question captured; the caller shows the rail and reopens the same sheet from there. */
 async function postedSheetOnce(ctx: ExtensionContext, sheet: SheetQuestion[], current: (index: number) => boolean,
-  bindClose: (close?: () => void) => void, initialTab: number, initialDrafts: (QuestionDraft | undefined)[],
+  bindClose: BindClose, initialTab: number, initialDrafts: (QuestionDraft | undefined)[],
   expanded: Set<number>, details: (index: number) => string, expandOnMount = false): Promise<SheetOutcome> {
   let drafts = initialDrafts, activeIndex = initialTab;
   const outcome = await ctx.ui.custom<SheetOutcome>((tui, theme, kb, done) => {
@@ -167,7 +250,7 @@ async function postedSheetOnce(ctx: ExtensionContext, sheet: SheetQuestion[], cu
  * `startCollapsed` shows the full-width summary first (the automatic offer after a response), and
  * collapsing the sheet returns to it with drafts and the active question kept. */
 export async function postedSheetUI(ctx: ExtensionContext, sheet: SheetQuestion[], current: (index: number) => boolean,
-  bindClose: (close?: () => void) => void, initialTab = 0, startCollapsed = false): Promise<{ result: BatchUIResult; drafts: (QuestionDraft | undefined)[]; activeIndex: number }> {
+  bindClose: BindClose, initialTab = 0, startCollapsed = false): Promise<{ result: BatchUIResult; drafts: (QuestionDraft | undefined)[]; activeIndex: number }> {
   let drafts: (QuestionDraft | undefined)[] = sheet.map(item => item.question.draft);
   let activeIndex = initialTab;
   const expanded = new Set<number>();
@@ -192,7 +275,7 @@ export async function postedSheetUI(ctx: ExtensionContext, sheet: SheetQuestion[
     drafts = outcome.drafts; activeIndex = outcome.activeIndex; startCollapsed = true;
   }
 }
-export async function postedOutcomeUI(ctx: ExtensionContext, q: PostedQuestion, bindClose: (close?: () => void) => void) {
+export async function postedOutcomeUI(ctx: ExtensionContext, q: PostedQuestion, bindClose: BindClose) {
   await ctx.ui.custom<void>((tui, theme, _kb, done) => {
     bindClose(done);
     const palette = questionTheme(theme, savedAskAppearance());
