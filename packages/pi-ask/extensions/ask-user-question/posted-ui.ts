@@ -105,7 +105,7 @@ type SheetOutcome = SheetEvent & { drafts: QuestionDraft[]; activeIndex: number 
  * active question captured; the caller shows the rail and reopens the same sheet from there. */
 async function postedSheetOnce(ctx: ExtensionContext, sheet: SheetQuestion[], current: (index: number) => boolean,
   bindClose: (close?: () => void) => void, initialTab: number, initialDrafts: (QuestionDraft | undefined)[],
-  expanded: Set<number>, details: (index: number) => string): Promise<SheetOutcome> {
+  expanded: Set<number>, details: (index: number) => string, expandOnMount = false): Promise<SheetOutcome> {
   let drafts = initialDrafts, activeIndex = initialTab;
   const outcome = await ctx.ui.custom<SheetOutcome>((tui, theme, kb, done) => {
     let settled = false;
@@ -142,6 +142,9 @@ async function postedSheetOnce(ctx: ExtensionContext, sheet: SheetQuestion[], cu
       isConfirmingDismiss() { return form.isConfirmingDismiss(); },
       setAdvanceListener(listener: () => void) { form.setAdvanceListener(listener); },
       getHeaderLabel() { return sheet.length > 1 ? `${urgency()} · ${form.getHeaderLabel()}` : urgency(); },
+      // The rail and this sheet draw the same summary, so a collapse lands on the frame the
+      // host is about to show and the surface never jumps between its open and closed states.
+      getCollapsedSummary() { return form.getCollapsedSummary(); },
       getMoreActions() {
         const index = form.activeIndex;
         return [
@@ -153,7 +156,8 @@ async function postedSheetOnce(ctx: ExtensionContext, sheet: SheetQuestion[], cu
         ];
       },
     };
-    return frameQuestion(component, palette, tui, { raised: true, maxRows: overlayRows(tui), onCollapse: () => settle({ kind: 'collapsed' }) });
+    return frameQuestion(component, palette, tui, { raised: true, maxRows: overlayRows(tui), expandOnMount,
+      onCollapse: () => settle({ kind: 'collapsed' }) });
   }, { ...PANEL_MOUNT.custom }).finally(() => bindClose(undefined));
   return outcome;
 }
@@ -167,6 +171,8 @@ export async function postedSheetUI(ctx: ExtensionContext, sheet: SheetQuestion[
   let drafts: (QuestionDraft | undefined)[] = sheet.map(item => item.question.draft);
   let activeIndex = initialTab;
   const expanded = new Set<number>();
+  // The rail hands the surface over: the sheet opens on the summary it left and grows from there.
+  let expandOnMount = false;
   const details = (index: number) => {
     const { question: q, links } = sheet[index]!;
     const own = q.definition.details?.trim();
@@ -178,8 +184,10 @@ export async function postedSheetUI(ctx: ExtensionContext, sheet: SheetQuestion[
       const expand = await postedRailUI(ctx, sheet, bindClose, activeIndex);
       if (!expand) return { result: null, drafts, activeIndex };
       startCollapsed = false;
+      expandOnMount = true;
     }
-    const outcome = await postedSheetOnce(ctx, sheet, current, bindClose, activeIndex, drafts, expanded, details);
+    const outcome = await postedSheetOnce(ctx, sheet, current, bindClose, activeIndex, drafts, expanded, details, expandOnMount);
+    expandOnMount = false;
     if (outcome.kind === 'done') return { result: outcome.result, drafts: outcome.drafts, activeIndex: outcome.activeIndex };
     drafts = outcome.drafts; activeIndex = outcome.activeIndex; startCollapsed = true;
   }

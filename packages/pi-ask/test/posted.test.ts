@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { getKeybindings, visibleWidth, parseColor, CURSOR_MARKER } from '@earendil-works/pi-tui';
 import { emptyPostedBook, postQuestion, changeQuestion, restorePostedBook, POSTED_ENTRY, ANSWER_MESSAGE, PAUSE_MESSAGE, QUESTION_EVENT, postedContext, type PostedInput } from '../extensions/ask-user-question/posted-state.ts';
 import { registerPostedQuestions } from '../extensions/ask-user-question/posted.ts';
@@ -10,6 +13,11 @@ import { sanitizeDisplayText } from '../extensions/ask-user-question/tui-primiti
 import { stripVTControlCharacters } from 'node:util';
 
 const input: PostedInput = { question: 'Keep this local?', urgency: 'blocking', why: 'Release scope belongs to you.', boundary: 'Publishing waits. Local checks can continue.' };
+// The frame reads its motion preference once, when it mounts. These tests drive collapse and
+// expand through rendered frames, so they pin a still surface instead of the person's own file.
+const agent = mkdtempSync(join(tmpdir(), 'pi-ask-posted-'));
+writeFileSync(join(agent, 'pi-egregore.json'), JSON.stringify({ version: 1, motion: 'off' }));
+process.env.PI_CODING_AGENT_DIR = agent;
 const call = (option: string) => ({ option, why: 'It matches the stated need.', buys: 'A shorter later path.', reversible: true, confidence: 'high' as const, revisit: 'the need changes' });
 const response = { status: 'answered' as const, answers: [{ questionIndex: 0, answer: 'Keep it local', note: 'No public upload.' }] };
 const change = (b: any, op: any) => changeQuestion(b, 'q1', b.questions[0].revision, op);

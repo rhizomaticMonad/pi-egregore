@@ -38,7 +38,8 @@ function setup(questions: QuestionDef[], rows = 40, fullscreen = false) {
 	const { tui, scrolled } = runtime(rows, fullscreen);
 	const results: unknown[] = [];
 	const form = new TabbedQuestions(questions, questionViewport(tui), theme, getKeybindings(), value => { results.push(value); });
-	const shell = frameQuestion(form, theme, tui);
+	// These assertions read a settled frame; the reveal has its own tests with a driven clock.
+	const shell = frameQuestion(form, theme, tui, { motion: "off" });
 	shell.focused = true;
 	return { form, shell, scrolled, results, view: (width = 80) => sanitizeDisplayText(shell.render(width).join("\n")),
 		bare: (width = 80) => shell.render(width).map((row: string) => stripVTControlCharacters(row)) };
@@ -60,7 +61,7 @@ const plainTheme = { fg: (_role: string, text: string) => text, bg: (_role: stri
 function setupPlain(questions: QuestionDef[], rows = 40, fullscreen = false) {
 	const { tui, scrolled } = runtime(rows, fullscreen);
 	const form = new TabbedQuestions(questions, questionViewport(tui), plainTheme, getKeybindings(), () => {});
-	const shell = frameQuestion(form, plainTheme, tui);
+	const shell = frameQuestion(form, plainTheme, tui, { motion: "off" });
 	shell.focused = true;
 	return { form, shell, scrolled, view: (width = 80) => sanitizeDisplayText(shell.render(width).join("\n")),
 		bare: (width = 80) => shell.render(width).map((row: string) => stripVTControlCharacters(row)) };
@@ -89,7 +90,7 @@ const ansiTheme = { fg: (role: string, text: string) => role === "accent" ? `${p
 test("the free-answer box wears the accent frame", () => {
 	const tui = { terminal: { rows: 40 }, requestRender() {} };
 	const form = new TabbedQuestions([freeText], questionViewport(tui), ansiTheme, getKeybindings(), () => {});
-	const shell = frameQuestion(form, ansiTheme, tui);
+	const shell = frameQuestion(form, ansiTheme, tui, { motion: "off" });
 	shell.focused = true;
 	shell.handleInput("My whole answer");
 	const rows = form.render(80);
@@ -401,7 +402,7 @@ test("a real Pi screen writes the collapsed frame without leaking input markers"
 		moveBy() {}, hideCursor() {}, showCursor() {}, clearLine() {}, clearFromCursor() {}, clearScreen() {}, setTitle() {}, setProgress() {} };
 	const tui = new TuiMainScreen(terminal, false);
 	const form = new TabbedQuestions([freeText], tui, plain, getKeybindings(), () => {});
-	const shell = frameQuestion(form, plain, tui);
+	const shell = frameQuestion(form, plain, tui, { motion: "off" });
 	try {
 		tui.addChild(shell); tui.setFocus(shell);
 		tui.start();
@@ -471,7 +472,7 @@ test("a host that owns the summary closes the panel through onCollapse", () => {
 	const tui: any = { terminal: { rows: 40 }, requestRender() {} };
 	let collapses = 0;
 	const form = new TabbedQuestions([single, freeText], questionViewport(tui), plainTheme, getKeybindings(), () => {});
-	const shell = frameQuestion(form, plainTheme, tui, { onCollapse: () => collapses++ });
+	const shell = frameQuestion(form, plainTheme, tui, { onCollapse: () => collapses++, motion: "off" });
 	shell.focused = true;
 	click(shell, "Collapse");
 	assert.equal(collapses, 1, "the frame asks its host to present the summary");
