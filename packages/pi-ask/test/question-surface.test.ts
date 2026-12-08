@@ -37,6 +37,34 @@ test("question progress matches the theme-accent title by default", () => {
   assert.deepEqual(title.fg, accent);
 });
 
+test("question grounds keep the question's column, wrapped or not", () => {
+  const details = "The last response proposed a local handoff and a remote run. Either can ship; the choice changes where the record lives."
+    + "\n\nFor the release boundary — Blocks stated boundary";
+  for (const width of [40, 90]) {
+    const tui: any = { terminal: { rows: 30 }, requestRender() {} };
+    const form = new TabbedQuestions([{ question: "Keep the release handoff local, or send it to the studio?", mode: "single-select", details,
+      options: [{ label: "Keep it local", value: "local" }] }], questionViewport(tui), theme, getKeybindings(), () => {});
+    const rows: string[] = frameQuestion(form, theme, tui).render(width).map(sanitizeDisplayText);
+    // One inset rule for the whole question block: the grounds' text column is the question's.
+    const body = (row: string) => { const at = row.indexOf("┃"); return row.slice(at + 1, row.lastIndexOf("┃")); };
+    const inset = (row: string) => body(row).match(/^ */)![0].length;
+    const blank = (row: string) => /^\s*$/.test(body(row));
+    const first = rows.findIndex(row => row.includes("Keep the release handoff"));
+    assert.ok(first >= 0, `${width}: the question is drawn`);
+    let end = first;
+    while (end < rows.length && !blank(rows[end]!)) end++;
+    const grounds = rows.slice(first, end);
+    assert.ok(grounds.length > 2, `${width}: the grounds wrap onto their own lines`);
+    for (const row of grounds) assert.equal(inset(row), inset(rows[first]!), `${width}: grounds line "${body(row).trim()}" keeps the question's column`);
+    const context = rows.findIndex(row => row.includes("For the release boundary"));
+    assert.ok(context > end, `${width}: the context paragraph follows the grounds`);
+    for (const row of rows.slice(context)) {
+      if (blank(row)) break;
+      assert.equal(inset(row), inset(rows[first]!), `${width}: a later paragraph keeps the same column`);
+    }
+  }
+});
+
 test("question editor closes both sides and keeps typing inside left padding", () => {
   const tui: any = { terminal: { rows: 40 }, requestRender() {} };
   const editor = createQuestionEditor(tui, theme);

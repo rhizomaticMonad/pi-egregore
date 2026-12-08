@@ -1241,7 +1241,9 @@ export class TabbedQuestions {
 		// host decides each region's height from the measured chrome once.
 		const promptLines: string[] = [];
 		addWrapped(promptLines, th.fg("text", th.askAppearance?.questionText === "normal" ? sanitizeDisplayText(q.question) : th.bold(sanitizeDisplayText(q.question))), width);
-		if (q.details) addWrapped(promptLines, th.fg("muted", ` ${sanitizeDisplayText(q.details)}`), width);
+		// The grounds share the question's column: a wrapped paragraph inset by one space on its
+		// first line only reads as a stray gap, not as hierarchy.
+		if (q.details) addWrapped(promptLines, th.fg("muted", sanitizeDisplayText(q.details)), width);
 		if (q.call) {
 			promptLines.push("");
 			addCallBlock(promptLines, width, th, q.call);
