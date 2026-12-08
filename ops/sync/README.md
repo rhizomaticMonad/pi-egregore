@@ -82,12 +82,20 @@ and portable: relative sources like `../workspaces/pi-vim` and
 `../../code/pi-update-impact` resolve from the settings file's directory, so the
 same bytes resolve under `~/.pi/` and `~` on any machine.
 
-The job runs this on every check, including when the release is already current,
-so a hand-edited or drifted machine heals on the next run. Settings that this
-file owns are therefore overwritten by the next run; change them in
-`ops/config/settings.json`, not on one machine. Applying rewrites `settings.json`
-only when the result differs and keeps the last five
-`settings.before-config-*.json` backups beside the releases.
+Which resources *exist* is the release's business; which ones *load* on a given
+machine is that machine's, because that is what `pi config` edits. So the shared
+resource lists are applied as a delta against `settings.applied.json`, the record
+of what this release last wrote. A machine with no record is seeded wholesale, so
+a drifted install still heals on the first run. After that only the release's own
+additions and withdrawals land: an entry added to `ops/config/settings.json`
+arrives, one removed from it goes, and an enable or disable chosen with
+`pi config` on one machine stays put — the same rule one level in for a package's
+own filter lists. Appearance files under `prefs/` are not in that record: a local
+`/egregore` change is still overwritten on the next sync.
+
+The job runs this on every check, including when the release is already current.
+Applying rewrites `settings.json` only when the result differs and keeps the last
+five `settings.before-config-*.json` backups beside the releases.
 
 Prerequisites that the shared lists assume on every machine: a `pi-vim` checkout
 at `~/.pi/workspaces/pi-vim`, a `pi-update-impact` checkout at

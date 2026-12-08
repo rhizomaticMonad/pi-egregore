@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
 """Apply the shared Pi configuration that this release ships.
 
-`ops/config/settings.json` is the single authority for the resource lists (packages,
-extensions, skills, prompts, theme) and display preferences that every machine should
-have. Applying it replaces those keys wholesale and leaves every other key alone, so
-device state such as `deviceId` and the default model survives. The Egregore package
-source is stored as the `@EGREGORE@` token and replaced with the active release, the one
-value that must differ between machines.
+`ops/config/settings.json` is the authority for the resource lists (packages, extensions,
+skills, prompts, theme) and display preferences that every machine should have. Keys the
+file does not name are left alone, so device state such as `deviceId` and the default
+model survives. The Egregore package source is stored as the `@EGREGORE@` token and
+replaced with the active release, the one value that must differ between machines.
+
+Which resources *exist* is the release's business; which ones *load* on this machine is
+the machine's, because that is what `pi config` edits. So the resource lists are applied
+as a delta against `RECORD_NAME`, the value this release last wrote: a machine the
+release has no record of is seeded wholesale, and afterwards only the release's own
+additions and withdrawals land, leaving an enable or disable chosen here in place.
+Withdrawal wins over a stale local copy of the withdrawn entry, and a local entry the
+release never wrote is kept.
 
 Themes, appearance preferences and bundled skills are copied when their bytes differ.
 Themes and preferences land in the agent directory; skills land in the Agent Skills
@@ -28,6 +35,9 @@ HERE = Path(__file__).resolve().parent
 CONFIG = HERE.parent / "config"
 TOKEN = "@EGREGORE@"
 KEEP_BACKUPS = 5
+RECORD_NAME = "settings.applied.json"
+RESOURCE_LISTS = ("extensions", "skills", "prompts")
+PACKAGE_LISTS = ("extensions", "skills", "prompts", "themes")
 
 
 def agent_dir():
@@ -74,6 +84,91 @@ def backup(settings, raw, backups):
         stale.unlink(missing_ok=True)
 
 
+def read_record(backups):
+    """The resource lists this release last wrote to this machine, or None."""
+    if backups is None:
+        return None
+    try:
+        record = json.loads((Path(backups) / RECORD_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return record if isinstance(record, dict) else None
+
+
+def write_record(backups, shared):
+    if backups is None or read_record(backups) == shared:
+        return
+    path = Path(backups) / RECORD_NAME
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_if_changed(path, (json.dumps(shared, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8"))
+
+
+def merge_list(local, desired, written):
+    """Keep what this machine chose, then apply the release's own changes.
+
+    `written` is what the release last wrote. An entry it withdraws leaves the local
+    list even if the machine still has it; an entry it adds arrives; anything the
+    release never wrote belongs to the machine and stays.
+    """
+    retired = set(written or ())
+    kept = [entry for entry in local or () if entry not in retired or entry in (desired or ())]
+    result = []
+    for entry in kept + [entry for entry in desired or () if entry not in retired]:
+        if entry not in result:
+            result.append(entry)
+    return result
+
+
+def package_source(entry):
+    return entry if isinstance(entry, str) else entry.get("source", "")
+
+
+def merge_packages(local, desired, written):
+    """The same delta, one level in: package by source, then its resource filters."""
+    mine = {package_source(entry): entry for entry in local or ()}
+    was = {package_source(entry): entry for entry in written or ()}
+    result = []
+    for entry in desired or ():
+        source = package_source(entry)
+        current = mine.get(source)
+        if current is None:
+            if source not in was:
+                result.append(entry)
+            continue
+        if isinstance(current, str) and isinstance(entry, str):
+            result.append(entry)
+            continue
+        merged = dict(entry) if isinstance(entry, dict) else {"source": source}
+        current = current if isinstance(current, dict) else {}
+        previous = was.get(source) if isinstance(was.get(source), dict) else {}
+        for key in PACKAGE_LISTS:
+            filters = merge_list(current.get(key), merged.get(key), previous.get(key))
+            if filters:
+                merged[key] = filters
+            else:
+                merged.pop(key, None)
+        result.append(merged)
+    for entry in local or ():
+        source = package_source(entry)
+        if source in was or any(package_source(other) == source for other in result):
+            continue
+        result.append(entry)
+    return result
+
+
+def merge_settings(current, shared, record):
+    """Merge the release's shared keys over the machine's settings."""
+    if record is None:
+        return {**current, **shared}
+    merged = {**current, **shared}
+    for key in RESOURCE_LISTS:
+        if key in shared:
+            merged[key] = merge_list(current.get(key), shared[key], record.get(key))
+    if "packages" in shared:
+        merged["packages"] = merge_packages(current.get("packages"), shared["packages"], record.get("packages"))
+    return merged
+
+
 def copy_resources(agent, config=CONFIG, skills_root=None):
     skills_root = Path(skills_root) if skills_root is not None else Path.home() / ".agents/skills"
     written = []
@@ -92,22 +187,26 @@ def copy_resources(agent, config=CONFIG, skills_root=None):
 def apply(active, source=HERE, agent=None, backups=None, skills_root=None):
     """Merge shared settings into the agent directory and install bundled resources.
 
-    `source` is the release whose `../config` is authoritative. Returns the paths that
-    changed, so a caller can report what it did.
+    `source` is the release whose `../config` is authoritative. `backups` is the state
+    directory holding the settings backups and the record of what this release wrote.
+    Returns the paths that changed, so a caller can report what it did.
     """
     active = Path(active)
     config = Path(source).parent / "config"
     agent = Path(agent) if agent is not None else agent_dir()
+    backups = Path(backups) if backups is not None else None
     settings = agent / "settings.json"
     raw = settings.read_bytes() if settings.exists() else None
     current = json.loads(raw) if raw is not None else {}
     if not isinstance(current, dict):
         raise RuntimeError(f"{settings} must contain a JSON object")
-    merged = {**current, **shared_settings(active, config)}
+    shared = shared_settings(active, config)
+    merged = merge_settings(current, shared, read_record(backups))
     changed = [settings] if merged != current else []
     if changed:
-        backup(settings, raw, Path(backups) if backups is not None else None)
+        backup(settings, raw, backups)
         write_if_changed(settings, (json.dumps(merged, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+    write_record(backups, shared)
     return changed + copy_resources(agent, config, skills_root)
 
 
@@ -120,7 +219,7 @@ def main(argv=None):
     parser.add_argument("--agent", type=Path, default=None,
                         help=f"Pi agent directory (default: ${'PI_CODING_AGENT_DIR'} or ~/.pi/agent)")
     parser.add_argument("--backups", type=Path, default=None,
-                        help="Directory for settings backups (default: alongside the release)")
+                        help="State directory for settings backups and the applied record (default: alongside the release)")
     parser.add_argument("--skills-root", type=Path, default=None,
                         help="Skills directory (default: ~/.agents/skills)")
     args = parser.parse_args(argv)

@@ -64,6 +64,101 @@ class SharedConfigTest(unittest.TestCase):
         self.assertEqual(rendered, {"a": "/rel/x", "b": ["/rel"], "c": 1})
 
 
+class LocalChoiceTest(unittest.TestCase):
+    """What `pi config` turns on or off on one machine is that machine's, not the release's."""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        root = Path(self.directory.name).resolve()
+        self.root = root
+        self.release = root / "release"
+        self.config = self.release / "ops/config"
+        (self.release / "ops/sync").mkdir(parents=True)
+        self.config.mkdir(parents=True)
+        self.active = root / "current"
+        self.agent = root / "agent"
+        self.agent.mkdir()
+        self.settings = self.agent / "settings.json"
+        self.state = root / "state"
+        self.settings.write_text(json.dumps({"deviceId": "abc"}))
+        self.share({
+            "packages": [{"source": "@EGREGORE@", "extensions": ["+questions.ts", "+tasks.ts"]}, "npm:kept"],
+            "extensions": ["-extensions/retired.ts"],
+        })
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def share(self, settings):
+        (self.config / "settings.json").write_text(json.dumps(settings))
+
+    def run_apply(self):
+        return apply.apply(self.active, self.release / "ops/sync", self.agent, self.state, self.root / "skills")
+
+    def applied(self):
+        return json.loads(self.settings.read_text())
+
+    def local(self, **changes):
+        settings = self.applied()
+        settings.update(changes)
+        self.settings.write_text(json.dumps(settings))
+
+    def test_a_machine_is_seeded_wholesale_the_first_time(self):
+        self.run_apply()
+        self.assertEqual(self.applied()["packages"][0]["extensions"], ["+questions.ts", "+tasks.ts"])
+        self.assertEqual(self.applied()["extensions"], ["-extensions/retired.ts"])
+        self.assertTrue((self.state / apply.RECORD_NAME).is_file())
+
+    def test_a_toggle_in_pi_config_survives_the_next_sync(self):
+        self.run_apply()
+        # `pi config` writes an exact override into the package entry and the top-level list.
+        settings = self.applied()
+        settings["packages"][0]["extensions"].append("-extensions/pi-egregore/index.ts")
+        settings["extensions"].append("+extensions/mine.ts")
+        self.settings.write_text(json.dumps(settings))
+
+        self.assertEqual(self.run_apply(), [])
+        self.assertEqual(self.applied()["packages"][0]["extensions"],
+                         ["+questions.ts", "+tasks.ts", "-extensions/pi-egregore/index.ts"])
+        self.assertEqual(self.applied()["extensions"], ["-extensions/retired.ts", "+extensions/mine.ts"])
+
+    def test_the_release_still_adds_and_withdraws_its_own_entries(self):
+        self.run_apply()
+        self.local(**{})
+        self.share({
+            "packages": [{"source": "@EGREGORE@", "extensions": ["+questions.ts", "+tasks.ts", "-later.ts"]},
+                         "npm:kept"],
+            "extensions": ["-extensions/replaced.ts"],
+        })
+        self.run_apply()
+        self.assertEqual(self.applied()["extensions"], ["-extensions/replaced.ts"])
+        self.assertEqual(self.applied()["packages"][0]["extensions"], ["+questions.ts", "+tasks.ts", "-later.ts"])
+
+    def test_a_machine_that_turned_a_shared_entry_off_keeps_it_off(self):
+        self.run_apply()
+        self.local(extensions=[])
+        self.run_apply()
+        self.assertEqual(self.applied()["extensions"], [])
+
+    def test_a_package_the_release_withdraws_goes_and_one_it_adds_arrives(self):
+        self.run_apply()
+        self.share({
+            "packages": [{"source": "@EGREGORE@", "extensions": ["+questions.ts", "+tasks.ts"]},
+                         "npm:new"],
+            "extensions": ["-extensions/retired.ts"],
+        })
+        self.run_apply()
+        self.assertEqual([apply.package_source(entry) for entry in self.applied()["packages"]],
+                         [str(self.active), "npm:new"])
+
+    def test_an_unreadable_record_seeds_instead_of_failing(self):
+        self.state.mkdir()
+        (self.state / apply.RECORD_NAME).write_text("not json")
+        self.local(extensions=["+extensions/mine.ts"])
+        self.run_apply()
+        self.assertEqual(self.applied()["extensions"], ["-extensions/retired.ts"])
+
+
 class DeploymentTest(unittest.TestCase):
     @staticmethod
     def _write(directory, manifest):
