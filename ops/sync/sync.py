@@ -178,6 +178,7 @@ def apply_config():
     for path in module.apply(ACTIVE, backups=STATE):
         print(f"Wrote {path}", flush=True)
     keep_frame_held()
+    warm_launch_caches()
 
 
 def release_module(relative, name):
@@ -212,6 +213,31 @@ def keep_frame_held():
         print(f"Pre-bind paint: {module.apply(package)}", flush=True)
     except Exception as error:  # a host fixup must never fail the release that ships it
         print(f"Pre-bind paint: not applied ({error})", flush=True)
+
+
+def warm_launch_caches():
+    """Prime the two caches a launch depends on, after the release is active.
+
+    The first launch after a release is cold twice over: jiti re-transpiles every suite module
+    (content-hashed, so a new release never matches the old entries) and Node has no bytecode for
+    Pi's bundle. Measured on the vps: 10.5 s to first paint cold against 0.84 s warm. One throwaway
+    non-interactive run pays that in the background instead of at the person's next launch.
+
+    The child is detached: a deploy must not wait the ~10 s it takes, and it exits by itself.
+    """
+    if os.environ.get("EGREGORE_NO_WARM_LAUNCH"):
+        return
+    binary = shutil.which("pi")
+    if not binary:
+        print("Launch warm-up: no pi on PATH; skipped", flush=True)
+        return
+    try:
+        subprocess.Popen([binary, "-p", "", "--no-session"], cwd=str(Path.home()),
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+        print("Launch warm-up: started (the next launch pays no transpile)", flush=True)
+    except OSError as error:  # a warm-up must never fail the deploy
+        print(f"Launch warm-up: not started ({error})", flush=True)
 
 
 def register(settings, replace):

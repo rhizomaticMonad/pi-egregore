@@ -114,6 +114,17 @@ names, writes `.pre-prebind.bak` backups beside them, is idempotent, and refuses
 a bundle it does not recognise instead of half-patching it. A refusal or a
 missing Pi package is reported in the deploy output and never fails a deploy.
 
+## The launch warm-up
+
+A release changes the content hash of every suite module, so the first launch after a
+deploy re-transpiles the whole suite and has no bytecode for Pi's bundle: measured on
+the vps at 10.5 s to first paint against 0.84 s warm. The deploy therefore starts one
+throwaway `pi -p '' --no-session` as a detached child after activating the release, which
+primes both caches in the background; the deploy does not wait for it and the process
+exits on its own. Set `EGREGORE_NO_WARM_LAUNCH=1` to skip it. `ops/dev/startup-time.py`
+measures a launch (first byte, composer, quiet) and, with `--timing`, prints Pi's own
+startup table.
+
 `pi update` installs a fresh release, so the next sync re-applies the fixup;
 `python3 ops/sync/prebind_paint.py --revert` restores the backups on one machine.
 The change belongs to Pi and is written up in

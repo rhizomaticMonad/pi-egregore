@@ -84,3 +84,13 @@ machine uses, run the tests, commit, and `git push` to `main`: the installed
 `pre-push` hook deploys every Rex host in the background, and nothing polls. See
 [the sync guide](../sync/README.md) for the hook, the deploy log and the
 fresh-process boundary.
+
+## Measure a launch
+
+```sh
+ops/dev/startup-time.py                 # first byte, composer and quiet, three runs
+ops/dev/startup-time.py --timing        # plus Pi's own startup table
+ops/dev/startup-time.py -- pi --no-session -ne   # bare Pi, for comparison
+```
+
+It runs the real command in a 160x50 pty, because Pi's interactive mode only starts on one.

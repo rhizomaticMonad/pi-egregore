@@ -516,5 +516,27 @@ class PrebindPaintTest(unittest.TestCase):
             self.assertEqual((chunks / "chunk.js").read_bytes(), before)
 
 
+class LaunchWarmUpTest(unittest.TestCase):
+    """The deploy primes the caches so the next launch is not the cold one."""
+
+    def test_warm_up_runs_the_extension_path_detached(self):
+        with mock.patch.object(sync.shutil, "which", return_value="/usr/bin/pi"), \
+             mock.patch.object(sync.subprocess, "Popen") as popen:
+            sync.warm_launch_caches()
+        args = popen.call_args[0][0]
+        self.assertEqual(args[1:], ["-p", "", "--no-session"],
+                         "the warm-up must load extensions, not just start node")
+        self.assertTrue(popen.call_args[1].get("start_new_session"), "a deploy must not wait for it")
+
+    def test_warm_up_is_skippable_and_never_fails_a_deploy(self):
+        with mock.patch.dict(os.environ, {"EGREGORE_NO_WARM_LAUNCH": "1"}), \
+             mock.patch.object(sync.subprocess, "Popen") as popen:
+            sync.warm_launch_caches()
+        popen.assert_not_called()
+        with mock.patch.object(sync.shutil, "which", return_value="/usr/bin/pi"), \
+             mock.patch.object(sync.subprocess, "Popen", side_effect=OSError("boom")):
+            sync.warm_launch_caches()
+
+
 if __name__ == "__main__":
     unittest.main()
