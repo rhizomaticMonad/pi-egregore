@@ -128,7 +128,7 @@ startup table.
 `pi update` installs a fresh release, so the next sync re-applies the fixup;
 `python3 ops/sync/prebind_paint.py --revert` restores the backups on one machine.
 The change belongs to Pi and is written up in
-[the upstream record](../docs/upstream/prebind-paint.md), which is also where the
+[the upstream record](../../docs/upstream/prebind-paint.md), which is also where the
 module is deleted from once it lands there.
 
 ## Renaming or removing a command

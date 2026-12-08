@@ -49,6 +49,7 @@
     "ops/dev/README.md",
     "ops/sync/README.md",
     "docs/ACCEPTANCE.md",
+    "docs/upstream/*.md",
     "docs/SURFACES.md",
     "docs/POSITIONING.md"
   ],
