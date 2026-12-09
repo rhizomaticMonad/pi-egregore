@@ -392,7 +392,7 @@ test("motion off restores immediately and opens no overlay", async () => {
 	});
 });
 
-test("motion work crosses the ghost band before restoring", async () => {
+test("motion work draws the ghost band after the words have landed", async () => {
 	await withMotion(JSON.stringify({ motion: "work" }), async () => {
 		let customCalls = 0;
 		const h = harness("tui", (factory) => {
@@ -407,14 +407,25 @@ test("motion work crosses the ghost band before restoring", async () => {
 		});
 		await start(h, "prompt");
 		await stop(h);
-		assert.equal(customCalls, 1);
-		assert.equal(h.ui.text, "", "the text waits for the band to finish");
+		assert.equal(h.ui.text, "prompt", "the words never wait for the band");
+		assert.equal(customCalls, 1, "the band still draws the arrival");
 		await WAIT();
+		assert.equal(h.ui.text, "prompt", "the band cannot take the words back");
+	});
+});
+
+test("a ghost band that cannot open leaves the restored words alone", async () => {
+	await withMotion(JSON.stringify({ motion: "work" }), async () => {
+		const h = harness("tui", () => {
+			throw new Error("no overlay here");
+		});
+		await start(h, "prompt");
+		await stop(h);
 		assert.equal(h.ui.text, "prompt");
 	});
 });
 
-test("a new run cancels the ghost restore", async () => {
+test("a new run dismisses the band without touching the words", async () => {
 	await withMotion(JSON.stringify({ motion: "work" }), async () => {
 		const h = harness("tui", (factory) => {
 			factory(
@@ -429,7 +440,7 @@ test("a new run cancels the ghost restore", async () => {
 		await stop(h);
 		await h.emit("agent_start");
 		await WAIT();
-		assert.equal(h.ui.text, "", "the next run owns the editor, not the old prompt");
+		assert.equal(h.ui.text, "prompt", "the prompt is the person's, not the band's");
 	});
 });
 

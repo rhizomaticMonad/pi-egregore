@@ -77,24 +77,30 @@ test("motionOff reads the new authority, then the legacy fallback", () => {
 	}
 });
 
-test("the ghost animation renders a shrinking frame and completes once", () => {
+test("the ghost animation renders a shrinking frame and closes once", () => {
 	let now = 0;
-	let completed = 0;
 	let closed = 0;
-	const animation = new GhostAnimation(TUI(), THEME, "explain the bug", () => { closed += 1; }, () => { completed += 1; }, () => now);
+	const animation = new GhostAnimation(TUI(), THEME, "explain the bug", () => { closed += 1; }, () => now);
 	assert.equal(visibleWidth(animation.render(30)[0]), 30);
 	assert.match(animation.render(30)[0], /explain/);
 	now = GHOST_DURATION_MS;
 	assert.equal(animation.render(30)[0].trim(), "");
-	animation.finish();
-	assert.equal(completed, 1);
+	animation.dismiss();
 	assert.equal(closed, 1);
-	animation.finish();
-	assert.equal(completed, 1);
+	animation.dismiss();
+	assert.equal(closed, 1);
 });
 
-test("startGhost opens a non-capturing band above the Composer and finishes once", () => {
-	let completed = 0;
+test("the ghost animation closes itself when its crossing ends", () => {
+	let now = 0;
+	let closed = 0;
+	const animation = new GhostAnimation(TUI(), THEME, "explain the bug", () => { closed += 1; }, () => now);
+	animation.start();
+	animation.dismiss();
+	assert.equal(closed, 1);
+});
+
+test("startGhost opens a non-capturing band above the Composer and dismisses once", () => {
 	let closed = 0;
 	let options: { overlayOptions?: () => Record<string, unknown> } | undefined;
 	const host = {
@@ -105,11 +111,10 @@ test("startGhost opens a non-capturing band above the Composer and finishes once
 			return Promise.resolve(undefined as T);
 		},
 	};
-	const controller = startGhost(host as never, "", "explain the bug", () => { completed += 1; });
-	assert.ok(controller);
-	controller.finish();
-	assert.equal(completed, 1);
+	const controller = startGhost(host as never, "", "explain the bug");
+	controller.dismiss();
 	assert.equal(closed, 1);
+	assert.equal(options !== undefined, true);
 	const overlay = options?.overlayOptions?.();
 	assert.equal(overlay?.nonCapturing, true);
 	assert.equal(overlay?.maxHeight, 1);
@@ -117,17 +122,16 @@ test("startGhost opens a non-capturing band above the Composer and finishes once
 	assert.ok(Number(overlay?.width) > 0);
 });
 
-test("startGhost falls back immediately when no overlay can open", () => {
-	let completed = 0;
+test("a band that cannot open is absent, and still dismisses once", () => {
 	const throwing = {
 		custom() {
 			throw new Error("no custom UI");
 		},
 	};
-	assert.equal(startGhost(throwing as never, "", "explain the bug", () => { completed += 1; }), undefined);
-	assert.equal(completed, 1);
+	const controller = startGhost(throwing as never, "", "explain the bug");
+	controller.dismiss();
+	controller.dismiss();
 
-	let smallCompleted = 0;
 	let smallClosed = 0;
 	const small = {
 		custom<T>(factory: (...args: unknown[]) => { render(width: number): string[] }) {
@@ -135,10 +139,8 @@ test("startGhost falls back immediately when no overlay can open", () => {
 			return Promise.resolve(undefined as T);
 		},
 	};
-	const controller = startGhost(small as never, "", "explain the bug", () => { smallCompleted += 1; });
-	assert.ok(controller);
-	assert.equal(smallCompleted, 1);
-	assert.equal(smallClosed, 1);
-	controller.finish();
-	assert.equal(smallCompleted, 1, "finishing after the fallback does not restore twice");
+	const tiny = startGhost(small as never, "", "explain the bug");
+	assert.equal(smallClosed, 1, "a terminal too small closes the overlay it never drew");
+	tiny.dismiss();
+	assert.equal(smallClosed, 1, "dismissing after the fallback does not close twice");
 });

@@ -9,6 +9,15 @@ Changed in this checkout, uncommitted at the time of writing. No appearance, tas
 - **Hands-on:** captured a fresh dev Pi in a pseudo-terminal at 110 columns (`ops/dev/pi --tui-mode regular --no-session`, then again with `-e builtin:mcp -e builtin:codemode` so the real `chrono` server is connected). The extension continuation now starts at the body column (`   session-id.ts, text-me`), and `[MCP]` reads `[MCP]` / `   chrono` with the description gone.
 - **Not measured:** the blank line above `[MCP]` on screen. The `--tui-mode regular` stream is a diff of repaints rather than a whole frame, so that row was pinned by the render test instead of observed.
 
+## Recall lands the words, then echoes them (2026-12-07)
+
+Changed in this checkout, uncommitted at the time of writing. No appearance, Composer or Recall preference was written, no model turn was started, and nothing was deployed.
+
+- **What changed:** `Shift+Escape` was slower than the `/tree` move it replaces, because the restore withheld the prompt until the 280 ms ghost band finished. Traced in a real dev Pi TUI in a pty (instrumentation added to `personal/recall/index.ts` for the run and reverted): keypress → raw listener 47 ms → `/recall` command 6 ms → `ctx.navigateTree` 62 ms → band 294 ms → words at **410 ms** on the 45 KB session; **317 ms** on a 250-entry session (13 ms rewind, 292 ms band); with `GHOST_DURATION_MS` forced to 0 the same path put the words back in **41 ms**. Native `/tree` reaches the words through the same `ctx.navigateTree` call in 15–70 ms and animates nothing, which is the asymmetry that was reported. `restore` now applies the prompt in the same tick as the rewind and only then opens the band as an echo; the band can no longer sit between the key and the words. `GhostController` collapsed to one `dismiss()`, `GhostAnimation` lost its completion callback, `startGhost` always returns a controller, and the draft-height limit reads `composerRows` instead of a second line count.
+- **Automated:** `npm run typecheck` exits 0 for the root and `pi-ask`. `npm run test:recall` 47/47: the two motion tests now assert the words are already in the Composer before the overlay is opened, a band that never finishes cannot change them, a band that cannot open leaves them in place, and a new run dismisses the band without taking the prompt back; ghost tests cover the dismissal and the two fallbacks.
+- **Hands-on (same pty, after the change):** keypress → `setEditorText` **12 ms** on the 45 KB session and **17 ms** on the 250-entry one, with the band still opened 1 ms after the text in both.
+- **Not measured:** the key pressed by hand in the person's own terminal — the modifier must be reported by that terminal (Kitty protocol or xterm `modifyOtherKeys`), as before — and the look of the 280 ms echo above words that are already there. That is what the preview tab is for.
+
 ## Questions reach the person (2026-12-07)
 
 Changed in this checkout, uncommitted at the time of writing. No appearance, task, question or Composer preference was written, no model turn was started by writing this, and nothing was deployed.

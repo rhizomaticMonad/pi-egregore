@@ -37,11 +37,12 @@ Escape therefore still reaches Egregore's double-`Escape` (`/paths`), Pi's
 sent mid-run is left to Pi's own queue restoration; the run's starting prompt is
 the one that comes back.
 
-The prompt does not appear all at once. A one-row ghost compresses inside the
-Composer's input row and drops away, then the exact text lands. The band is a
-non-capturing overlay, so input and pi-vim stay live. It is skipped when the
-Composer's saved `motion` is `off`, the terminal is too small, or the draft is
-taller than four lines; the restore is then instant.
+The words land the moment the branch moves — the same instant `/tree` takes.
+A one-row ghost then compresses inside the Composer's input row and drops away
+as the echo of that arrival; nothing waits on it. The band is a non-capturing
+overlay, so input and pi-vim stay live. It is skipped when the Composer's saved
+`motion` is `off`, the terminal is too small, the draft is taller than four
+lines, or no overlay can open — the prompt is in the Composer either way.
 
 The abandoned attempt stays in the session file as the branch you rewound from
 — `/paths` still lists it — but it leaves the active context and the screen, so

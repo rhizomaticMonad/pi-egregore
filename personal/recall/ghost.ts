@@ -1,10 +1,12 @@
 /**
- * The ghost band that carries an interrupted prompt into the Composer.
+ * The ghost band that echoes a prompt's arrival in the Composer.
  *
  * It is a one-row, non-capturing overlay just above the native editor. The
  * prompt's first line compresses in place and a downward marker leads it into
- * the Composer; the real text is set only when the animation ends. Nothing
- * here knows about Egregore or pi-vim, so it cannot replace their editor.
+ * the Composer, whose text is already there: the band follows the arrival and
+ * never stands in front of it, so a slow or missing band cannot delay the
+ * words. Nothing here knows about Egregore or pi-vim, so it cannot replace
+ * their editor.
  */
 
 import { readFileSync } from "node:fs";
@@ -40,9 +42,9 @@ export interface GhostHost {
 	): Promise<T>;
 }
 
+/** The band is decoration: dismissing it only removes the echo. */
 export interface GhostController {
-	finish(): void;
-	cancel(): void;
+	dismiss(): void;
 }
 
 /** The shortest readable copy of a prompt: first non-empty line, one line. */
@@ -103,14 +105,13 @@ export class GhostAnimation implements GhostComponent {
 	readonly columns: number;
 	private startedAt = 0;
 	private timer: ReturnType<typeof setInterval> | undefined;
-	private finished = false;
+	private closed = false;
 
 	constructor(
 		private tui: GhostTui,
 		private theme: GhostTheme,
 		private prompt: string,
-		private done: () => void,
-		private onComplete: () => void,
+		private close: () => void,
 		private now: () => number = Date.now,
 		private duration = GHOST_DURATION_MS,
 	) {
@@ -129,22 +130,12 @@ export class GhostAnimation implements GhostComponent {
 		return [this.theme.fg(this.progress() > 0.72 ? "dim" : "accent", padded)];
 	}
 
-	finish(): void {
-		if (this.finished) return;
-		this.finished = true;
+	/** Jump to the end of the crossing and remove the band. */
+	dismiss(): void {
+		if (this.closed) return;
+		this.closed = true;
 		this.stop();
-		try {
-			this.onComplete();
-		} finally {
-			this.done();
-		}
-	}
-
-	cancel(): void {
-		if (this.finished) return;
-		this.finished = true;
-		this.stop();
-		this.done();
+		this.close();
 	}
 
 	dispose(): void {
@@ -156,9 +147,9 @@ export class GhostAnimation implements GhostComponent {
 	}
 
 	private tick(): void {
-		if (this.finished) return;
+		if (this.closed) return;
 		if (this.progress() >= 1) {
-			this.finish();
+			this.dismiss();
 			return;
 		}
 		this.tui.requestRender();
@@ -172,29 +163,20 @@ export class GhostAnimation implements GhostComponent {
 }
 
 /**
- * Show the ghost band and return a handle. `undefined` means the caller must
- * restore the prompt immediately because no animation could be opened.
+ * Show the ghost band and return its handle. The Composer already holds the
+ * prompt: this only draws the crossing, and a band that cannot open is simply
+ * absent.
  */
 export function startGhost(
 	host: GhostHost,
 	draft: string,
 	prompt: string,
-	onComplete: () => void,
 	now: () => number = Date.now,
-): GhostController | undefined {
+): GhostController {
 	let animation: GhostAnimation | undefined;
 	let done: (() => void) | undefined;
-	let completed = false;
+	let dismissed = false;
 
-	const complete = (): void => {
-		if (completed) return;
-		completed = true;
-		try {
-			onComplete();
-		} catch {
-			// The editor can disappear during session teardown; never let that escape a paint.
-		}
-	};
 	const close = (): void => {
 		try {
 			done?.();
@@ -202,23 +184,12 @@ export function startGhost(
 			// The overlay may already have been removed by Pi.
 		}
 	};
-
 	const controller: GhostController = {
-		finish: () => {
-			if (completed) return;
-			if (animation) animation.finish();
-			else {
-				complete();
-				close();
-			}
-		},
-		cancel: () => {
-			if (completed) return;
-			if (animation) animation.cancel();
-			else {
-				completed = true;
-				close();
-			}
+		dismiss: () => {
+			if (dismissed) return;
+			dismissed = true;
+			if (animation) animation.dismiss();
+			else close();
 		},
 	};
 
@@ -228,12 +199,12 @@ export function startGhost(
 				done = doneCallback;
 				const columns = tui.terminal.columns ?? 80;
 				const rows = tui.terminal.rows ?? 24;
-				if (completed || columns < GHOST_MIN_COLUMNS || rows < GHOST_MIN_ROWS) {
-					complete();
+				if (dismissed || columns < GHOST_MIN_COLUMNS || rows < GHOST_MIN_ROWS) {
+					dismissed = true;
 					close();
 					return { render: () => [] };
 				}
-				animation = new GhostAnimation(tui, theme, prompt, close, complete, now);
+				animation = new GhostAnimation(tui, theme, prompt, close, now);
 				animation.start();
 				return animation;
 			},
@@ -253,14 +224,9 @@ export function startGhost(
 				},
 			},
 		);
-		promise.catch(() => {
-			if (animation) animation.cancel();
-			complete();
-		});
+		promise.catch(() => controller.dismiss());
 	} catch {
-		complete();
-		close();
-		return undefined;
+		controller.dismiss();
 	}
 
 	return controller;

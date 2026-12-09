@@ -8,10 +8,11 @@
  * way Pi joins queued messages with the current draft. The abandoned attempt
  * leaves the branch; the words you typed do not.
  *
- * The prompt first crosses a one-row ghost band above the Composer; the exact
- * text is set when the band finishes. Shift+Escape is the recall: it reads raw
- * terminal input before the editor, so it also reaches a run while pi-vim is in
- * insert mode, aborts through Pi's own handler and marks the turn for recall.
+ * The words land the moment the branch moves; a one-row ghost band above the
+ * Composer then carries that arrival and drops away. Shift+Escape is the recall:
+ * it reads raw terminal input before the editor, so it also reaches a run while
+ * pi-vim is in insert mode, aborts through Pi's own handler and marks the turn
+ * for recall.
  * With no run going there is nothing to stop, so the same key takes back the
  * last message on the branch — a run that finished, or one already rewound past.
  * Plain Escape stays Pi's interrupt and never recalls, so Egregore's
@@ -29,6 +30,7 @@ import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@e
 import { isKeyRelease, parseKey } from "@earendil-works/pi-tui";
 import {
 	compactPrompt,
+	composerRows,
 	GHOST_MAX_DRAFT_LINES,
 	motionOff,
 	startGhost,
@@ -116,7 +118,7 @@ export default function recall(pi: ExtensionAPI): void {
 
 	const cancelActive = (): void => {
 		epoch += 1;
-		active?.cancel();
+		active?.dismiss();
 		active = undefined;
 	};
 
@@ -168,8 +170,8 @@ export default function recall(pi: ExtensionAPI): void {
 	};
 
 	const restore = async (prompt: string, baseline: string | null | undefined, ctx: ExtensionCommandContext): Promise<void> => {
-		// A second abort finishes the first restore before carrying the new one.
-		active?.finish();
+		// A second restore takes the band from the first; the words are never its to hold.
+		active?.dismiss();
 		active = undefined;
 		const mine = ++epoch;
 
@@ -183,31 +185,21 @@ export default function recall(pi: ExtensionAPI): void {
 		if (ctx.ui.getEditorText() !== draft) ctx.ui.setEditorText(draft);
 		if (draft.trim() === prompt.trim()) return;
 
-		const custom = (ctx.ui as { custom?: unknown }).custom;
-		const lineCount = draft.length === 0 ? 1 : draft.split(/\r?\n/).length;
-		if (!compactPrompt(prompt) || lineCount > GHOST_MAX_DRAFT_LINES || typeof custom !== "function") {
-			apply(prompt, ctx);
-			return;
-		}
+		// The words land now. Motion follows the work and never stands in front of it,
+		// so no animation decides when the prompt comes back.
+		apply(prompt, ctx);
 
+		// What is left is the echo of that arrival, with nothing riding on it.
+		if (!compactPrompt(prompt) || composerRows(draft) - 2 > GHOST_MAX_DRAFT_LINES) return;
+		if (typeof (ctx.ui as { custom?: unknown }).custom !== "function") return;
 		let skip = false;
 		try {
 			skip = motionOff();
 		} catch {
 			skip = true;
 		}
-		if (skip) {
-			apply(prompt, ctx);
-			return;
-		}
-
-		const controller = startGhost(ctx.ui as unknown as GhostHost, draft, prompt, () => {
-			if (mine !== epoch) return;
-			active = undefined;
-			apply(prompt, ctx);
-		});
-		if (controller) active = controller;
-		else apply(prompt, ctx);
+		if (skip) return;
+		active = startGhost(ctx.ui as unknown as GhostHost, draft, prompt);
 	};
 
 	pi.registerCommand(RECOVER, {
