@@ -66,6 +66,24 @@ test('questions waiting on you lead the dock; answers already sent are not shown
  assert.equal(many.hint,'Alt+A answer 3');
 });
 
+test('a narrow pane wraps a task instead of cutting its text',()=>{
+ let p=plan(['Reproduce: find every Tasks surface that truncates a row','Decide the owner: one row-wrapping rule shared by the dock','Verify with tests plus wide renders']);
+ p=update(p,'t1',{status:'active'});
+ const dock={version:1,sessionId:'s',id:'pi-tasks',title:'Plan',summary:'0 of 3 done',...attentionDockRows(p,true,[],'p1')};
+ const frame={state:'working',active:false,progress:0,phase:0};
+ for(const width of [40,60,120]) {
+  const rows=taskPanelRows(theme,width,dock,taskPanelDefaults(),frame,7);
+  const body=rows.slice(1,-1).map(plain).join(' ').replace(/[┃┏┓┗┛━]/g,' ').replace(/\s+/g,' ');
+  assert.doesNotMatch(body,/…/,'a task row is never cut to fit the dock');
+  assert.match(body,/Reproduce: find every Tasks surface that truncates a row/,'the active task reads whole');
+  assert.match(body,/Decide the owner: one row-wrapping rule shared by the dock/);
+ }
+ // At phone width the list yields as a whole: rows that do not fit are counted, not shortened.
+ const phone=taskPanelRows(theme,30,dock,taskPanelDefaults(),frame,7).map(plain).join('\n');
+ assert.match(phone,/\+ 1 more · \/tasks/,'the dock says how much of the plan it could not show');
+ assert.match(phone,/truncates a row/,'the showable part of the active task is complete');
+});
+
 test('both dock hosts fit every width',()=>{
  let p=plan(['Review and publish the verified implementation '.repeat(3),'Run the empty backend','Reconcile onboarding gates']);
  p=update(p,'t1',{status:'active'});

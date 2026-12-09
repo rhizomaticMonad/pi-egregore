@@ -4,6 +4,13 @@ This file records source-workspace increments. It is not a published-release ann
 
 ## Unreleased
 
+### A task on a phone wraps instead of ending in an ellipsis
+
+- **What was wrong.** Both checklist hosts squeezed every row into one line and closed it with an ellipsis, so a 40-column phone showed four task titles whose ends — the words that tell them apart — were gone: `○ Decide the owner: one row-wrappin…`. The two hosts disagreed about even that: the native fallback wrapped each row and then cut it, while Egregore gave only the first row a second line.
+- **What it is now.** `wrapDockRows` in `pi-agent-contracts/dock.ts` is the one row rule for both hosts: a row takes the lines its own text needs, and when the dock runs out of room the *list* yields — whole rows are dropped and counted in `+ N more`, never half-drawn. Questions and the active task claim their lines first (the same `attentionRank` that `prioritizeDock` now shares), so the work in progress survives the shortest pane, and kept rows keep plan order. Exactly one case still cuts: a single row taller than the whole dock, whose last line then ends in `…` and says so.
+- **Why it cannot come back.** Egregore's dock no longer re-implements wrapping — `taskPanelLayout` had its own wrap-and-truncate loop, which is why the hosts disagreed; it now consumes `wrapDockRows` and only paints. The regression test renders the real Tasks dock at 30, 40, 60 and 120 columns and fails if a task row carries an ellipsis while the dock still had rows to show; `layoutDock`'s own test pins the whole rows, the `+ N more` count, and the marked cut of the one row taller than the dock.
+- Verified: `test:tasks` 68, `test:contracts` 13, `test:egregore`, typecheck, and the change in its own Rex tab.
+
 ### Audit pass: one owner per fact, and three files retired
 
 - **A Vim everywhere, with no rail label.** pi-vim was already installed on every synced machine, so the composer stopped repeating what the editor already knows: `composerBottomRail` no longer takes or draws a mode, and the `vim` appearance element is invisible by default (still selectable in `/egregore`). One regression test pins both halves — off by default, on when asked — and four assertions that had encoded the old rail were corrected rather than loosened. Cursor shape and pi-vim's own state are untouched; the mode label is replaced by the composer frame, so turning the element on is the way to see it.

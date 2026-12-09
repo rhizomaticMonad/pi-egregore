@@ -1,9 +1,9 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { stripVTControlCharacters } from "node:util";
-import { mixColors, parseColor, sliceByColumn, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { mixColors, parseColor, sliceByColumn, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { createFrameController, framePresentationDefaults, readFramePresentation, presentationRows,
   type FramePresentation, type FrameSample, type FrameState, fitLabel } from "../../lib/frame.ts";
-import { cleanText, type DockSnapshot } from "pi-agent-contracts/dock";
+import { cleanText, wrapDockRows, type DockRow, type DockSnapshot } from "pi-agent-contracts/dock";
 import type { EgregoreState } from "./state.ts";
 import { selectionHighlight } from "./footer-selection.ts";
 
@@ -32,20 +32,20 @@ function taskPanelLayout(theme: Theme, width: number, dock: DockSnapshot, prefs:
   const active = dock.rows.findIndex(row => row.tone === "accent");
   const start = dock.rows.length > bodyBudget && active >= bodyBudget
     ? Math.min(active - bodyBudget + 1, Math.max(0, dock.rows.length - bodyBudget)) : 0;
-  const chosen = dock.rows.slice(start, start + bodyBudget);
-  const hidden = dock.rows.length + (dock.more ?? 0) - chosen.length;
+  const windowed = dock.rows.slice(start, start + bodyBudget);
   const inner = Math.max(1, width - 4);
-  const content: Array<{ text: string; role: "text" | "active" | "muted" | "warning" | "error"; ref?: string }> = [];
-  for (const [index, row] of chosen.entries()) {
-    const role = row.tone === "accent" ? "active" : row.tone === "warning" || row.tone === "error" || row.tone === "muted" ? row.tone : "text";
-    const lines = wrapTextWithAnsi(cleanText(row.text), inner);
-    const count = index === 0 && bodyBudget > chosen.length ? Math.min(2, lines.length) : 1;
-    // A finished task reads struck through, like a checklist.
-    const struck = row.kind === "task" && row.text.startsWith("✓ ");
-    const strike = (line: string, first: boolean) => !struck ? line : first ? line.slice(0, 2) + theme.style(line.slice(2), { strikethrough: true }) : theme.style(line, { strikethrough: true });
-    for (let i = 0; i < count; i++) content.push({ role, ref: row.kind === "question" ? row.ref : undefined,
-      text: strike(i === count - 1 && lines.length > count ? truncateToWidth(lines[i], Math.max(0, inner - 1), "") + "…" : lines[i], i === 0) });
-  }
+  // The shared rule decides which rows fit: a row keeps its whole text or yields to the room, so a
+  // phone-width pane shows fewer tasks instead of cutting the ones it shows. `hidden` covers what
+  // the window left out, what the line budget could not fit, and what Tasks itself omitted.
+  const laid = wrapDockRows(windowed, inner, bodyBudget);
+  const missed = (row: DockRow, index: number) => (index < start || index >= start + windowed.length) && row.kind !== "header";
+  const hidden = laid.hidden + dock.rows.filter(missed).length + (dock.more ?? 0);
+  // A finished task reads struck through, like a checklist.
+  const strike = (row: DockRow, line: string) => row.kind !== "task" || !row.text.startsWith("✓ ") ? line
+    : line.startsWith("✓ ") ? line.slice(0, 2) + theme.style(line.slice(2), { strikethrough: true }) : theme.style(line, { strikethrough: true });
+  const content: Array<{ text: string; role: "text" | "active" | "muted" | "warning" | "error"; ref?: string }> = laid.rows.map(row => ({
+    role: row.tone === "accent" ? "active" : row.tone === "warning" || row.tone === "error" || row.tone === "muted" ? row.tone : "text",
+    ref: row.kind === "question" ? row.ref : undefined, text: strike(row, row.text) }));
   if (!content.length) content.push({ text: dock.overview?.total ? "No open tasks" : "No tasks yet", role: "muted" });
   const title = cleanText(dock.title);
   const summary = cleanText(dock.summary ?? "");

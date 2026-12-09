@@ -165,7 +165,7 @@ state.
 `DockSnapshot = { version: 1; sessionId; id; title; rows: DockRow[]; hint?; summary?; more?; overview?: TaskOverview }`,
 `DockRow = { text, tone? }` with `tone: "text" | "muted" | "accent" | "success" | "warning" | "error"`.
 `TaskOverview` carries `revision, planId?, total, done, blocked, cancelled, activeId?, activeRef?, activeTitle?, questions?`. `activeId` is the Tasks task id; `activeRef` is the generic provider item id, so a Plan Ledger step (`S3`) can use the same checklist frame.
-Helpers: `isSnapshot`, `isHost`, `validOverview`, `cleanText`, `layoutDock`, `fitDock`, `MAX_DOCK_ROWS`.
+Helpers: `isSnapshot`, `isHost`, `validOverview`, `cleanText`, `wrapDockRows`, `layoutDock`, `fitDock`, `MAX_DOCK_ROWS`.
 
 A snapshot carries a provider's whole open list, not one screenful: the host
 bounds physical rows with `layoutDock`/`fitDock` against the terminal. The wire

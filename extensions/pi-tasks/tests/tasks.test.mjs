@@ -83,7 +83,7 @@ test("dock rows are the checklist in plan order with one status vocabulary", () 
   assert.equal(isSnapshot({ version: 1, sessionId: "test", id: "pi-tasks", title: "Plan", rows, overview: { ...overview, activeTitle: "" } }), false);
 });
 
-test("focus dock wraps Unicode within its line budget without unused padding", () => {
+test("a narrow dock wraps each task whole and counts the rows it could not show", () => {
   const snapshot = { version: 1, sessionId: "test", id: "pi-tasks", title: "Plan", rows: [
     { text: "✓ Done", tone: "muted" },
     { text: "● Working · Long task 界面 é needs enough space to wrap without losing its complete title", tone: "accent" },
@@ -93,8 +93,17 @@ test("focus dock wraps Unicode within its line budget without unused padding", (
     const lines = layoutDock(snapshot, width, budget);
     assert.ok(lines.length <= budget);
     assert.ok(lines.every(line => visibleWidth(line.text) <= width));
-    if (width === 20 && budget === 3) assert.ok(lines.some(line => line.text.includes("…")));
   }
+  // The active row is never cut for room it could use: it wraps whole, and the shorter rows yield
+  // to it instead of it being squeezed into one line.
+  assert.deepEqual(layoutDock(snapshot, 40, 7).map(line => line.text), ["✓ Done", "● Working · Long task 界面 é needs", "  enough space to wrap without losing", "  its complete title", "○ Test later"],
+    "a row shows its whole text across as many lines as it needs");
+  // Too tall for its lines, the list drops whole rows and counts them — never half-draws one.
+  assert.deepEqual(layoutDock(snapshot, 40, 4).map(line => line.text), ["● Working · Long task 界面 é needs", "  enough space to wrap without losing", "  its complete title", "+ 2 more"],
+    "the overflow row counts what the dock did not show");
+  // Only a row taller than the entire dock is cut, and its last line says there is more.
+  assert.deepEqual(layoutDock(snapshot, 40, 3).map(line => line.text), ["● Working · Long task 界面 é needs", "  enough space to wrap without losing …", "+ 2 more"],
+    "the active row survives the shortest dock, marked where it was cut");
   assert.ok(layoutDock(snapshot, 40, 7).some(line => line.text.startsWith("  ")));
   assert.equal(layoutDock({ ...snapshot, rows: [{ text: "Short" }] }, 40, 7).length, 1);
   assert.equal(layoutDock({ ...snapshot, rows: [{ text: "One" }, { text: "Two" }, { text: "Three" }] }, 40, 7).length, 3);

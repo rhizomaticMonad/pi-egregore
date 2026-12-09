@@ -58,12 +58,16 @@ export function isSnapshot(value: unknown): value is DockSnapshot {
       (r.ref === undefined || typeof r.ref === "string" && /^[\w:-]{1,80}$/.test(r.ref)));
 }
 const RANK: Record<string, number> = { accent: 1, warning: 2, error: 2, text: 3, success: 4, muted: 4 };
+/** What a host spends scarce room on: questions, then the active task, blocked work, open work,
+ * finished work, and last the phase headers, which say nothing on their own. One order, so two
+ * hosts never disagree about what a short dock is for. */
+const attentionRank = (row: DockRow) => row.kind === "question" ? 0 : row.kind === "header" ? 5 : RANK[row.tone ?? "text"] ?? 3;
 /** Keep the `count` most important rows in their original order: questions, then the active
  * task, blocked, open, and finished work; headers stay only beside a kept task. Returns the
  * kept rows and how many dropped rows were work (headers are not counted). */
 export function prioritizeDock(rows: DockRow[], count: number): { rows: DockRow[]; hidden: number } {
   if (rows.length <= count) return { rows, hidden: 0 };
-  const rank = (row: DockRow) => row.kind === "question" ? 0 : row.kind === "header" ? 5 : RANK[row.tone ?? "text"] ?? 3;
+  const rank = attentionRank;
   const keep = new Set(rows.map((row, i) => ({ row, i })).sort((a, b) => rank(a.row) - rank(b.row) || a.i - b.i).slice(0, Math.max(0, count)).map(x => x.i));
   // A header with none of its tasks kept is noise; give its place back.
   for (const i of [...keep]) if (rows[i].kind === "header") {
@@ -84,24 +88,51 @@ export function fitDock(snapshot: DockSnapshot, maxRows: number): DockRow[] {
   if (hidden && maxRows > 0) rows.push({ text: `+ ${hidden} more${snapshot.hint ? " · " + cleanText(snapshot.hint) : ""}`, tone: "muted" });
   return rows;
 }
-/** Physical-line budget shared by native and Egregore hosts. Keep task order; give active text spare lines first. */
+/** A row takes the lines its own words need, or no row at all: the list yields to the budget, so a
+ * narrow pane shows fewer tasks instead of shorter ones. The answer to "this list is taller than
+ * the room" is a count of what is missing, not half a task. Questions and the active row claim
+ * their lines first (`attentionRank`), so the work in progress survives the shortest pane; the one
+ * row bigger than the whole dock still reports itself, marked, rather than vanishing. Survivors
+ * keep their source order and hang continuations under the first line. `hidden` counts dropped
+ * rows that were work, the same way `prioritizeDock` does. */
+export function wrapDockRows(rows: DockRow[], width: number, maxRows: number): { rows: DockRow[]; hidden: number } {
+  // A pane too narrow for a hanging indent drops it rather than pushing a line past the edge.
+  const indent = width > 3 ? "  " : "";
+  const wrapped = rows.map(row => wrapTextWithAnsi(cleanText(row.text), Math.max(1, width - indent.length)));
+  const order = rows.map((row, i) => ({ i, rank: attentionRank(row) })).sort((a, b) => a.rank - b.rank || a.i - b.i);
+  const kept = new Map<number, number>(); // row index → lines kept
+  let used = 0;
+  for (const { i, rank } of order) {
+    const lines = wrapped[i].length;
+    if (used + lines <= maxRows) { kept.set(i, lines); used += lines; continue; }
+    // The anchor — a question or the active task — is never dropped for room it can partly use:
+    // a dock with no active row is worse than one whose one row is long enough to need the cut.
+    if (rank <= 1 && maxRows > used) { kept.set(i, maxRows - used); used = maxRows; }
+  }
+  const cut = (line: number, count: number, lines: number) => line === count - 1 && count < lines && indent ? " …" : "";
+  return {
+    rows: rows.flatMap((row, i) => {
+      const lines = wrapped[i], count = kept.get(i) ?? 0;
+      return lines.slice(0, count).map((text, line) => {
+        const lead = line ? indent : "", shown = lead + text;
+        // A cut is worth saying out loud, but the marker costs cells the row must give back.
+        return { ...row, text: cut(line, count, lines.length) ? truncateToWidth(shown, Math.max(0, width - 2), "") + " …" : shown };
+      });
+    }),
+    hidden: rows.filter((row, i) => !kept.has(i) && row.kind !== "header").length,
+  };
+}
+/** Physical-line budget shared by native and Egregore hosts: whole rows in order, the active text
+ * first in line, and one `+ N more` row — taking the last line only when something is missing. */
 export function layoutDock(snapshot: DockSnapshot, width: number, maxRows: number): DockRow[] {
   if (width <= 0 || maxRows <= 0) return [];
   // Rows past the budget, and the snapshot's own count of unlisted work, become one "+ N more" row.
-  const source = fitDock(snapshot, maxRows);
-  const groups = source.map(row => wrapTextWithAnsi(cleanText(row.text), Math.max(1, width - 2)));
-  const budgets = groups.map(() => 1);
-  let spare = Math.max(0, maxRows - groups.length);
-  const order = groups.map((_, i) => i).sort((a, b) => Number(source[b].tone === "accent") - Number(source[a].tone === "accent"));
-  for (const i of order) { const extra = Math.min(spare, groups[i].length - 1); budgets[i] += extra; spare -= extra; }
-  const rows = groups.flatMap((lines, i) => lines.slice(0, budgets[i]).map((text, j) => ({
-    tone: source[i].tone, kind: source[i].kind, ...(source[i].ref ? { ref: source[i].ref } : {}),
-    text: j === budgets[i] - 1 && lines.length > budgets[i]
-      ? truncateToWidth((j ? "  " : "") + text, Math.max(0, width - 2), "") + " …"
-      : (j ? "  " : "") + text,
-  })));
-  const visible = rows.slice(0, maxRows).map(row => ({ ...row, text: truncateToWidth(row.text, width, "…") }));
-  return visible;
+  let laid = wrapDockRows(snapshot.rows, width, maxRows);
+  const missing = () => laid.hidden + (snapshot.more ?? 0);
+  if (missing()) laid = wrapDockRows(snapshot.rows, width, maxRows - 1);
+  const rows = [...laid.rows];
+  if (missing()) rows.push({ text: truncateToWidth(`+ ${missing()} more${snapshot.hint ? " · " + cleanText(snapshot.hint) : ""}`, width, "…"), tone: "muted" });
+  return rows;
 }
 export function isHost(value: unknown): value is DockHost {
   if (!value || typeof value !== "object") return false;
