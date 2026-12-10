@@ -107,6 +107,22 @@ export async function readTextFile(filePath: string): Promise<string | null> {
 	}
 }
 
+async function renameReplacing(from: string, to: string): Promise<void> {
+	// On Windows NTFS, concurrent atomic renames onto the same target briefly raise
+	// EPERM/EACCES/EBUSY while the sibling replace holds the target directory entry.
+	for (let attempt = 1; ; attempt++) {
+		try {
+			await fs.rename(from, to);
+			return;
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code;
+			const transient = code === "EPERM" || code === "EACCES" || code === "EBUSY";
+			if (!transient || attempt >= 12) throw error;
+			await new Promise((resolve) => setTimeout(resolve, Math.min(40, attempt * 5)));
+		}
+	}
+}
+
 /**
  * Write via a uniquely-named temp file + rename, so a reader never sees a
  * half-written document. The temp name must be unique per write: two writes in
@@ -118,7 +134,7 @@ export async function writeTextFileAtomic(filePath: string, text: string): Promi
 	const tmp = `${filePath}.tmp-${process.pid}-${randomUUID()}`;
 	try {
 		await fs.writeFile(tmp, text, "utf8");
-		await fs.rename(tmp, filePath);
+		await renameReplacing(tmp, filePath);
 	} catch (error) {
 		await fs.rm(tmp, { force: true }).catch(() => {});
 		throw error;
