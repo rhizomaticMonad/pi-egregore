@@ -228,6 +228,7 @@ function makeUi(answers) {
 
 // ---------------------------------------------------------------------------
 
+const originalCwd = process.cwd();
 const cwd = await fs.mkdtemp(path.join(os.tmpdir(), "plan-ledger-smoke-"));
 process.chdir(cwd);
 
@@ -621,6 +622,7 @@ check(
 );
 await fs.rm(surfaceCwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 
+process.chdir(originalCwd);
 await fs.rm(cwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 
 console.log("");
