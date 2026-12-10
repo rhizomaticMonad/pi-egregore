@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { describe, test } from "node:test";
 import { hasSeen, markSeen, readVisits, visitPath } from "../visits.ts";
 
@@ -28,7 +28,7 @@ describe("portal visits", () => {
 			assert.equal(visits.size, 1);
 			assert.deepEqual(visits.get(BLOCK), first);
 		} finally {
-			rmSync(base, { recursive: true, force: true });
+			rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 		}
 	});
 
@@ -41,7 +41,7 @@ describe("portal visits", () => {
 			assert.equal(hasSeen(undefined, STAMP, STATUS), false);
 			assert.equal(hasSeen(visit, STAMP, undefined), true, "the same millisecond is still the seen status");
 		} finally {
-			rmSync(base, { recursive: true, force: true });
+			rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 		}
 	});
 
@@ -55,7 +55,7 @@ describe("portal visits", () => {
 			const visits = await readVisits(SESSION, base);
 			assert.deepEqual([...visits.keys()].sort(), ["block:b1", "block:b2"]);
 		} finally {
-			rmSync(base, { recursive: true, force: true });
+			rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 		}
 	});
 
@@ -69,7 +69,7 @@ describe("portal visits", () => {
 			writeFileSync(path, JSON.stringify({ version: 2, sessionId: SESSION, blockId: BLOCK }), "utf8");
 			assert.deepEqual(await readVisits(SESSION, base), new Map());
 		} finally {
-			rmSync(base, { recursive: true, force: true });
+			rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 		}
 	});
 
@@ -81,13 +81,15 @@ describe("portal visits", () => {
 			assert.equal(older.seenAt, STAMP + 1_000);
 			assert.equal(hasSeen(older, STAMP, STATUS), true);
 		} finally {
-			rmSync(base, { recursive: true, force: true });
+			rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 		}
 	});
 
 	test("a visit path is safe for separators and reserved characters", () => {
-		const path = visitPath("session:s", "block:b/1", "/tmp/portal");
-		assert.ok(path.startsWith("/tmp/portal/"));
-		assert.doesNotMatch(path.slice("/tmp/portal/".length), /[/\\]1/);
+		const root = join(tmpdir(), "portal");
+		const prefix = `${root}${sep}`;
+		const path = visitPath("session:s", "block:b/1", root);
+		assert.ok(path.startsWith(prefix));
+		assert.doesNotMatch(path.slice(prefix.length), /[/\\]1/);
 	});
 });
