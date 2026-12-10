@@ -16,8 +16,10 @@ test("Egregore never opens Pi's built-in dialogs directly; it uses the framed on
     const path = join(dir, name);
     if (name === "node_modules" || name === "tests" || name === "test") continue;
     if (statSync(path).isDirectory()) walk(path);
-    else if (/\.ts$/.test(name) && !allowed.has(relative(repo, path))
-      && /\bui\.(input|select|confirm|editor)\(/.test(readFileSync(path, "utf8"))) offenders.push(relative(repo, path));
+    else if (/\.ts$/.test(name)) {
+      const rel = relative(repo, path).replace(/\\/g, "/");
+      if (!allowed.has(rel) && /\bui\.(input|select|confirm|editor)\(/.test(readFileSync(path, "utf8"))) offenders.push(rel);
+    }
   } };
   for (const dir of ["extensions", "lib", "packages"]) walk(join(repo, dir));
   assert.deepEqual(offenders, [], "use askText / askChoice / askConfirm from lib/dialogs.ts");
