@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import { clean } from "./footer-state.ts";
-import { placeWidth, railRows } from "../../lib/frame.ts";
+import { isPhoneWidth, placeWidth, railRows } from "../../lib/frame.ts";
 
 const WIDGET = "pi-egregore:welcome";
 /** Resuming after this long gets a one-line reminder of where you left off. */
@@ -22,14 +22,30 @@ export function welcomeLine(branch: SessionEntry[], now: number): string | undef
   return `Back after ${away} · you last asked: “${clean(textOf((asked as any).message.content)).replace(/\s+/g, " ").trim()}”`;
 }
 
+/** Gentle, phone-friendly one-line orientation on a fresh empty session; clears on first turn. */
+export function firstRunHint(width: number): string {
+  return isPhoneWidth(width)
+    ? "Ready · /plan · /tasks · /btw · /egregore"
+    : "Ready to build · /plan to map work · /tasks checklist · /btw side question · /egregore style";
+}
+
 /** Display only: no model call, no session write. It clears once you start the next run. */
 export function registerWelcome(pi: ExtensionAPI) {
   const clear = (ctx: ExtensionContext) => { if (ctx.mode === "tui") ctx.ui.setWidget(WIDGET, undefined); };
   pi.on("session_start", (_e, ctx) => {
     if (ctx.mode !== "tui") return;
-    const line = welcomeLine(ctx.sessionManager.getBranch(), Date.now());
-    if (!line) return clear(ctx);
-    ctx.ui.setWidget(WIDGET, (_tui, theme) => ({ invalidate() {}, render: (width: number) => railRows([truncateToWidth(theme.fg("dim", `  ${line}`), placeWidth(width), "…”")], width) }), { placement: "aboveEditor" });
+    const branch = ctx.sessionManager.getBranch();
+    const line = welcomeLine(branch, Date.now());
+    const hasMessages = branch.some(e => e.type === "message");
+    if (!line && hasMessages) return clear(ctx);
+    ctx.ui.setWidget(WIDGET, (_tui, theme) => ({
+      invalidate() {},
+      render: (width: number) => {
+        const inner = placeWidth(width);
+        const text = line ?? firstRunHint(inner);
+        return railRows([truncateToWidth(theme.fg("dim", `  ${text}`), inner, line ? "…”" : "…")], width);
+      },
+    }), { placement: "aboveEditor" });
   });
   pi.on("agent_start", (_e, ctx) => clear(ctx));
   pi.on("session_tree", (_e, ctx) => clear(ctx));

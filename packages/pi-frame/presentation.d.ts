@@ -26,6 +26,7 @@ export interface FrameController {
 }
 export function framePresentationDefaults(): FramePresentation;
 export function readFramePresentation(value: unknown): FramePresentation;
+export function validateFramePresentation(value: unknown): { ok: boolean; unsupportedVersion: boolean; presentation: FramePresentation };
 export function createFrameController(options?: {
   requestRender?: () => void; automatic?: boolean; now?: () => number; fps?: number;
   schedule?: (callback: () => void, delay: number) => any; cancel?: (handle: any) => void;
@@ -33,7 +34,7 @@ export function createFrameController(options?: {
 export function presentationRows(options: {
   weight?: import("./primitives.js").FrameWeight;
   theme?: FrameTheme & { appearance?: "light" | "dark"; colors?: Partial<Record<Exclude<FramePaint, `#${string}`>, Color>> };
-  width: number; rows: Array<string | { text: string; role?: "text" | "active" | "muted" | "warning" | "error" }>;
+  width: number; rows: Array<string | { text: string; role?: "text" | "active" | "muted" | "warning" | "error" | "success" | "accent" }>;
   title?: string; summary?: string; hint?: string; presentation?: FramePresentation; frame?: FrameSample; inset?: number;
   surface?: (text: string, width: number) => string;
 }): string[];

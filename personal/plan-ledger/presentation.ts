@@ -7,9 +7,10 @@
  * ! blocked · – dropped · ◆ plan identity · × error · ? question.
  */
 
+import { foregroundAnsi } from "@earendil-works/pi-tui";
 import { visibleWidth } from "./text.ts";
-import { fitLabel, frameRows, toolRows, type FrameTheme, type FrameMotion } from "./frame.ts";
-import { progress, statusMark, type PlanState, type PlanStatus, type StepState } from "./ledger.ts";
+import { fitLabel, frameRows, inheritSurface, toolRows, type FrameTheme, type FrameMotion } from "./frame.ts";
+import { progress, statusMark, type PlanState, type PlanStatus, type StepState, type StepStatus } from "./ledger.ts";
 
 export const PLAN_MARKS = {
 	pending: "○",
@@ -35,8 +36,11 @@ export const plainPaint: Paint = (_tone, text) => text;
 /** The slice of pi's theme this module needs. */
 export interface UiTheme {
 	appearance?: "dark" | "light";
+	colors?: Record<string, unknown>;
 	fg?(name: string, text: string): string;
 	bold?(text: string): string;
+	style?(text: string, options: Record<string, unknown>): string;
+	getColorMode?(): any;
 }
 
 /** Build a `Paint` from the live theme; identity when the theme is unavailable. */
@@ -46,16 +50,51 @@ export function paintFrom(theme: UiTheme | undefined): Paint {
 	return (tone, text) => fg.call(theme, tone, text);
 }
 
-/** Adapt the live theme for the frame primitives (token names in, styled text out). */
+export function boldFrom(theme: UiTheme | undefined): (text: string) => string {
+	const bold = theme?.bold;
+	return typeof bold === "function" ? (text) => bold.call(theme, text) : (text) => text;
+}
+
+export function stepTone(status: StepStatus): Tone {
+	switch (status) {
+		case "active":
+			return "accent";
+		case "done":
+			return "success";
+		case "blocked":
+			return "warning";
+		case "superseded":
+			return "dim";
+		default:
+			return "muted";
+	}
+}
+
+/** Adapt the live theme for the frame primitives (both token names and Color/Rgb objects). */
 export function frameThemeFrom(theme: UiTheme | undefined): FrameTheme | undefined {
-	const fg = theme?.fg;
-	if (typeof fg !== "function") return undefined;
+	if (!theme) return undefined;
+	const styleFn = theme.style;
+	const fg = theme.fg;
+	if (typeof styleFn !== "function" && typeof fg !== "function") return undefined;
 	return {
-		appearance: theme?.appearance,
+		colors: theme.colors,
+		getColorMode: theme.getColorMode ? () => theme.getColorMode!() : undefined,
 		style: (text, options) => {
-			const token = typeof options.fg === "string" ? options.fg : undefined;
-			const styled = token ? fg.call(theme, token, text) : text;
-			return options.bold && typeof theme?.bold === "function" ? theme.bold(styled) : styled;
+			const rawFg = options?.fg;
+			const bold = options?.bold === true;
+			if (typeof styleFn === "function") {
+				const resolved = typeof rawFg === "string" && theme.colors && rawFg in theme.colors ? theme.colors[rawFg] : rawFg;
+				if (resolved !== undefined) return styleFn.call(theme, text, { ...options, fg: resolved });
+				if (bold) return styleFn.call(theme, text, { bold: true });
+				return text;
+			}
+			let styled = text;
+			if (typeof rawFg === "string" && typeof fg === "function") {
+				styled = fg.call(theme, rawFg, text);
+			} else if (rawFg && typeof rawFg === "object" && typeof theme.getColorMode === "function") {
+				styled = foregroundAnsi(rawFg as any, theme.getColorMode()) + text + "\x1b[39m";
+			}
+			return bold && typeof theme.bold === "function" ? theme.bold(styled) : styled;
 		},
 	};
 }
@@ -78,7 +117,9 @@ export function progressText(state: PlanState): string {
 	return `${done}/${total}`;
 }
 
-/** Word-wrap to `width` cells; long words are hard-cut. */
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** Grapheme/cell-safe word-wrap to `width` terminal cells; long words break cleanly by cell width. */
 export function wrapText(text: string, width: number): string[] {
 	const cells = Math.max(1, Math.floor(width));
 	const out: string[] = [];
@@ -94,12 +135,20 @@ export function wrapText(text: string, width: number): string[] {
 			if (visibleWidth(word) <= cells) {
 				line = word;
 			} else {
-				let rest = word;
-				while (visibleWidth(rest) > cells) {
-					out.push(rest.slice(0, cells));
-					rest = rest.slice(cells);
+				let chunk = "";
+				let chunkWidth = 0;
+				for (const { segment } of graphemes.segment(word)) {
+					const segW = visibleWidth(segment);
+					if (chunk && chunkWidth + segW > cells) {
+						out.push(chunk);
+						chunk = segment;
+						chunkWidth = segW;
+					} else {
+						chunk += segment;
+						chunkWidth += segW;
+					}
 				}
-				line = rest;
+				line = chunk;
 			}
 		}
 		out.push(line);
@@ -209,42 +258,50 @@ function stepWindow(steps: StepState[], budget: number): StepWindow {
 	return { shown: chosen, hidden: Math.max(0, steps.length - chosen.length) };
 }
 
-function stepLine(step: StepState, width: number): string {
-	const mark = statusMark(step.status);
-	const id = width >= 24 ? `${step.step.id} ` : "";
-	const files = width >= 40 && step.step.files && step.step.files !== "—" ? `  ${step.step.files}` : "";
-	const why = step.status === "blocked" && step.reason ? ` · ${step.reason}` : "";
-	return fitLabel(`${mark} ${id}${step.step.title}${why}${files}`, width - 2);
+function stepLine(step: StepState, innerWidth: number, paint: Paint): string {
+	const mark = paint(stepTone(step.status), statusMark(step.status));
+	const id = innerWidth >= 24 ? `${paint("muted", step.step.id)} ` : "";
+	const files = innerWidth >= 44 && step.step.files && step.step.files !== "—" ? `  ${paint("dim", step.step.files)}` : "";
+	const why = step.status === "blocked" && step.reason ? ` · ${paint("warning", step.reason)}` : "";
+	const title = step.status === "superseded" ? paint("dim", step.step.title) : paint("text", step.step.title);
+	return fitLabel(`${mark} ${id}${title}${why}${files}`, innerWidth);
 }
 
 export function planFrame(input: PlanFrameInput): string[] {
 	const { view, theme, paint = plainPaint, motion } = input;
 	const width = Math.max(0, Math.floor(input.width));
-	const inner = Math.max(0, width - 2);
+	const inset = width >= 24 ? 1 : 0;
+	const inner = Math.max(1, width - 2 - 2 * inset);
 	const budget = Math.max(1, (input.maxRows ?? 6) - 2);
 	const { shown, hidden } = stepWindow(view.state.steps, budget);
-	const rows = shown.map((step) => ` ${stepLine(step, width)}`);
+	const rows = shown.map((step) => stepLine(step, inner, paint));
 	if (hidden > 0) {
 		let extra = hidden;
 		if (rows.length >= budget) {
 			rows.pop();
 			extra++;
 		}
-		rows.push(` ${fitLabel(`+ ${extra} more · /plan open`, inner)}`);
+		rows.push(paint("muted", fitLabel(`+ ${extra} more · /plan open`, inner)));
 	}
-	if (rows.length === 0) rows.push(` ${fitLabel("No steps yet · describe what to do", inner)}`);
+	if (rows.length === 0) rows.push(paint("muted", fitLabel("No steps yet · describe what to do", inner)));
 
 	if (width < 16) return rows.map((row) => row.trim());
 	const total = progressText(view.state);
 	const hasSteps = progress(view.state).total > 0;
+	const blocked = view.state.steps.some((step) => step.status === "blocked");
+	const border = blocked ? "warning" : "accent";
+	const titleLabel = `${paint(border, PLAN_MARKS.plan)} ${paint(border, "Plan")} · ${fitLabel(view.title, Math.max(6, inner - 18))}`;
 	return frameRows({
 		theme,
 		width,
 		rows,
-		color: "accent",
+		inset,
+		weight: "heavy",
+		color: border,
+		surface: theme ? (text, w) => inheritSurface(theme, text, w) : undefined,
 		corners: {
-			topLeft: ` ${PLAN_MARKS.plan} ${paint("text", "Plan")} · ${fitLabel(view.title, Math.max(6, inner - 24))} `,
-			topRight: hasSteps ? ` ${total} ${PLAN_MARKS.done} ` : "",
+			topLeft: titleLabel,
+			topRight: hasSteps ? paint("muted", `${total} ${PLAN_MARKS.done}`) : "",
 		},
 		motion,
 	});
@@ -263,6 +320,7 @@ export interface ReviewInput {
 	plannedModel?: string;
 	notes?: string[];
 	selectedStep?: string;
+	paint?: Paint;
 }
 
 export interface ReviewSection {
@@ -278,17 +336,17 @@ const HANDOFF_COPY: Record<ReviewInput["handoff"], string> = {
 };
 
 export function reviewSections(input: ReviewInput): ReviewSection[] {
-	const { view, handoff, model, plannedModel, notes = [], selectedStep } = input;
+	const { view, handoff, model, plannedModel, notes = [], selectedStep, paint = plainPaint } = input;
 	const width = Math.max(16, Math.floor(input.width));
 	const sections: ReviewSection[] = [];
 
-	sections.push({ key: "goal", title: "Goal", rows: wrapText(view.goal || "(no goal recorded)", width) });
+	sections.push({ key: "goal", title: "Goal", rows: wrapText(view.goal || "(no goal recorded)", width).map((line) => paint("text", line)) });
 
 	if (view.doneWhen?.length) {
 		sections.push({
 			key: "doneWhen",
 			title: "Done when",
-			rows: view.doneWhen.map((item) => fitLabel(`${PLAN_MARKS.pending} ${item}`, width)),
+			rows: view.doneWhen.map((item) => fitLabel(`${paint("muted", PLAN_MARKS.pending)} ${paint("text", item)}`, width)),
 		});
 	}
 
@@ -296,30 +354,36 @@ export function reviewSections(input: ReviewInput): ReviewSection[] {
 		key: "steps",
 		title: "Steps",
 		rows: view.state.steps.map((step) => {
-			const cursor = step.step.id === selectedStep ? "›" : " ";
-			const why = step.status === "blocked" && step.reason ? ` · ${step.reason}` : "";
-			return fitLabel(`${cursor} ${statusMark(step.status)} ${step.step.id}  ${step.step.title}${why}`, width);
+			const selected = step.step.id === selectedStep;
+			const cursor = selected ? paint("accent", "›") : " ";
+			const mark = paint(stepTone(step.status), statusMark(step.status));
+			const id = paint(selected ? "accent" : "muted", step.step.id);
+			const title = paint(selected ? "accent" : "text", step.step.title);
+			const why = step.status === "blocked" && step.reason ? ` · ${paint("warning", step.reason)}` : "";
+			return fitLabel(`${cursor} ${mark} ${id}  ${title}${why}`, width);
 		}),
 	});
 
 	sections.push({
 		key: "handoff",
 		title: "Handoff",
-		rows: [fitLabel(`${HANDOFF_COPY[handoff]}${input.handoffNote ? ` · ${input.handoffNote}` : ""}`, width)],
+		rows: [fitLabel(`${paint("text", HANDOFF_COPY[handoff])}${input.handoffNote ? ` · ${paint("muted", input.handoffNote)}` : ""}`, width)],
 	});
 
 	const modelLine = plannedModel && model && plannedModel !== model ? `planned ${plannedModel} → runs ${model}` : model || plannedModel || "current model";
-	sections.push({ key: "model", title: "Model", rows: [fitLabel(modelLine, width)] });
+	sections.push({ key: "model", title: "Model", rows: [paint("text", fitLabel(modelLine, width))] });
 
 	sections.push({
 		key: "notes",
 		title: `Notes ${notes.length > 0 ? `(${notes.length})` : ""}`.trim(),
-		rows: notes.length > 0 ? notes.map((note) => fitLabel(`· ${note}`, width)) : [fitLabel("None yet · A to add one to the selected step", width)],
+		rows: notes.length > 0
+			? notes.map((note) => fitLabel(`${paint("accent", "·")} ${paint("text", note)}`, width))
+			: [paint("muted", fitLabel("None yet · a to add one to the selected step", width))],
 	});
 
 	const issues: string[] = [];
-	if (input.view.errorCount) issues.push(`${PLAN_MARKS.error} ${input.view.errorCount} blocking issue(s) — approve is disabled until fixed`);
-	if (input.view.warningCount) issues.push(`${PLAN_MARKS.blocked} ${input.view.warningCount} warning(s)`);
+	if (input.view.errorCount) issues.push(paint("error", `${PLAN_MARKS.error} ${input.view.errorCount} blocking issue(s) — approve is disabled until fixed`));
+	if (input.view.warningCount) issues.push(paint("warning", `${PLAN_MARKS.blocked} ${input.view.warningCount} warning(s)`));
 	if (issues.length > 0) sections.push({ key: "issues", title: "Issues", rows: issues.map((line) => fitLabel(line, width)) });
 
 	return sections;
@@ -342,17 +406,23 @@ export interface ChoiceRowsInput {
 	selected: number;
 	width: number;
 	numbered?: boolean;
+	paint?: Paint;
 }
 
 export function choiceRows(input: ChoiceRowsInput): string[] {
 	const width = Math.max(0, Math.floor(input.width));
+	const paint = input.paint ?? plainPaint;
 	const numbered = input.numbered ?? input.options.length > 9;
 	return input.options.map((option, index) => {
-		const cursor = index === input.selected ? "›" : " ";
-		const marker = PLAN_MARKS[option.marker ?? "none"];
-		const number = numbered && index < 9 ? `${index + 1} ` : "";
-		const note = option.note ?? (option.marker === "recommended" ? "recommended" : option.marker === "current" ? "current" : "");
-		const left = `${cursor} ${number}${marker} ${option.label}`;
+		const selected = index === input.selected;
+		const cursor = selected ? paint("accent", "›") : " ";
+		const markerTone: Tone = option.marker === "current" ? "accent" : option.marker === "recommended" ? "success" : "muted";
+		const marker = paint(markerTone, PLAN_MARKS[option.marker ?? "none"]);
+		const number = numbered && index < 9 ? paint("muted", `${index + 1} `) : "";
+		const noteText = option.note ?? (option.marker === "recommended" ? "recommended" : option.marker === "current" ? "current" : "");
+		const note = noteText ? paint("muted", noteText) : "";
+		const label = selected ? paint("accent", option.label) : paint("text", option.label);
+		const left = `${cursor} ${number}${marker} ${label}`;
 		if (width < 32) return fitLabel(left, width);
 		return padRow(left, note, width);
 	});
@@ -369,6 +439,7 @@ export interface ToolRowInput {
 	verb?: string;
 	target?: string;
 	detail?: string;
+	notes?: string[];
 	width: number;
 	theme?: FrameTheme;
 }
@@ -376,13 +447,13 @@ export interface ToolRowInput {
 /** Every suite row uses the same name column so targets line up across Tasks, Ask and Plan. */
 const TOOL_NAME_WIDTH = 8;
 
-const STEP_ROW: Record<string, { name: string; mark: string }> = {
-	start: { name: "Started", mark: PLAN_MARKS.active },
-	started: { name: "Started", mark: PLAN_MARKS.active },
-	done: { name: "Done", mark: PLAN_MARKS.done },
-	blocked: { name: "Blocked", mark: PLAN_MARKS.blocked },
-	superseded: { name: "Dropped", mark: PLAN_MARKS.superseded },
-	reset: { name: "Reopened", mark: PLAN_MARKS.pending },
+const STEP_ROW: Record<string, { name: string; mark: string; color: string }> = {
+	start: { name: "Started", mark: PLAN_MARKS.active, color: "accent" },
+	started: { name: "Started", mark: PLAN_MARKS.active, color: "accent" },
+	done: { name: "Done", mark: PLAN_MARKS.done, color: "success" },
+	blocked: { name: "Blocked", mark: PLAN_MARKS.blocked, color: "warning" },
+	superseded: { name: "Dropped", mark: PLAN_MARKS.superseded, color: "muted" },
+	reset: { name: "Reopened", mark: PLAN_MARKS.pending, color: "muted" },
 };
 
 function word(value: string | undefined): string {
@@ -395,17 +466,21 @@ function target(id: string | undefined, detail: string | undefined): string {
 }
 
 export function toolRow(input: ToolRowInput): string[] {
-	const { tool, ok } = input;
+	const { tool, ok, notes = [] } = input;
+	const railColor = "borderMuted";
 	const marker = ok ? (tool === "plan_step" ? PLAN_MARKS.active : PLAN_MARKS.done) : PLAN_MARKS.error;
 	if (!ok) {
 		return toolRows({
 			theme: input.theme,
 			width: input.width,
+			railColor,
 			marker: PLAN_MARKS.error,
+			markerColor: "error",
 			name: "Plan",
 			nameWidth: TOOL_NAME_WIDTH,
 			detail: "",
 			target: fitLabel(input.detail ?? "failed", Math.max(4, input.width - 20)),
+			notes,
 		});
 	}
 	switch (tool) {
@@ -413,52 +488,67 @@ export function toolRow(input: ToolRowInput): string[] {
 			return toolRows({
 				theme: input.theme,
 				width: input.width,
+				railColor,
 				marker,
+				markerColor: "success",
 				name: word(input.verb),
 				nameWidth: TOOL_NAME_WIDTH,
 				target: target(input.entryId, input.detail),
+				notes,
 			});
 		case "plan_step": {
-			const state = STEP_ROW[(input.verb ?? "").trim().toLowerCase()] ?? { name: word(input.verb), mark: marker };
+			const state = STEP_ROW[(input.verb ?? "").trim().toLowerCase()] ?? { name: word(input.verb), mark: marker, color: "accent" };
 			return toolRows({
 				theme: input.theme,
 				width: input.width,
+				railColor,
 				marker: state.mark,
+				markerColor: state.color,
 				name: state.name,
 				nameWidth: TOOL_NAME_WIDTH,
 				target: target(input.target, input.detail),
+				notes,
 			});
 		}
 		case "plan_propose":
 			return toolRows({
 				theme: input.theme,
 				width: input.width,
+				railColor,
 				marker: PLAN_MARKS.plan,
+				markerColor: "accent",
 				name: "Plan",
 				nameWidth: TOOL_NAME_WIDTH,
 				target: "proposed",
 				detail: input.detail ?? "",
+				notes,
 			});
 		case "plan_ask":
 			return toolRows({
 				theme: input.theme,
 				width: input.width,
+				railColor,
 				marker: PLAN_MARKS.question,
+				markerColor: "accent",
 				name: "Asked",
 				nameWidth: TOOL_NAME_WIDTH,
 				target: target(input.entryId, input.detail),
+				notes,
 			});
 		case "plan_read":
 			return toolRows({
 				theme: input.theme,
 				width: input.width,
+				railColor,
 				marker: PLAN_MARKS.plan,
+				markerColor: "muted",
 				name: "Read",
 				nameWidth: TOOL_NAME_WIDTH,
 				target: input.detail ? `plan · ${input.detail}` : "plan",
+				notes,
 			});
 		default:
-			return toolRows({ theme: input.theme, width: input.width, marker, name: "Plan", nameWidth: TOOL_NAME_WIDTH, target: input.detail ?? "" });
+			return toolRows({ theme: input.theme, width: input.width, railColor, marker, markerColor: "muted", name: "Plan", nameWidth: TOOL_NAME_WIDTH, target: input.detail ?? "", notes });
 	}
 }
 
@@ -481,28 +571,35 @@ export interface ExecutionCardInput {
 export function executionCard(input: ExecutionCardInput): string[] {
 	const width = Math.max(0, Math.floor(input.width));
 	const paint = input.paint ?? plainPaint;
-	const inner = Math.max(8, width - 4);
+	const inset = width >= 24 ? 1 : 0;
+	const inner = Math.max(8, width - 2 - 2 * inset);
 	const rows = [
-		` ${wrapText(input.goal || input.title, inner)[0] ?? ""}`,
-		` ${fitLabel(
-			[
-				input.plannedModel && input.model && input.plannedModel !== input.model ? `planned ${input.plannedModel} → running ${input.model}` : input.model ?? "",
-				input.noteCount ? `${input.noteCount} note${input.noteCount === 1 ? "" : "s"}` : "",
-			]
-				.filter(Boolean)
-				.join(" · ") || "no model recorded",
-			inner,
-		)}`,
+		paint("text", wrapText(input.goal || input.title, inner)[0] ?? ""),
+		paint(
+			"muted",
+			fitLabel(
+				[
+					input.plannedModel && input.model && input.plannedModel !== input.model ? `planned ${input.plannedModel} → running ${input.model}` : input.model ?? "",
+					input.noteCount ? `${input.noteCount} note${input.noteCount === 1 ? "" : "s"}` : "",
+				]
+					.filter(Boolean)
+					.join(" · ") || "no model recorded",
+				inner,
+			),
+		),
 	];
 	if (width < 16) return rows.map((row) => row.trim());
 	return frameRows({
 		theme: input.theme,
 		width,
 		rows,
+		inset,
+		weight: "light",
 		color: "accent",
+		surface: input.theme ? (text, w) => inheritSurface(input.theme, text, w) : undefined,
 		corners: {
-			topLeft: ` ${PLAN_MARKS.plan} ${paint("accent", "Executing plan")} · ${fitLabel(input.title, Math.max(6, inner - 22))} `,
-			bottomLeft: ` ${fitLabel(`e expand · the plan stays on disk`, Math.max(6, inner - 4))} `,
+			topLeft: `${paint("accent", PLAN_MARKS.plan)} ${paint("accent", "Executing plan")} · ${fitLabel(input.title, Math.max(6, inner - 22))}`,
+			bottomLeft: paint("muted", fitLabel("e expand · the plan stays on disk", Math.max(6, inner - 4))),
 		},
 	});
 }

@@ -2,7 +2,10 @@ import type { Color, OverlayOptions } from "@earendil-works/pi-tui";
 
 export interface FrameTheme {
   style?(text: string, options: any): string;
+  colors?: Record<string, any>;
+  getColorMode?(): any;
 }
+export type BorderPainter = (glyph: string, x: number, y: number, width: number, height: number) => string;
 export interface FrameCorners {
   topLeft?: string;
   topCenter?: string;
@@ -40,6 +43,8 @@ export interface FrameOptions {
   motion?: FrameMotion;
   /** Heavy for a surface that wants attention now; light (default) for history. */
   weight?: FrameWeight;
+  /** Optional per-cell border painter (e.g. Chronomancer energy gyre). Labels and body stay untouched. */
+  paintBorder?: BorderPainter;
 }
 export type FrameWeight = "light" | "heavy";
 export interface FrameGlyphs { topLeft: string; topRight: string; bottomLeft: string; bottomRight: string; horizontal: string; vertical: string }
@@ -74,7 +79,7 @@ export interface StatusPresetOptions {
 }
 /** Pure visual mapping. Caller classifies its own state and requests rerenders. */
 export function statusPreset(options: StatusPresetOptions): { marker: string; color: Color | string; label: string };
-export function frameRail(options: Omit<FrameOptions, "rows" | "corners" | "motion"> & { left?: string; center?: string; right?: string; side?: "top" | "bottom" }): string;
+export function frameRail(options: Omit<FrameOptions, "rows" | "corners" | "motion"> & { left?: string; center?: string; right?: string; side?: "top" | "bottom"; row?: number; height?: number }): string;
 export function frameRows(options: FrameOptions): string[];
 /** Shared shimmer pace, in columns per second; a row counts as two columns. */
 export const FRAME_SWEEP_SPEED: number;
@@ -107,3 +112,22 @@ export interface FramePlacement {
 export const FRAME_PLACEMENTS: Readonly<Record<FramePlacementKind, Readonly<FramePlacement>>>;
 /** A placement with its content-row budget for the current terminal height. */
 export function framePlacement(kind: FramePlacementKind): FramePlacement & { rows(terminalRows?: number): number };
+
+export type ViewportMode = "phone" | "compact" | "wide";
+export function viewportMode(width: number, rows?: number): ViewportMode;
+export function isPhoneWidth(width: number, rows?: number): boolean;
+export function placeFrame(options: FrameOptions): string[];
+export type HintItem = string | { key?: string; label: string; priority?: number; pin?: boolean };
+export function hintBar(items: readonly HintItem[], width: number, options?: { separator?: string }): string;
+export interface ScrollWindow {
+  start: number;
+  end: number;
+  offset: number;
+  above: number;
+  below: number;
+  position: string;
+}
+export function scrollWindow(total: number, cursor: number, height: number, currentOffset?: number): ScrollWindow;
+export function frameDivider(width: number, theme?: FrameTheme, color?: Color | string): string;
+export function sectionHeader(title: string, width: number, theme?: FrameTheme, color?: Color | string, ruleColor?: Color | string): string;
+export function inheritSurface(theme: FrameTheme | undefined, text: string, width: number): string;

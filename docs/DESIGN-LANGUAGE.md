@@ -54,7 +54,7 @@ The transcript is one place with one left rail. Frame's `RAIL = 1` keeps the lef
 - Message text, tool text and card text share the same left edge on the same place.
 - Never draw a full-width box in the scrollbar column. Narrow the place once with `placeWidth(width)` and pass that width down.
 
-Plan Ledger's vendored Frame copy is the only permitted duplicate of these primitives; it is recorded in `workbench.json` and must pass the same row grammar tests.
+Only the reload-safe Frame loaders recorded under `vendored` in `workbench.json` may wrap `pi-embeddable-frame` directly; unrecorded `frame.ts` copies are rejected by `npm run test:workbench`.
 
 ### 4. One vocabulary
 
@@ -106,7 +106,7 @@ No other module may read a private Pi field, patch a prototype or import a host 
 
 - Every persisted visual or operational field has exactly one authority file, recorded in `workbench.json`.
 - Versioned appearance settings validate their version before use. An unknown newer version fails closed; it is never normalized away and overwritten.
-- Legacy files are read-only fallbacks. Save writes the current file and leaves legacy bytes alone.
+- Retired legacy settings filenames (`pi-workspace.json`, `pi-footer.json`, `pi-home.json`) are never read or written. Save writes only the current authority file.
 - A transaction covers one file. Do not claim an atomic Save across files. If two files must change, save them independently and say so.
 - A control that cannot save must not print "(saved)".
 - A preview is display-only. It may use synthetic, clearly labeled data. It may never alter a real draft, answer, plan, message, timestamp or run to demonstrate a style.

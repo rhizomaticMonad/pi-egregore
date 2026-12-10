@@ -19,6 +19,7 @@ export type AttentionState = "blocked" | "error" | "done" | "working" | "idle" |
 export type AttentionQuestionKind = "question" | "permission" | "auth";
 
 export interface AttentionAgent {
+	/** Stable pane/agent identifier (`block:...` for Rex, `thought:...` for Chronomancer, `pane:...` or `agent:...` for other launchers). */
 	blockId: string;
 	/** The agent's name, already sanitized for one line. Never a prompt or model output. */
 	name: string;
@@ -29,8 +30,12 @@ export interface AttentionAgent {
 	message?: string;
 	tabLabel: string;
 	current: boolean;
-	/** The OSC 7501 report time, in Unix milliseconds; 0 when the report had no usable time. */
+	/** The OSC 7501 or status report time, in Unix milliseconds; 0 when the report had no usable time. */
 	updatedAt: number;
+	/** Optional thought identifier when spawned from Chronomancer or another thought launcher. */
+	thoughtId?: string;
+	/** Optional launcher name (e.g. "rex", "chronomancer", "tmux"). */
+	launcher?: string;
 }
 
 export interface AttentionCounts {
@@ -78,6 +83,8 @@ function count(value: unknown): value is number {
 	return Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= 100_000;
 }
 
+const AGENT_ID = /^(?:block|thought|pane|agent):[^\x00-\x1f\x7f\s]{1,180}$/;
+
 export function isAttentionSnapshot(value: unknown): value is AttentionSnapshot {
 	if (!value || typeof value !== "object" || Array.isArray(value)) return false;
 	const s = value as AttentionSnapshot;
@@ -99,12 +106,14 @@ export function isAttentionSnapshot(value: unknown): value is AttentionSnapshot 
 		if (!agent || typeof agent !== "object" || Array.isArray(agent)) return false;
 		return (
 			clean(agent.blockId, 200) &&
-			agent.blockId.startsWith("block:") &&
+			AGENT_ID.test(agent.blockId) &&
 			clean(agent.name, 200) &&
 			STATES.includes(agent.state) &&
 			KINDS.includes(agent.attention) &&
 			(agent.kind === undefined || QUESTION_KINDS.includes(agent.kind)) &&
 			optionalText(agent.message, 240) &&
+			optionalText(agent.thoughtId, 160) &&
+			optionalText(agent.launcher, 60) &&
 			typeof agent.tabLabel === "string" &&
 			agent.tabLabel.length <= 80 &&
 			typeof agent.current === "boolean" &&

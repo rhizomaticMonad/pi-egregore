@@ -1,8 +1,9 @@
-import { mixColors, parseColor, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { foregroundAnsi, mixColors, parseColor, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
 const toColor = value => typeof value === "string" && value.startsWith("#") ? parseColor(value) : value;
 const SGR = /\x1b\[[0-9;:]*m/g;
 const CUT = "\x1b[0m…\x1b[0m";
+const ALL_ANSI = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))/g;
 /** Truncate a label to terminal cells. pi-tui resets every style before its ellipsis, which
  * would draw it in the terminal's default color; the ellipsis keeps the style in effect where
  * the label was cut, so a shortened title stays in its own color. */
@@ -29,7 +30,7 @@ const CSI = /\x1b\[[0-?]*[ -/]*[@-~]/g;
  * takes no room at all. */
 const room = text => {
   if (!text) return "";
-  const plain = text.replace(CSI, "");
+  const plain = text.replace(ALL_ANSI, "");
   if (!plain.trim()) return "";
   return (plain.startsWith(" ") ? "" : " ") + text + (plain.endsWith(" ") ? "" : " ");
 };
@@ -75,7 +76,7 @@ export function statusPreset({ state = "observed", appearance = "dark", attentio
 }
 
 /** Draw a single rail. Labels may contain ANSI styling; every position is optional. */
-export function frameRail({ theme, width, left = "", center = "", right = "", side = "top", color, textColor, surface, weight }) {
+export function frameRail({ theme, width, left = "", center = "", right = "", side = "top", color, textColor, surface, weight, paintBorder, row = 0, height = 1 }) {
   const g = frameGlyphs(weight);
   width = Math.max(0, Math.floor(width));
   left = room(left);
@@ -85,9 +86,17 @@ export function frameRail({ theme, width, left = "", center = "", right = "", si
   const inner = width - 2;
   const label = text => textColor ? ink(theme, text, textColor) : text;
   const columns = new Set([0, width - 1]);
+  const paintCells = (glyph, count, start) => {
+    if (count <= 0) return "";
+    if (!paintBorder) return ATTRIBUTES_OFF + ink(theme, glyph.repeat(count), color);
+    let out = ATTRIBUTES_OFF;
+    for (let i = 0; i < count; i++) out += paintBorder(glyph, start + i, row, width, height);
+    return out;
+  };
+  const paintCorner = (glyph, x) => paintBorder ? ATTRIBUTES_OFF + paintBorder(glyph, x, row, width, height) : ink(theme, glyph, color);
   const rule = (count, start) => {
     for (let x = start; x < start + count; x++) columns.add(x);
-    return ink(theme, g.horizontal.repeat(count), color);
+    return paintCells(g.horizontal, count, start);
   };
   let content;
   if (center) {
@@ -105,22 +114,26 @@ export function frameRail({ theme, width, left = "", center = "", right = "", si
     left = trim(left, inner - visibleWidth(right));
     content = label(left) + rule(Math.max(0, inner - visibleWidth(left) - visibleWidth(right)), 1 + visibleWidth(left)) + label(right);
   }
-  return rememberRail(cover(ink(theme, side === "top" ? g.topLeft : g.bottomLeft, color) + content
-    + ink(theme, side === "top" ? g.topRight : g.bottomRight, color), width, surface), width, columns);
+  return rememberRail(cover(paintCorner(side === "top" ? g.topLeft : g.bottomLeft, 0) + content
+    + (paintBorder ? paintCorner(side === "top" ? g.topRight : g.bottomRight, width - 1) : edge(theme, side === "top" ? g.topRight : g.bottomRight, color)), width, surface), width, columns);
 }
 
 /** Frame pre-rendered content without taking over its input, mouse, or focus. */
-export function frameRows({ theme, width, rows, corners = {}, color, textColor, inset = 0, minWidth = 4, surface, motion, weight }) {
+export function frameRows({ theme, width, rows, corners = {}, color, textColor, inset = 0, minWidth = 4, surface, motion, weight, paintBorder }) {
   const g = frameGlyphs(weight);
   width = Math.max(0, Math.floor(width));
   if (width < minWidth || width < 4) return rows.map(row => cover(fit(row, width), width, surface));
   inset = Math.max(0, Math.min(Math.floor(inset), Math.floor((width - 4) / 2)));
   const inner = width - 2 - 2 * inset;
-  const content = rows.map(row => cover(
-    ink(theme, g.vertical, color) + " ".repeat(inset) + cover(fit(row, inner), inner, surface)
-      + " ".repeat(inset) + edge(theme, g.vertical, color), width, surface));
-  const result = [frameRail({ theme, width, left: corners.topLeft, center: corners.topCenter, right: corners.topRight, color, textColor, surface, weight }),
-    ...content, frameRail({ theme, width, left: corners.bottomLeft, center: corners.bottomCenter, right: corners.bottomRight, side: "bottom", color, textColor, surface, weight })];
+  const totalHeight = rows.length + 2;
+  const content = rows.map((row, index) => {
+    const y = index + 1;
+    const leftEdge = paintBorder ? paintBorder(g.vertical, 0, y, width, totalHeight) : ink(theme, g.vertical, color);
+    const rightEdge = paintBorder ? ATTRIBUTES_OFF + paintBorder(g.vertical, width - 1, y, width, totalHeight) : edge(theme, g.vertical, color);
+    return cover(leftEdge + " ".repeat(inset) + cover(fit(row, inner), inner, surface) + " ".repeat(inset) + rightEdge, width, surface);
+  });
+  const result = [frameRail({ theme, width, left: corners.topLeft, center: corners.topCenter, right: corners.topRight, color, textColor, surface, weight, paintBorder, row: 0, height: totalHeight }),
+    ...content, frameRail({ theme, width, left: corners.bottomLeft, center: corners.bottomCenter, right: corners.bottomRight, side: "bottom", color, textColor, surface, weight, paintBorder, row: totalHeight - 1, height: totalHeight })];
   return motion?.active ? paintFramePerimeter(result, { theme, width, bottom: result.length - 1, color, ...motion, surface }) : result;
 }
 
@@ -177,9 +190,16 @@ export function paintFramePerimeter(rows, { theme, width, bottom = rows.length -
     const ahead = (sign * (position - head) + perimeter) % perimeter;
     return Math.max(Math.exp(-behind / 12), Math.exp(-ahead * ahead / 5)) * scale;
   };
-  // Theme style accepts concrete color values. The caller controls color and refresh scheduling.
-  const glow = (base, value) => base ? mixColors(toColor(base), toColor(accent), value) : accent;
-  const paint = (glyph, value) => ink(theme, glyph, glow(color, value), !quiet && value > .7);
+  // Theme style accepts concrete color values. Guard token strings that cannot be mixed.
+  const mixable = c => c && typeof c === "object";
+  const accentColor = toColor(accent);
+  if (!mixable(accentColor)) return rows;
+  const baseColor = color ? toColor(color) : undefined;
+  const glow = (base, value) => {
+    const resolved = base ? toColor(base) : undefined;
+    return mixable(resolved) ? mixColors(resolved, accentColor, value) : accentColor;
+  };
+  const paint = (glyph, value) => ink(theme, glyph, glow(baseColor, value), !quiet && value > .7);
   // Label text the light crosses brightens from its own color and keeps its weight.
   const tint = (glyph, value, codes) => { const { fg, bold } = sgrState(codes); return ink(theme, glyph, glow(fg ?? color, value), bold); };
   const repaint = (row, y, owns, throughLabels) => {
@@ -219,21 +239,23 @@ export function paintFramePerimeter(rows, { theme, width, bottom = rows.length -
  * rows share the rail, so a turn's calls read as one block without boxes. */
 export function toolRows({ theme, width, marker = "", markerColor, rail = HEAVY.vertical, railColor, name = "", nameWidth = 8, target = "", detail = "", notes = [], indent = 0, bold = true, surface }) {
   width = Math.max(0, Math.floor(width));
+  const railW = visibleWidth(rail);
   const lead = ink(theme, rail, railColor) + " " + " ".repeat(Math.max(0, indent));
-  const leadWidth = 2 + Math.max(0, indent);
+  const leadWidth = railW + 1 + Math.max(0, indent);
   if (width < leadWidth + 6) return [cover(fit(lead + name, width), width, surface)];
+  const markerW = marker ? visibleWidth(marker) + 1 : 0;
   const head = (marker ? ink(theme, marker, markerColor, true) + " " : "")
     + (bold && theme?.style ? theme.style(name, { bold: true }) : name);
   const headWidth = visibleWidth(head);
-  const pad = Math.max(1, (marker ? 2 : 0) + nameWidth - headWidth + 1);
+  const pad = Math.max(1, markerW + nameWidth - headWidth + 1);
   const room = width - leadWidth - headWidth - pad;
   detail = visibleWidth(detail) > Math.floor(room / 2) ? "" : detail;
   const targetRoom = Math.max(0, room - (detail ? visibleWidth(detail) + 2 : 0));
   const shown = fit(target, targetRoom);
   const gap = Math.max(detail ? 2 : 0, room - visibleWidth(shown) - visibleWidth(detail));
   const rows = [cover(fit(lead + head + " ".repeat(pad) + shown + (detail ? " ".repeat(gap) + detail : ""), width), width, surface)];
-  const noteLead = lead + " ".repeat(marker ? 2 : 0);
-  const noteRoom = width - leadWidth - (marker ? 2 : 0);
+  const noteLead = lead + " ".repeat(markerW);
+  const noteRoom = Math.max(0, width - leadWidth - markerW);
   for (const note of notes) rows.push(cover(noteLead + fit(note, noteRoom), width, surface));
   return rows;
 }
@@ -296,4 +318,120 @@ export function framePlacement(kind) {
   const placement = FRAME_PLACEMENTS[kind] ?? FRAME_PLACEMENTS.panel;
   // Two rows of frame plus one of breathing room; never fewer than four content rows.
   return { ...placement, rows: terminalRows => Math.max(4, Math.floor((Number.isFinite(terminalRows) ? terminalRows : 30) * placement.share) - 3) };
+}
+
+/** Responsive viewport tier for desktop, split/landscape phone, and portrait phone terminals. */
+export function viewportMode(width, rows) {
+  const w = Math.floor(Number(width) || 0);
+  if (w < 56 || (Number.isFinite(rows) && rows < 20)) return "phone";
+  if (w < 96) return "compact";
+  return "wide";
+}
+
+/** True when the terminal is portrait-phone or very narrow split sized. */
+export function isPhoneWidth(width, rows) {
+  return viewportMode(width, rows) === "phone";
+}
+
+/** One-call placed frame: narrows once with `placeWidth`, adapts inset for narrow/phone screens,
+ * draws `frameRows`, and restores both blank place rails via `railRows`. */
+export function placeFrame(options) {
+  const box = Math.max(0, Math.floor(Number(options.width) || 0));
+  if (box <= 0) return [];
+  const cells = placeWidth(box);
+  const inset = options.inset ?? (cells >= 32 ? 1 : 0);
+  return railRows(frameRows({ ...options, width: cells, inset }), box);
+}
+
+/** Priority-ordered key-hint bar following the suite vocabulary (` · ` separator).
+ * Items may be plain strings or `{ key, label, priority?, pin? }`. Lowest `priority`
+ * numbers (and `pin: true`) survive when a phone or narrow pane trims the bar. */
+export function hintBar(items, width, options = {}) {
+  const roomCells = Math.max(0, Math.floor(Number(width) || 0));
+  if (roomCells <= 0 || !Array.isArray(items) || !items.length) return "";
+  const separator = options.separator ?? " · ";
+  const sepW = visibleWidth(separator);
+  const normalized = items.map((item, index) => {
+    if (typeof item === "string") return { text: item, priority: index, pin: false, index };
+    const text = item.key ? `${item.key} ${item.label}`.trim() : String(item.label ?? "");
+    return { text, priority: item.priority ?? index, pin: item.pin === true, index };
+  }).filter(item => item.text.length > 0);
+  if (!normalized.length) return "";
+  const ranked = [...normalized].sort((a, b) => Number(b.pin) - Number(a.pin) || a.priority - b.priority || a.index - b.index);
+  const chosen = [];
+  let used = 0;
+  for (const item of ranked) {
+    const w = visibleWidth(item.text);
+    const extra = chosen.length ? sepW + w : w;
+    if (used + extra <= roomCells) {
+      chosen.push(item);
+      used += extra;
+    }
+  }
+  if (!chosen.length) return fit(ranked[0].text, roomCells);
+  chosen.sort((a, b) => a.index - b.index);
+  return chosen.map(item => item.text).join(separator);
+}
+
+/** Keep a cursor visible inside a bounded vertical viewport. Returns slice bounds and
+ * a compact `"3/18"` position string (empty when everything fits without scrolling). */
+export function scrollWindow(total, cursor, height, currentOffset = 0) {
+  const count = Math.max(0, Math.floor(Number(total) || 0));
+  const visible = Math.max(1, Math.floor(Number(height) || 1));
+  if (count === 0) return { start: 0, end: 0, offset: 0, above: 0, below: 0, position: "" };
+  const clamped = Math.max(0, Math.min(count - 1, Math.floor(Number(cursor) || 0)));
+  const maxOffset = Math.max(0, count - visible);
+  let start = Math.max(0, Math.min(maxOffset, Math.floor(Number(currentOffset) || 0)));
+  if (clamped < start) start = clamped;
+  else if (clamped >= start + visible) start = clamped - visible + 1;
+  start = Math.max(0, Math.min(maxOffset, start));
+  const end = Math.min(count, start + visible);
+  return {
+    start,
+    end,
+    offset: start,
+    above: start,
+    below: Math.max(0, count - end),
+    position: count > visible ? `${clamped + 1}/${count}` : "",
+  };
+}
+
+/** Quiet horizontal section divider for inside a frame body. */
+export function frameDivider(width, theme, color) {
+  const w = Math.max(0, Math.floor(Number(width) || 0));
+  if (w <= 0) return "";
+  return ink(theme, "─".repeat(w), color);
+}
+
+/** Section heading row with an optional trailing rule on wider screens. */
+export function sectionHeader(title, width, theme, color, ruleColor) {
+  const w = Math.max(0, Math.floor(Number(width) || 0));
+  if (w <= 0) return "";
+  const label = fit(ink(theme, title, color, true), w);
+  const rest = w - visibleWidth(label);
+  if (rest < 3) return label + " ".repeat(Math.max(0, rest));
+  return label + " " + ink(theme, "─".repeat(rest - 1), ruleColor ?? color);
+}
+
+/** Pad a line to `width` cells using the terminal's own background (SGR 49) while keeping
+ * nested SGR resets from dropping the default foreground/background. */
+export function inheritSurface(theme, text, width) {
+  const w = Math.max(0, Math.floor(Number(width) || 0));
+  const safe = visibleWidth(text) <= w ? text : truncateToWidth(text, w, "");
+  const pad = " ".repeat(Math.max(0, w - visibleWidth(safe)));
+  if (!theme?.colors?.text || typeof theme?.getColorMode !== "function") return safe + pad;
+  const fg = foregroundAnsi(theme.colors.text, theme.getColorMode());
+  const bg = "\x1b[49m";
+  const restored = safe.replace(/\x1b\[([0-9;]*)m/g, (match, params) => {
+    if (params === "" || params === "0") return match + fg + bg;
+    const parts = params.split(";");
+    let suffix = "";
+    if (parts.includes("0") || parts.includes("")) suffix += fg + bg;
+    else {
+      if (parts.includes("39")) suffix += fg;
+      if (parts.includes("49")) suffix += bg;
+    }
+    return match + suffix;
+  });
+  return fg + bg + restored + pad + "\x1b[49m\x1b[39m";
 }

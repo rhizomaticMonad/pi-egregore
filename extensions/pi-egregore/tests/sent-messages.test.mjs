@@ -49,7 +49,7 @@ test("sent-message frames wrap only native user messages, preserving content, wr
     assert.equal(assistant.render, other);
     for (const width of [12, 20, 38, 60, 90, 160]) {
       const rows = user.render(width), text = rows.map(plain).join("\n");
-      assert.match(text, /^ ┏ jordan /);
+      assert.match(text, /^ ┏ You /);
       for (const row of rows) assert.ok(visibleWidth(row) <= width);
       assert.equal(rows.join("").split("\x1b]133;A\x07").length - 1, 1);
       assert.equal(rows.join("").split("\x1b]133;B\x07").length - 1, 1);
@@ -203,12 +203,12 @@ test("new messages are adopted; detached instances restore; later decorators are
   root.addChild(first); frames.sync(root, () => theme);
   root.removeChild(first); root.addChild(second); frames.sync(root, () => theme);
   assert.equal(first.render, original);
-  assert.match(plain(second.render(60)[0]), /jordan/);
+  assert.match(plain(second.render(60)[0]), /You/);
   const decorated = second.render, later = width => decorated(width);
   second.render = later;
   frames.dispose();
   assert.equal(second.render, later);
-  assert.doesNotMatch(second.render(60).map(plain).join("\n"), /┏ jordan/);
+  assert.doesNotMatch(second.render(60).map(plain).join("\n"), /┏ You/);
 });
 
 test("assistant frames name the speaker, keep the model out, and follow streaming, errors, hidden thinking, mouse and cleanup", () => {
@@ -276,11 +276,11 @@ for (const Renderer of [TuiMainScreen, TuiAltScreen]) test(`${Renderer.name}: mo
   tui.addChild(document); document.addChild(chat); chat.addChild(new UserMessageComponent("A real native user message"));
   try {
     tui.start(); frames.sync(tui, () => theme); tui.renderNow(true);
-    assert.match(writes.join(""), /jordan/);
+    assert.match(writes.join(""), /You/);
     assert.match(tui.render(90).map(plain).join("\n"), /A real native user message/);
-    assert.match(plain(tui.render(90)[0]), /^ ┏ jordan /);
+    assert.match(plain(tui.render(90)[0]), /^ ┏ You /);
     frames.dispose();
-    assert.doesNotMatch(tui.render(90).map(plain).join("\n"), /┏ jordan/);
+    assert.doesNotMatch(tui.render(90).map(plain).join("\n"), /┏ You/);
   } finally { frames.dispose(); tui.stop(); }
 });
 

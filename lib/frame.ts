@@ -20,9 +20,13 @@ const presentation: typeof import("pi-embeddable-frame/presentation") = await im
   pathToFileURL(join(packageDirectory, "presentation.js")).href
 );
 
-export const { frameRail, frameRows, paintFramePerimeter, FRAME_SWEEP_SPEED, fitLabel, statusPreset, frameGlyphs, FRAME_GLYPHS, toolRows, RAIL, placeWidth, railRows, framePlacement, FRAME_PLACEMENTS } = primitives;
 export const {
-  FRAME_POSITIONS, FRAME_STATES, framePresentationDefaults, readFramePresentation,
+  frameRail, frameRows, paintFramePerimeter, FRAME_SWEEP_SPEED, fitLabel, statusPreset,
+  frameGlyphs, FRAME_GLYPHS, toolRows, RAIL, placeWidth, railRows, framePlacement, FRAME_PLACEMENTS,
+  viewportMode, isPhoneWidth, placeFrame, hintBar, scrollWindow, frameDivider, sectionHeader, inheritSurface,
+} = primitives;
+export const {
+  FRAME_POSITIONS, FRAME_STATES, framePresentationDefaults, readFramePresentation, validateFramePresentation,
   createFrameController, presentationRows,
 } = presentation;
 export type * from "pi-embeddable-frame/primitives";

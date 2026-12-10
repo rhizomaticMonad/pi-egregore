@@ -55,7 +55,7 @@ That opens the real Ask answer sheet with sample questions when the session
 starts; `/ask-preview` reopens it. Previews use the live host theme and the
 saved Ask appearance, start no model turn, and record nothing. Add
 `ops/dev/preview/<surface>.ts` for a changed surface that has none, open it in a
-Rex pane to the right, and tell the person what to try in it.
+Rex tab of its own labelled with what changed, and tell the person what to try in it.
 
 ## Test on another machine
 
@@ -63,8 +63,8 @@ Commit and push a WIP branch, then run it on the target:
 
 ```sh
 git push origin HEAD:refs/heads/wip/portal
-python3 ops/dev/remote.py --host studio --branch wip/portal --dry-run
-python3 ops/dev/remote.py --host studio --branch wip/portal
+python3 ops/dev/remote.py --host <rex-host> --branch wip/portal --dry-run
+python3 ops/dev/remote.py --host <rex-host> --branch wip/portal
 ```
 
 `--host` is a Rex host label (`rex hosts`) or an SSH target. Use `--via ssh`

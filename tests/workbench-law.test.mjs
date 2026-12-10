@@ -3,7 +3,7 @@
 // not a warning: the record is the contract a future extension is designed against.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { hostModules } from "./host-modules.mjs";
@@ -90,6 +90,30 @@ test("the bench record is internally complete and its paths exist", () => {
   for (const preview of registry.previews) {
     assert.ok(existsSync(join(checkout, preview.source)), `${preview.id}: missing preview ${preview.source}`);
     assert.ok(registry.surfaces.some((surface) => surface.id === preview.surface), `${preview.id}: unknown surface ${preview.surface}`);
+  }
+  const previewDir = join(checkout, "ops/dev/preview");
+  if (existsSync(previewDir)) {
+    const recordedPreviews = new Set(registry.previews.map((p) => p.source));
+    for (const file of readdirSync(previewDir).filter((name) => name.endsWith(".ts")).sort()) {
+      const rel = `ops/dev/preview/${file}`;
+      assert.ok(recordedPreviews.has(rel), `unrecorded preview module: ${rel} — add it to workbench.json`);
+    }
+  }
+  const recordedVendored = new Set(registry.vendored.map((v) => v.path));
+  for (const dir of ["extensions", "lib", "packages", "personal"]) {
+    const walk = (base) => {
+      for (const entry of readdirSync(base, { withFileTypes: true })) {
+        if (entry.name === "node_modules" || entry.name === "test" || entry.name === "tests") continue;
+        const full = join(base, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.name === "frame.ts") {
+          const rel = full.slice(checkout.length + 1).replace(/\\/g, "/");
+          assert.ok(recordedVendored.has(rel), `unrecorded frame bridge/copy: ${rel} — use pi-embeddable-frame or record it in workbench.json`);
+        }
+      }
+    };
+    const root = join(checkout, dir);
+    if (existsSync(root)) walk(root);
   }
   for (const vendor of registry.vendored) {
     assert.ok(existsSync(join(checkout, vendor.path)), `${vendor.path}: missing vendored file`);

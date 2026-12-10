@@ -316,7 +316,7 @@ test("controller completion timestamps exclude tool calls/errors; timing restore
     const last = h.entries.at(-1); assert.equal(last.customType, FOOTER_ENTRY); assert.ok(last.data.receivedAt); assert.ok(last.data.sentAt); assert.equal(last.data.runStarted, undefined);
     await h.emit("session_tree"); assert.match(h.widgets.get("pi-egregore:activity").render(160).map(plain).join(" "), /last run/);
     h.entries.length = 0; await h.emit("session_tree");
-    assert.match(h.widgets.get("pi-egregore:activity").render(160).map(plain).join(" "), /󱃝 —.*󱃛 —.*ready/);
+    assert.match(h.widgets.get("pi-egregore:activity").render(160).map(plain).join(" "), /sent —.*reply —.*ready/);
   } finally { await h.close(); }
 });
 

@@ -31,5 +31,7 @@ the helper today; it is exported and tested for whichever editor adopts it.
 ## Tests
 
 ```sh
-node --test personal/at-path-navigation/tests/*.test.ts
+npm run test:personal
+# Or run just this extension's suite:
+node --import jiti/register --test personal/at-path-navigation/tests/*.test.ts
 ```

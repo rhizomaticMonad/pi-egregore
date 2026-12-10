@@ -157,7 +157,7 @@ export function createFooter(tui: TUI, ctx: () => ExtensionContext, state: Egreg
       const box = width;
       width = placeWidth(width);
       const theme = ctx().ui.theme;
-      const icons = state.prefs.icons === "nerd" ? NERD : PLAIN;
+      const icons = (state.layout?.icons ?? state.prefs.icons) === "nerd" ? NERD : PLAIN;
       const branch = data.getGitBranch();
       const path = `${icons.folder} ${shortPath(ctx().cwd)}${branch ? `  ${icons.branch} ${cleanLabel(branch)}` : ""}`;
       const timing = `${icons.clock} ${state.clock.label(now())}`;
@@ -181,7 +181,7 @@ export function createIdentity(ctx: () => ExtensionContext, state: EgregoreState
       width = placeWidth(width);
       const context = ctx(), theme = context.ui.theme;
       const name = cleanLabel(context.sessionManager.getSessionName()?.trim() || "Untitled session");
-      const icon = state.prefs.icons === "nerd" ? "\uf075" : "◆";
+      const icon = (state.layout?.icons ?? state.prefs.icons) === "nerd" ? "\uf075" : "◆";
       return railRows([fitLabel(` ${theme.style(icon, { fg: theme.colors.accent })} ${theme.bold(name)}`, width)], box);
     },
   };
@@ -195,7 +195,7 @@ export function createHeader(ctx: () => ExtensionContext, state: EgregoreState):
       const box = width;
       width = placeWidth(width);
       const theme = ctx().ui.theme;
-      const icon = (state.prefs.icons === "nerd" ? NERD : PLAIN).home;
+      const icon = ((state.layout?.icons ?? state.prefs.icons) === "nerd" ? NERD : PLAIN).home;
       return railRows([truncateToWidth(` ${theme.style(icon + " pi / egregore", { fg: theme.colors.accent })}`, width), ""], box);
     },
   };

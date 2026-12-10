@@ -45,3 +45,17 @@ export function isQuestionSnapshot(value: unknown): value is QuestionSnapshot {
 export function unresolved(q: QuestionProjection): boolean {
   return q.state === 'awaiting' || q.state === 'submitted';
 }
+/** A non-blocking interactive surface announces open/close so peers avoid colliding overlays
+ * and Egregore suppresses idle motion while a focused panel owns the keyboard. */
+export interface InteractionEvent {
+  version: 1;
+  sessionId: string;
+  id: string;
+  active: boolean;
+}
+export function isInteractionEvent(value: unknown): value is InteractionEvent {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const v = value as InteractionEvent;
+  return v.version === 1 && typeof v.sessionId === 'string' && v.sessionId.length > 0 && v.sessionId.length <= 200 &&
+    typeof v.id === 'string' && /^[\w:-]{1,80}$/.test(v.id) && typeof v.active === 'boolean';
+}

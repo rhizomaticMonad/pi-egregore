@@ -34,7 +34,7 @@
   ],
   "owners": [
     { "id": "frame", "path": "packages/pi-frame", "owns": "Passive drawing and presentation primitives. No application state, input, layout or persistence." },
-    { "id": "contracts", "path": "packages/pi-agent-contracts", "owns": "Versioned data-only dock, posted-question, attention and copy protocols. No renderer, state owner or timer." },
+    { "id": "contracts", "path": "packages/pi-agent-contracts", "owns": "Versioned data-only dock, posted-question, attention, copy and thought protocols. No renderer, state owner or timer." },
     { "id": "egregore", "path": "extensions/pi-egregore", "owns": "Composer, host chrome, dock host, transcript adapters, native adapters and /egregore appearance transaction." },
     { "id": "tasks", "path": "extensions/pi-tasks", "owns": "The tasks tool, plans, branch-local task state, /tasks browser and the independent fallback dock." },
     { "id": "ask", "path": "packages/pi-ask", "owns": "consult, question_queue, answer semantics, temporary input, posted-question state and question transcript cards." },
@@ -76,7 +76,7 @@
     { "id": "context.dashboard", "owner": "context", "placement": "panel", "mount": "personal/context/dashboard.ts", "fallback": "token notification" },
     { "id": "diff.viewer", "owner": "pi-diff", "placement": "panel", "mount": "personal/pi-diff/viewer.ts", "fallback": "command notification", "test": "personal/pi-diff/viewer.test.ts" },
     { "id": "portal.roster", "owner": "portal", "placement": "panel", "mount": "personal/portal/surface.ts", "fallback": "command notification" },
-    { "id": "recall.ghost", "owner": "recall", "placement": "dock", "mount": "personal/recall/ghost.ts", "fallback": "the prompt is placed in the editor immediately" }
+    { "id": "recall.ghost", "owner": "recall", "placement": "dock", "mount": "personal/recall/ghost.ts", "fallback": "the prompt is placed in the editor immediately", "settings": ["pi-composer.json"] }
   ],
   "tools": [
     { "name": "tasks", "owner": "tasks", "registrar": "extensions/pi-tasks/index.ts", "renderer": "extensions/pi-tasks/transcript.ts", "shell": "self", "fallback": "native" },
@@ -84,10 +84,10 @@
     { "name": "ask_user_question", "owner": "ask", "registrar": "packages/pi-ask/extensions/questions.ts", "renderer": "packages/pi-ask/extensions/ask-user-question/question-history.ts", "shell": "self", "fallback": "native", "hidden": true },
     { "name": "ask_questions", "owner": "ask", "registrar": "packages/pi-ask/extensions/questions.ts", "renderer": "packages/pi-ask/extensions/ask-user-question/question-history.ts", "shell": "self", "fallback": "native", "hidden": true },
     { "name": "question_queue", "owner": "ask", "registrar": "packages/pi-ask/extensions/ask-user-question/posted.ts", "renderer": "packages/pi-ask/extensions/ask-user-question/posted-ui.ts", "shell": "self", "fallback": "native" },
-    { "name": "plan_read", "owner": "plan-ledger", "registrar": "personal/plan-ledger/tools.ts", "renderer": "personal/plan-ledger/render.ts", "shell": "custom", "fallback": "native" },
-    { "name": "plan_append", "owner": "plan-ledger", "registrar": "personal/plan-ledger/tools.ts", "renderer": "personal/plan-ledger/render.ts", "shell": "custom", "fallback": "native" },
-    { "name": "plan_step", "owner": "plan-ledger", "registrar": "personal/plan-ledger/tools.ts", "renderer": "personal/plan-ledger/render.ts", "shell": "custom", "fallback": "native" },
-    { "name": "plan_propose", "owner": "plan-ledger", "registrar": "personal/plan-ledger/tools.ts", "renderer": "personal/plan-ledger/render.ts", "shell": "custom", "fallback": "native" },
+    { "name": "plan_read", "owner": "plan-ledger", "registrar": "personal/plan-ledger/tools.ts", "renderer": "personal/plan-ledger/render.ts", "shell": "self", "fallback": "native" },
+    { "name": "plan_append", "owner": "plan-ledger", "registrar": "personal/plan-ledger/tools.ts", "renderer": "personal/plan-ledger/render.ts", "shell": "self", "fallback": "native" },
+    { "name": "plan_step", "owner": "plan-ledger", "registrar": "personal/plan-ledger/tools.ts", "renderer": "personal/plan-ledger/render.ts", "shell": "self", "fallback": "native" },
+    { "name": "plan_propose", "owner": "plan-ledger", "registrar": "personal/plan-ledger/tools.ts", "renderer": "personal/plan-ledger/render.ts", "shell": "self", "fallback": "native" },
     { "name": "text_me", "owner": "text-me", "registrar": "personal/text-me/index.ts", "renderer": "native", "shell": "native", "fallback": "native", "reason": "Sending is operational; the default Pi tool card carries the arguments and result without a competing visual grammar." }
   ],
   "decoratedTools": [
@@ -130,15 +130,22 @@
     { "id": "startup-resources", "owner": "egregore", "source": "extensions/pi-egregore/native/startup-resources.ts", "fallback": "Pi's native loaded-resource listing", "canary": "extensions/pi-egregore/tests/startup-resources.test.mjs" }
   ],
   "previews": [
+    { "id": "aside", "source": "ops/dev/preview/aside.ts", "surface": "egregore.aside" },
     { "id": "ask", "source": "ops/dev/preview/ask.ts", "surface": "ask.consult" },
+    { "id": "ask-history", "source": "ops/dev/preview/ask-history.ts", "surface": "ask.events" },
     { "id": "ask-posted", "source": "ops/dev/preview/ask-posted.ts", "surface": "ask.posted" },
     { "id": "diff", "source": "ops/dev/preview/diff.ts", "surface": "diff.viewer" },
+    { "id": "plan", "source": "ops/dev/preview/plan.ts", "surface": "plan.review" },
     { "id": "portal", "source": "ops/dev/preview/portal.ts", "surface": "portal.roster" },
+    { "id": "recall", "source": "ops/dev/preview/recall.ts", "surface": "recall.ghost" },
+    { "id": "tasks", "source": "ops/dev/preview/tasks.ts", "surface": "tasks.panel" },
     { "id": "tool-rail", "source": "ops/dev/preview/tool-rail.ts", "surface": "tasks.tool" }
   ],
   "vendored": [
-    { "path": "personal/plan-ledger/frame.ts", "source": "packages/pi-frame/primitives.js", "reason": "The personal package loads outside the suite package resolution root. The copy must track the shared grammar and is audited by personal/plan-ledger/test/frame.test.ts." },
     { "path": "lib/frame.ts", "source": "packages/pi-frame", "reason": "Reload-safe loader: resolves the installed frame package by root and loads its current files by URL, because a cached export map can outlive /reload. Exports the union the suite uses; audited by extensions/pi-egregore/tests/frame-loader.test.mjs." },
-    { "path": "packages/pi-ask/extensions/ask-user-question/frame.ts", "source": "packages/pi-frame", "reason": "Package-local copy of the same reload-safe loader so Ask installs alone; exports only the subset Ask draws with. Audited by packages/pi-ask/test/question-surface.test.ts." }
+    { "path": "packages/pi-ask/extensions/ask-user-question/frame.ts", "source": "packages/pi-frame", "reason": "Package-local copy of the same reload-safe loader so Ask installs alone; exports only the subset Ask draws with. Audited by packages/pi-ask/test/question-surface.test.ts." },
+    { "path": "personal/plan-ledger/frame.ts", "source": "packages/pi-frame", "reason": "Package-local reload-safe loader backed directly by pi-embeddable-frame, plus Plan Ledger's external-clock frame controller. Audited by personal/plan-ledger/test/frame.test.ts." },
+    { "path": "personal/pi-diff/frame.ts", "source": "packages/pi-frame", "reason": "Reload-safe loader for pi-embeddable-frame with a heavy-rule fallback when loaded standalone." },
+    { "path": "personal/portal/frame.ts", "source": "packages/pi-frame", "reason": "Reload-safe loader for pi-embeddable-frame delegating to frameRows({ paintBorder }) for the energy gyre." }
   ]
 }

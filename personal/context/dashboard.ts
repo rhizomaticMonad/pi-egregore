@@ -1,3 +1,6 @@
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import {
   matchesKey,
@@ -10,16 +13,22 @@ import {
   type KeybindingsManager,
   type TUI,
 } from "@earendil-works/pi-tui";
-import { frameRows } from "../../lib/frame.ts";
+import { rememberFrameCopy } from "pi-agent-contracts/copy";
 import { categoryPalette, MeterState, meterWhite, type MeterPalette } from "./meter.ts";
 import type { ContextCategory, ContextSnapshot } from "./model.ts";
+
+const frameDir = dirname(createRequire(import.meta.url).resolve("pi-embeddable-frame"));
+const { framePlacement, frameRows, hintBar, placeWidth, railRows } = await import(
+  pathToFileURL(join(frameDir, "primitives.js")).href
+) as typeof import("pi-embeddable-frame/primitives");
+const PANEL = framePlacement("panel");
 
 type Page = "context" | "sources" | "session" | "compaction";
 const PAGES: Page[] = ["context", "sources", "session", "compaction"];
 const PAGE_LABELS: Record<Page, string> = { context: "Context", sources: "Sources", session: "Session", compaction: "Compaction" };
 
-/** Frames per second while widths/focus move, and for the settled twinkle. */
-const MOTION_MS = 33, TWINKLE_MS = 120;
+/** Smooth settling cadence while bar widths or focus move; stops cleanly once settled (Law 9). */
+const MOTION_MS = 33;
 
 export function formatTokens(value: number): string {
   const amount = Math.max(0, Math.round(value));
@@ -45,9 +54,9 @@ function padded(text: string, width: number): string {
   return clipped + " ".repeat(Math.max(0, width - visibleWidth(clipped)));
 }
 
-/** Overlay height that leaves Pi's header/footer visible around the dashboard. */
+/** Overlay height within Frame's panel budget (phone and desktop safe). */
 export function dashboardHeight(terminalRows: number): number {
-  return Math.max(10, Math.min(42, terminalRows - 4));
+  return Math.max(10, Math.min(42, PANEL.rows(terminalRows) + 2));
 }
 
 export class ContextDashboard implements Component {
@@ -61,6 +70,7 @@ export class ContextDashboard implements Component {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private last = Date.now();
   private disposed = false;
+  private copyRevision = 0;
   private colors = new Map<string, Color>();
   private palette: MeterPalette;
 
@@ -113,14 +123,17 @@ export class ContextDashboard implements Component {
     this.meter.model.focus = this.page === "context" && this.focused ? this.categories[this.selected]?.id ?? null : null;
   }
 
-  /** Work-driven motion at full rate, then a slow twinkle while the dashboard is open. */
+  /** Work-driven motion while bar widths or focus settle; stops once still (no idle loop). */
   private schedule(): void {
     if (this.disposed) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
     const now = Date.now();
     const moving = this.meter.step((now - this.last) / 1000);
     this.last = now;
     this.tui.requestRender();
-    this.timer = setTimeout(() => this.schedule(), moving ? MOTION_MS : TWINKLE_MS);
+    if (!moving) return;
+    this.timer = setTimeout(() => this.schedule(), MOTION_MS);
     (this.timer as { unref?: () => void }).unref?.();
   }
 
@@ -153,34 +166,46 @@ export class ContextDashboard implements Component {
     else if (matchesKey(data, "home")) this.scroll = 0;
     else return;
     this.syncFocus();
-    this.tui.requestRender();
+    this.last = Date.now();
+    this.schedule();
   }
 
   render(width: number): string[] {
+    const box = Math.max(0, Math.floor(width));
+    const cells = placeWidth(box);
     const height = dashboardHeight(this.tui.terminal.rows);
-    const framed = width >= 24;
-    const inner = Math.max(1, framed ? width - 4 : width);
+    const framed = cells >= 24;
+    const inset = cells >= 32 ? 1 : 0;
+    const inner = Math.max(1, framed ? cells - 2 - 2 * inset : cells);
     const bodyHeight = Math.max(1, framed ? height - 2 : height);
     const body = this.body(inner, bodyHeight).slice(0, bodyHeight).map(line => padded(line, inner));
     while (body.length < bodyHeight) body.push(" ".repeat(inner));
-    if (!framed) return body;
+    if (!framed) return railRows(body, box);
     const t = this.theme;
     const model = `${this.snapshot.model.id}${this.snapshot.model.thinkingLevel ? ` · ${this.snapshot.model.thinkingLevel}` : ""}`;
     const session = this.snapshot.sessionName || "";
-    return frameRows({
+    const rightHint = cells >= 60 ? hintBar([
+      { key: "↑↓", label: this.page === "context" ? "source" : "scroll", priority: 2 },
+      { key: "←→", label: "page", priority: 1 },
+      { key: "r", label: "refresh", priority: 3 },
+      { key: "q", label: "close", pin: true },
+    ], Math.max(10, Math.floor(cells * 0.48))) : "";
+    const rendered = railRows(frameRows({
       theme: t,
-      width,
+      width: cells,
       rows: body,
-      inset: 1,
+      inset,
+      weight: "heavy",
       color: this.accent,
       corners: {
-        topLeft: t.fg("accent", t.bold(" Context ")),
-        ...(session && width >= 70 ? { topCenter: t.fg("muted", ` ${truncateToWidth(oneLine(session), Math.max(8, Math.floor(width / 4)), "…")} `) } : {}),
-        topRight: t.fg("muted", ` ${truncateToWidth(oneLine(model), Math.max(8, Math.floor(width / 3)), "…")} `),
-        bottomLeft: ` ${this.tabs(width)} `,
-        ...(width >= 76 ? { bottomRight: t.fg("dim", ` ${this.page === "context" ? "↑↓ source" : "↑↓ scroll"} · ←→ page · r refresh · q close `) } : {}),
+        topLeft: t.fg("accent", t.bold("Context")),
+        ...(session && cells >= 70 ? { topCenter: t.fg("muted", truncateToWidth(oneLine(session), Math.max(8, Math.floor(cells / 4)), "…")) } : {}),
+        topRight: t.fg("muted", truncateToWidth(oneLine(model), Math.max(8, Math.floor(cells / 3)), "…")),
+        bottomLeft: this.tabs(cells),
+        ...(rightHint ? { bottomRight: t.fg("dim", rightHint) } : {}),
       },
-    });
+    }), box);
+    return rememberFrameCopy(this, "context:dashboard", box, rendered, ++this.copyRevision, { inset, rail: 1 });
   }
 
   private tabs(width: number): string {
@@ -209,7 +234,7 @@ export class ContextDashboard implements Component {
     const s = this.snapshot;
     const meterRows = height >= 22 ? 7 : height >= 16 ? 5 : 3;
     const stat = (value: string, label: string) => `${t.bold(value)} ${t.fg("muted", label)}`;
-    const sep = t.fg("dim", "   ·   ");
+    const sep = t.fg("dim", " · ");
     const headline = [
       stat(formatTokens(s.usedTokens), `used of ${formatTokens(s.model.contextWindow)}`),
       stat(formatTokens(s.usableFreeTokens), "free"),

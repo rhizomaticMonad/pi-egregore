@@ -8,6 +8,7 @@
  * side-by-side pane.
  */
 
+import { rememberFrameCopy } from "pi-agent-contracts/copy";
 import { frameRows } from "./frame.ts";
 import { decodeKey, isChar } from "./keys.ts";
 import { targetFor, type PortalSnapshot, type PortalTarget } from "./model.ts";
@@ -112,6 +113,8 @@ export class PortalSurface {
 	private controller: AbortController | undefined;
 	private focusController: AbortController | undefined;
 	private timer: ReturnType<typeof setInterval> | undefined;
+	private rowTargets = new Map<number, string>();
+	private copyRevision = 0;
 
 	constructor(private readonly options: PortalSurfaceOptions) {}
 
@@ -145,6 +148,26 @@ export class PortalSurface {
 		this.controller?.abort();
 		this.focusController?.abort();
 		this.options.close(result);
+	}
+
+	handleMouse(event: { type?: string; button?: string; wheelDelta?: number; y?: number }): { handled: boolean } | undefined {
+		if (this.busy || this.closed) return undefined;
+		if (event.type === "wheel" && event.wheelDelta) {
+			this.move(event.wheelDelta < 0 ? -1 : 1);
+			this.options.requestRender();
+			return { handled: true };
+		}
+		if (event.button === "left" && (event.type === "press" || event.type === "click") && typeof event.y === "number") {
+			const blockId = this.rowTargets.get(event.y);
+			if (blockId) {
+				this.selectedBlockId = blockId;
+				this.inlineError = undefined;
+				if (event.type === "click") void this.portalSelected();
+				else this.options.requestRender();
+				return { handled: true };
+			}
+		}
+		return undefined;
 	}
 
 	private visibleTargets(): PortalTarget[] {
@@ -510,7 +533,14 @@ export class PortalSurface {
 		const selectedLine = entries.findIndex((entry) => entry.targetId === this.selectedBlockId);
 		let start = 0;
 		if (entries.length > available) start = Math.max(0, Math.min(entries.length - available, selectedLine - Math.floor(available / 2)));
-		const listLines = entries.slice(start, start + available).map((entry) => padToWidth(entry.text, inner));
+		const listEntries = entries.slice(start, start + available);
+		this.rowTargets = new Map();
+		const firstRowY = 1 + (filterLine ? 1 : 0);
+		for (let i = 0; i < listEntries.length; i++) {
+			const targetId = listEntries[i]?.targetId;
+			if (targetId) this.rowTargets.set(firstRowY + i, targetId);
+		}
+		const listLines = listEntries.map((entry) => padToWidth(entry.text, inner));
 		const lines = filterLine ? [filterLine, ...listLines] : listLines;
 		if (this.inlineError) lines.push(padToWidth(this.fg("error", ` ${fitLabel(this.inlineError, Math.max(0, inner - 1))}`), inner));
 		const selectedIndex = visible.findIndex((target) => target.blockId === this.selectedBlockId);
@@ -525,7 +555,7 @@ export class PortalSurface {
 				: this.loading
 					? ["Refreshing…"]
 					: compact
-						? ["↑↓", "↵", expanded ? "space close" : "space detail", "/", this.query ? "Esc clear" : "esc"]
+						? ["↑↓", "↵", expanded ? "space close" : "space detail", "/", this.query ? "Esc clear" : "Esc"]
 						: [
 								"↑↓ move",
 								selected?.isCurrent ? "↵ stay" : "↵ jump",
@@ -598,6 +628,7 @@ export class PortalSurface {
 				bottomRight: body.scrolling ? this.fg("muted", ` ${body.position} `) : "",
 			});
 		}
-		return lines.map((line) => " ".repeat(left) + line + " ".repeat(Math.max(0, terminalWidth - left - visibleWidth(line))));
+		const padded = lines.map((line) => " ".repeat(left) + line + " ".repeat(Math.max(0, terminalWidth - left - visibleWidth(line))));
+		return rememberFrameCopy(this, "portal:roster", terminalWidth, padded, ++this.copyRevision, { inset: 1, rail: left });
 	}
 }

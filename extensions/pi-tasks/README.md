@@ -46,7 +46,7 @@ Click a row, or press Pi's expand key, to see the full checklist with notes and 
 | `/tasks add <task>` | Add a task to the current plan |
 | `/tasks history` | Browse earlier plans |
 
-Everything else lives in the panel's keys (press `?` there): switch to a plan (`S`), rename (`T`), archive (`X`), restore (`R`), clear (`C`), turn Tasks off (`O`). For keyboards and scripts, `/tasks use`, `archive`, `restore`, `rename`, `clear`, `hide`, `unhide`, `on` and `off` still work when typed.
+Everything else lives in the panel's keys (press `?` there): switch to a plan (`S`), rename (`T`), archive (`X`), restore (`R`), clear (`C`), turn Tasks off (`O`). For keyboards and scripts, `/tasks` tab-completes all subcommands (`new`, `add`, `history`, `use`, `archive`, `restore`, `rename`, `clear`, `hide`, `unhide`, `on`, `off`).
 
 ### Inspect history without changing current work
 
@@ -54,7 +54,7 @@ Everything else lives in the panel's keys (press `?` there): switch to a plan (`
 
 ## Panel keys
 
-- **Up/Down** choose a row; **Enter** opens a task's details or answers the selected question.
+- **Up/Down** (or mouse wheel / left-click) choose a row; **Enter** opens a task's details or answers the selected question.
 - **E** edit a task, **A** add, **N** new plan, **F** show finished and dropped work.
 - **H** plan library, **S** make a plan current, **R** restore an archived plan.
 - **T** rename, **X** archive, **C** clear (asks first), **O** turn Tasks off.

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { computeFileDiff } from "./diff.ts";
+import { fallbackFrame } from "./frame.ts";
 import { DiffViewer, sessionWorkbench, type ViewerFile, type WorkbenchData } from "./viewer.ts";
 
 const WIDTHS = [48, 60, 76, 96];
@@ -406,4 +407,44 @@ test("the keyboard stages a file, stages a hunk and commits through the owner", 
   surface.handleInput(" ");
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.ok(calls.some((call) => call.startsWith("stage hunk /repo/src/changed.ts:")), calls.join(", "));
+});
+
+test("commit compose renders its editor visibly and passes theme into frame borders", async () => {
+  const { data } = repoData();
+  data.ops = {
+    async stageFile() { return { ok: true, command: "git add", stdout: "", stderr: "", code: 0 }; },
+    async unstageFile() { return { ok: true, command: "git reset", stdout: "", stderr: "", code: 0 }; },
+    async stageHunk() { return { ok: true, command: "git apply", stdout: "", stderr: "", code: 0 }; },
+    async unstageHunk() { return { ok: true, command: "git apply", stdout: "", stderr: "", code: 0 }; },
+    async commit() { return { ok: true, command: "git commit", stdout: "", stderr: "", code: 0 }; },
+    async stashCreate() { return { ok: true, command: "git stash", stdout: "", stderr: "", code: 0 }; },
+    async stashApply() { return { ok: true, command: "git stash", stdout: "", stderr: "", code: 0 }; },
+    async stashDrop() { return { ok: true, command: "git stash", stdout: "", stderr: "", code: 0 }; },
+    async discard() { return { ok: true, command: "git restore", stdout: "", stderr: "", code: 0 }; },
+    async checkout() { return { ok: true, command: "git switch", stdout: "", stderr: "", code: 0 }; },
+    async createBranch() { return { ok: true, command: "git switch -c", stdout: "", stderr: "", code: 0 }; },
+    async deleteBranch() { return { ok: true, command: "git branch -d", stdout: "", stderr: "", code: 0 }; },
+    async undoCommit() { return { ok: true, command: "git reset", stdout: "", stderr: "", code: 0 }; },
+  };
+  let sawTheme = false;
+  const surface = new DiffViewer({
+    tui: { terminal: { rows: 30 }, requestRender() {} } as any,
+    theme: sgrTheme(),
+    keybindings: { matches: () => false } as any,
+    frameRows: (options) => {
+      if (options.theme) sawTheme = true;
+      return fallbackFrame(options);
+    },
+    data,
+    send() {},
+    done() {},
+  });
+  await tick();
+  surface.handleInput("C");
+  surface.handleInput("feat: phone ready");
+  const text = plain(surface.render(100));
+  assert.equal(sawTheme, true, "frame calls receive theme so focused borders actually paint");
+  assert.match(text, /Commit · 1 staged/);
+  assert.match(text, /type the commit message/);
+  assert.match(text, /feat: phone ready/);
 });

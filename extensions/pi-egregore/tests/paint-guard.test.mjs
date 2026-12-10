@@ -30,7 +30,7 @@ for (const Renderer of [TuiMainScreen, TuiAltScreen]) test(`${Renderer.name}: fi
     assert.ok(writes[0].startsWith("\x1b[?2026h\x1b[?25l"));
     assert.equal(writes.length, 1, "ordinary repaint and cursor restore are one write");
     assert.ok(writes[0].endsWith("\x1b[?2026l"));
-    assert.match(writes.join(""), /jordan/); assert.match(writes.join(""), /Read/);
+    assert.match(writes.join(""), /You/); assert.match(writes.join(""), /Read/);
     assert.match(tui.render(90).map(plain).join("\n"), /file.ts/);
     cleanup(); assert.equal(tui.doRender, original);
   } finally { cleanup(); blocks.dispose(); messages.dispose(); tui.stop(); }

@@ -1012,9 +1012,10 @@ export class DiffViewer {
     );
 
     let extras: string[] = [];
-    if (this.compose?.kind === "note") extras = [this.composeLabel(), ...this.editor.render(width)];
-    else if (this.compose?.kind === "send") {
+    if (this.compose?.kind === "send") {
       extras = [this.composeLabel(), ...this.sendNotes(width), ...this.editor.render(width)];
+    } else if (this.compose) {
+      extras = [this.composeLabel(), ...this.editor.render(width)];
     }
 
     const ledgerH = this.ledgerOpen ? clamp(Math.floor(rows * 0.28), 5, 10) : 0;
@@ -1067,6 +1068,7 @@ export class DiffViewer {
       const content = this.paneRows(pane, rows, width - 4);
       const focused = this.pane === pane;
       const frame = this.frame({
+        theme: this.theme,
         width,
         rows: content,
         corners: {
@@ -1077,6 +1079,7 @@ export class DiffViewer {
         color: focused ? this.theme.colors.borderAccent : this.theme.colors.borderMuted,
         textColor: this.theme.colors.muted,
         minWidth: 14,
+        weight: focused ? "heavy" : "light",
       });
       rects.push({ pane, x: 0, y, width, height: frame.length, rows, rowsTop: y + 1 });
       lines.push(...frame);
@@ -1116,6 +1119,7 @@ export class DiffViewer {
     const focused = this.pane === "diff";
     const label = truncateToWidth(this.view.label, Math.max(4, width - 24));
     const frame = this.frame({
+      theme: this.theme,
       width,
       rows: railRows,
       corners: {
@@ -1261,6 +1265,7 @@ export class DiffViewer {
     const rows = this.ledgerLines(interior, width - 4);
     const focused = this.ledgerFocus;
     const frame = this.frame({
+      theme: this.theme,
       width,
       rows,
       corners: {

@@ -20,8 +20,8 @@ tools it does not own, so another extension's override survives.
 
 ## Load it
 
-From the suite root, `npm ci` (this links the `pi-agent-contracts` workspace
-package), then in a scratch directory:
+From the suite root, `npm ci` (this links the `pi-agent-contracts` and
+`pi-embeddable-frame` workspace packages), then in a scratch directory:
 
 ```sh
 PI_CODING_AGENT_DIR=$(mktemp -d) pi install ./examples/minimal-plan-dock

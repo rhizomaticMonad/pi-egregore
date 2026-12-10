@@ -63,9 +63,9 @@ export function transcriptPreview(theme: Theme, width: number, style: Transcript
     const userSent = style.chat.showSent ? sentLabel("9:41 AM") : "";
     const assistantSent = style.chat.showSent ? sentLabel("9:42 AM") : "";
     const userRows = frameRows({ theme, width, rows: messageBodyRows(["  Sample user message"], density), color: user,
-      corners: { topLeft: theme.style(" jordan ", { fg: user, bold: true }), [style.chat.sentPosition]: styledSentLabel(theme, style.chat.showSent ? "9:41 AM" : "", user, "user") },
+      corners: { topLeft: theme.style(" You ", { fg: user, bold: true }), [style.chat.sentPosition]: styledSentLabel(theme, style.chat.showSent ? "9:41 AM" : "", user, "user") },
       surface: (text, cells) => composerSurface(theme, text, cells) });
-    add(userRows, [{ id: "chatIdentity", text: " jordan ", y: 0, affected: false }, { id: "chatSent", text: userSent, y: userRows.length - 1 }], "chatFrame");
+    add(userRows, [{ id: "chatIdentity", text: " You ", y: 0, affected: false }, { id: "chatSent", text: userSent, y: userRows.length - 1 }], "chatFrame");
     const assistantRows = frameRows({ theme, width, rows: messageBodyRows(["  Sample assistant reply"], density), color: assistant,
       corners: { topLeft: assistantIdentity(theme, " Assistant ", assistant, style),
         [style.chat.sentPosition]: styledSentLabel(theme, style.chat.showSent ? "9:42 AM" : "", assistant, "matched") },

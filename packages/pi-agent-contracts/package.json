@@ -2,8 +2,14 @@
   "name": "pi-agent-contracts",
   "version": "0.1.0",
   "private": true,
-  "description": "Data-only cross-component contracts for Pi agent extensions: dock, posted-question and semantic copy protocols",
+  "description": "Data-only cross-component contracts for Pi agent extensions: dock, posted-question, attention, semantic copy, and thought protocols",
+  "author": "Jordan (rhizomaticMonad)",
   "license": "MIT",
+  "keywords": ["pi-package", "pi", "contracts", "agent", "tui"],
+  "homepage": "https://github.com/rhizomaticMonad/pi-egregore/tree/main/packages/pi-agent-contracts#readme",
+  "bugs": {
+    "url": "https://github.com/rhizomaticMonad/pi-egregore/issues"
+  },
   "type": "module",
   "repository": {
     "type": "git",
@@ -34,12 +40,12 @@
       "types": "./src/copy.ts",
       "default": "./src/copy.ts"
     },
-    "./attention": {
-      "types": "./src/attention.ts",
-      "default": "./src/attention.ts"
+    "./thought": {
+      "types": "./src/thought.ts",
+      "default": "./src/thought.ts"
     }
   },
-  "files": ["src", "README.md"],
+  "files": ["src", "README.md", "LICENSE"],
   "pi": { "extensions": [] },
   "peerDependencies": {
     "@earendil-works/pi-tui": "*"

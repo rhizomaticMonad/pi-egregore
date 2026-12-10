@@ -17,6 +17,12 @@ export function framePresentationDefaults() {
     progressSweep: true, textEffect: "none", positions: { title: "topLeft", summary: "topRight", hint: "bottomRight" },
     states: { blocked: { borderColor: "warning" }, error: { borderColor: "error" } } };
 }
+export function validateFramePresentation(value) {
+  const raw = object(value);
+  const hasVersion = Object.hasOwn(raw, "version") && raw.version !== undefined;
+  const unsupportedVersion = hasVersion && raw.version !== 1;
+  return { ok: !unsupportedVersion, unsupportedVersion, presentation: readFramePresentation(value) };
+}
 export function readFramePresentation(value) {
   const raw = object(value), out = framePresentationDefaults();
   if (raw.version !== 1) return out;
@@ -100,7 +106,8 @@ export function presentationRows({ theme, width, rows, title = "", summary = "",
     corners[position] = (corners[position] ?? "") + label;
   }
   const content = rows.map(row => typeof row === "string" ? ink(row, style.textColor, false) :
-    ink(row.text, row.role === "error" ? "error" : row.role === "warning" ? "warning" : row.role === "muted" ? "muted" : row.role === "active" ? style.activeColor : style.textColor,
+    ink(row.text, row.role === "error" ? "error" : row.role === "warning" ? "warning" : row.role === "success" ? "success"
+      : row.role === "accent" ? "accent" : row.role === "muted" ? "muted" : row.role === "active" ? style.activeColor : style.textColor,
       row.role === "active" && p.activeBold, row.role === "active" && ["active", "both"].includes(p.textEffect)));
   return frameRows({ theme, width, rows: content, corners, color: resolve(theme, style.borderColor), inset, surface, weight,
     motion: { active: !!frame?.active, now: frame?.elapsed ?? 0, accent: highlight, periodMs: p.periodMs,

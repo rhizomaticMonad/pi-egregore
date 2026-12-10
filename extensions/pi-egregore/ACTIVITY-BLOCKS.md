@@ -4,7 +4,7 @@ Available in Composer after a fresh Pi process. Rendering uses no classifier, ne
 
 ## Collapsed: one row per call
 
-A collapsed call is a single row on a left rail: status marker, tool name, target, and a quiet detail at the right edge. Adjacent calls share the rail and read as one block, with a blank line before and after the run. Assistant turns that draw no rows (tool calls only, for example) don't break a run; a visible thinking frame does. Tasks, Consult and the question tools declare `renderShell: "self"` and draw that rail themselves for a native Pi host, so Egregore hands them the whole box and returns their rows untouched — collapsed and expanded alike, with Pi's own blank row above a self-drawn tool replaced by the run's edge spacing. Narrowing and railing them here as well moved their rail one column off the run; doing it only after a click made the card jump a column and gain a blank row while showing nothing new.
+A collapsed call is a single row on a left rail: status marker, tool name, target, and a quiet detail at the right edge. Adjacent calls share the rail and read as one block, with a blank line before and after the run. Assistant turns that draw no rows (tool calls only, for example) don't break a run; a visible thinking frame does. Tasks, Consult, the question tools, and Plan Ledger (`plan_read`, `plan_append`, `plan_step`, `plan_propose`) declare `renderShell: "self"` and draw that rail themselves for a native Pi host, so Egregore hands them the whole box and returns their rows untouched — collapsed and expanded alike, with Pi's own blank row above a self-drawn tool replaced by the run's edge spacing. Narrowing and railing them here as well moved their rail one column off the run; doing it only after a click made the card jump a column and gain a blank row while showing nothing new.
 
 ```
 ┃ ✓ Read     extensions/pi-tasks/typography.ts          22 lines
@@ -40,7 +40,8 @@ Click a collapsed row to expand it into a framed card. Click the card heading to
 - A bounded parser preserves numeric source lexemes and duplicate keys. It does not round large IDs, assign input keys onto objects, or evaluate anything.
 - Codemode drops **only** its exact first separate native `Script completed/failed / Wall time / Output` block from readable output. Duration is retained. A matching-looking prefix embedded in a script's own text stays visible.
 - Codemode shows **Script · submitted** before **Recorded calls** and results. Submitted source is not proof that every line ran. Compact action rows use recorded calls only, prioritizing failed, cancelled and running calls before routine calls; the selected subset keeps execution order. Each action is one terminal row, shortened with `…` when necessary. Expand to inspect full targets and commands. Missing call metadata never causes source parsing or invented actions.
-- Child calls retain their separate state, available error text, duration and reported cost. Successful child text is neutral, with a colored status symbol; entire rows no longer glow green.- Other tool inputs follow results. Targets already shown in the header and requested edits already represented by a supplied diff are not duplicated; raw arguments remain available.
+- Child calls retain their separate state, available error text, duration and reported cost. Successful child text is neutral, with a colored status symbol; entire rows no longer glow green.
+- Other tool inputs follow results. Targets already shown in the header and requested edits already represented by a supplied diff are not duplicated; raw arguments remain available.
 - Expanded body clicks, modified clicks, drags and wheel events remain available for selection and scrolling, except the small explicit raw/readable link.
 
 ## Raw access
@@ -70,7 +71,7 @@ Structured parsing is limited to 262,144 JavaScript characters, 20,000 values, d
 
 Questions, Tasks, images/non-text results, embedded terminal graphics, hidden components, widths below 24 columns, custom self-rendering tools, and unknown tools with custom renderers retain native rendering. Known file/search-tool renderer identities distinguish built-ins from custom overrides. Native Edit's self-shell is deliberately recognized. Shell renderer factories produce per-instance closures, so stable function-identity matching is not available for those; custom self-rendering shell interfaces stay native.
 
-The Pi 1.0 `ToolExecutionComponent` metadata boundary is guarded but is not a supported cross-version metadata API. The adapter never re-registers tools, mutates results, patches global prototypes, or moves transcript children. It restores instance methods on disposal and does not overwrite later decorators.
+The guarded `ToolExecutionComponent` metadata boundary (checked by `tests/host-shapes.test.mjs`) is not a supported cross-version metadata API. The adapter never re-registers tools, mutates results, patches global prototypes, or moves transcript children. It restores instance methods on disposal and does not overwrite later decorators.
 
 Persisted Codemode `details.calls` summaries take precedence over live events. Event-only fallback retains at most 64 children per parent and 1,024 parent records; omissions are explicit. It never invents child result bodies or parses scripts to infer actions.
 

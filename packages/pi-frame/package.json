@@ -2,8 +2,13 @@
   "name": "pi-embeddable-frame",
   "version": "0.1.0",
   "description": "Embeddable terminal frames for Pi components and tool surfaces",
+  "author": "Jordan (rhizomaticMonad)",
   "type": "module",
   "keywords": ["pi-package", "pi", "tui", "frame"],
+  "homepage": "https://github.com/rhizomaticMonad/pi-egregore/tree/main/packages/pi-frame#readme",
+  "bugs": {
+    "url": "https://github.com/rhizomaticMonad/pi-egregore/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rhizomaticMonad/pi-egregore.git",

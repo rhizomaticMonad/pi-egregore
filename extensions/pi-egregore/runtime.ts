@@ -11,7 +11,8 @@ import { dressComposerEditor, isEditorComponent } from "./composer-editor.ts";
 import { createFooter, createHeader, ComposerEditor } from "./ui.ts";
 import { createDock } from "./dock.ts";
 import { DOCK, isSnapshot, type DockSnapshot } from "pi-agent-contracts/dock";
-import { POSTED } from "pi-agent-contracts/posted";
+import { POSTED, isInteractionEvent } from "pi-agent-contracts/posted";
+import { THOUGHT, isThoughtContext, readThoughtEnv, thoughtBadge, type ThoughtContext } from "pi-agent-contracts/thought";
 import { ThemeLease } from "./composer-theme.ts";
 import { registerRecaps } from "./recaps.ts";
 import { registerEgregoreAppearance } from "./footer.ts";
@@ -38,8 +39,8 @@ export default function egregore(pi: ExtensionAPI) {
   };
   let context: ExtensionContext | undefined;
   const passiveDialogs = new Set<string>(), promptPauses: boolean[] = [];
-  pi.events.on(POSTED.interaction, (event: any) => {
-    if (event?.version !== 1 || event.sessionId !== context?.sessionManager.getSessionId() || !["pi-tasks:browser", "pi-ask:posted"].includes(event.id) || typeof event.active !== "boolean") return;
+  pi.events.on(POSTED.interaction, (event: unknown) => {
+    if (!isInteractionEvent(event) || event.sessionId !== context?.sessionManager.getSessionId()) return;
     if (event.active) passiveDialogs.add(event.id); else passiveDialogs.delete(event.id);
     // Ask's sheet takes the composer's place, so Egregore's dock moves below it like a consult's.
     if (event.id === "pi-ask:posted") { state.postedAskOpen = event.active; if (installed && context) mountEgregore(context); }
@@ -152,6 +153,19 @@ export default function egregore(pi: ExtensionAPI) {
     pi.events.emit(DOCK.host, { version: 1, sessionId: context.sessionManager.getSessionId(), available: installed });
   }
   pi.events.on(DOCK.probe, () => announce());
+  let thoughtContext: ThoughtContext | undefined = readThoughtEnv();
+  const applyThought = (next: ThoughtContext) => {
+    thoughtContext = next;
+    if (next.day) state.chronomancerDay = next.day;
+    if (!pi.getSessionName()) pi.setSessionName(thoughtBadge(next));
+    wake();
+  };
+  pi.events.on(THOUGHT.probe, () => {
+    if (thoughtContext) pi.events.emit(THOUGHT.context, thoughtContext);
+  });
+  pi.events.on(THOUGHT.context, (value) => {
+    if (isThoughtContext(value)) applyThought(value);
+  });
   pi.events.on("pi-chronomancer:mode", (value) => {
     const v = value as { version?: number; active?: boolean; day?: string; sessionId?: string } | undefined;
     if (!context || v?.version !== 1 || v.sessionId !== context.sessionManager.getSessionId()) return;

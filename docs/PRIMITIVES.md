@@ -2,9 +2,10 @@
 
 How to build a Tasks or Ask plugin against this suite without copying it. These
 are the interfaces between independently loaded extensions; implementation
-stays with its owner. Source of truth for the shared types is the
-`pi-agent-contracts` package, imported as `pi-agent-contracts/dock` and
-`pi-agent-contracts/posted`.
+stays with its owner. Source of truth for the shared types is the `pi-agent-contracts` package,
+imported as `pi-agent-contracts/dock`, `pi-agent-contracts/posted`,
+`pi-agent-contracts/attention`, `pi-agent-contracts/copy`, and
+`pi-agent-contracts/thought`.
 
 A worked example is `examples/minimal-plan-dock`: one tool, one session entry,
 one tool renderer, one validated snapshot, ~150 lines.
@@ -30,12 +31,10 @@ that renders provider rows; Frame owns drawing primitives only.
 
 | Tool | Mode | Parameters | Result `details` |
 | --- | --- | --- | --- |
-| `consult` | pauses for one to four answers; one question opens a focused form, several open a sequential form with Review | `{ questions: Array<{ question: string; label?: string; details?: string; options?: Option[]; multiSelect?: boolean }> }` (1–4) | `AskUserQuestionResultDetails` for one question, `BatchQuestionResultDetails` for several |
+| `consult` | pauses for one to four answers; one question opens a focused form, several open a sequential form with Review | `{ questions: Array<{ question: string; label?: string; details?: string; options?: Option[]; multiSelect?: boolean; call?: Call }> }` (1–4) | `AskUserQuestionResultDetails` for one question, `BatchQuestionResultDetails` for several |
 | `question_queue` | durable, does not pause | `{ op: "post" \| "list" \| "apply" \| "withdraw" \| "replace"; question?: Input; id?: string; revision?: integer ≥ 1; reason?: string; offset?: integer; limit?: integer 1–20 }` | `{ label, question, questions }` (no named type) |
 
-`options` items use the exported `OptionSchema`: `{ label: string; value?: string; description?: string; recommended?: boolean; suggestion?: { kind: "evidence" | "fit" | "low-friction" | "explore"; basis: string; caveat?: string } }`.
-`recommended` is legacy and shows no endorsement; a `suggestion` badge requires a
-non-blank `basis`. `Input` is `{ question; details?; options?; multiSelect?;
+`options` items use the exported `OptionSchema`: `{ label: string; value?: string; description?: string; tradeoff?: string }`. Optional `call` (`CallSchema`) carries the agent's explicit recommendation (`{ option, why, buys?, reversible?, confidence?, revisit? }`); legacy `recommended` / `suggestion` option fields remain accepted on input via `normalizeOptions`. `Input` is `{ question; details?; options?; multiSelect?; call?;
 urgency: "blocking" | "deferred"; why; boundary; planId?; taskIds? }`, where `why`
 and `boundary` are required: a durable question must say what waits.
 
@@ -117,12 +116,12 @@ Tasks are never completed automatically as a consequence of an answer.
 ### Tool
 
 `tasks` accepts `op: "plans" | "create" | "select" | "rename" | "archive" | "list" | "add" | "update"`,
-plus optional `revision`, `planId`, `title`, `items`, `id`, `changes`,
-`offset`, `limit`. `executionMode: "sequential"`, `renderShell: "self"`.
+plus optional `planId`, `title`, `items`, `id`, flat update fields
+(`status`, `phase`, `doneWhen`, `dependsOn`, `reason`, `note`, `evidence`),
+grouped or string-valued `changes` (which also accepts `blockerOwner` and `unblockWhen`),
+`offset`, and `limit`. `executionMode: "sequential"`, `renderShell: "self"`.
 
-Reads: `plans` and `list`. Writes may pass `revision` to assert a snapshot read
-earlier; omitting it applies the command to live state, and a stale value is
-rejected. Writes fail closed when history is unreadable.
+Reads: `plans` and `list`. Writes apply to live state (and fail closed when history is unreadable).
 
 Result `details` by branch:
 
@@ -162,7 +161,7 @@ state.
 | `DOCK.ack` | `pi-home:dock:v1:ack` | host → provider: `DockAck { version: 1, sessionId, id, mounted }` |
 
 `DockHost = { version: 1; sessionId; available: boolean; colors?: DockColors }`.
-`DockSnapshot = { version: 1; sessionId; id; title; rows: DockRow[]; hint?; summary?; more?; overview?: TaskOverview }`,
+`DockSnapshot = { version: 1; sessionId; id; title; rows: DockRow[]; hint?; summary?; more?; overview?: TaskOverview; kind?: "checklist" | "panel" }`,
 `DockRow = { text, tone? }` with `tone: "text" | "muted" | "accent" | "success" | "warning" | "error"`.
 `TaskOverview` carries `revision, planId?, total, done, blocked, cancelled, activeId?, activeRef?, activeTitle?, questions?`. `activeId` is the Tasks task id; `activeRef` is the generic provider item id, so a Plan Ledger step (`S3`) can use the same checklist frame.
 Helpers: `isSnapshot`, `isHost`, `validOverview`, `cleanText`, `wrapDockRows`, `layoutDock`, `fitDock`, `MAX_DOCK_ROWS`.
@@ -223,6 +222,18 @@ than its recorded visit; `read` is the same report already seen. Consumers call
 Composer wording; the caller owns colour and placement. A portal writes the visit
 book atomically per block and ignores a malformed visit: the safe side is unread,
 never a claimed read.
+
+## Thought & external-launcher contract
+
+`pi-agent-contracts/thought` connects an external thought manager (such as Chronomancer / `rune-weaver`) or workspace multiplexer to a spawned Pi session ("one Pi terminal per thought") without runtime coupling between repos.
+
+| Key | ID | Direction |
+| --- | --- | --- |
+| `THOUGHT.probe` | `pi-thought:v1:probe` | consumer → launcher/runtime: publish current thought context |
+| `THOUGHT.context` | `pi-thought:v1:context` | launcher/runtime → consumers: `ThoughtContext` |
+| `THOUGHT.status` | `pi-thought:v1:status` | runtime/portal → consumers & out-of-process status file: `ThoughtStatus` |
+
+Bootstrap environment variables parsed by `readThoughtEnv`: `CHRONOMANCER_THOUGHT_ID` / `PI_THOUGHT_ID`, `CHRONOMANCER_THOUGHT_TITLE` / `PI_THOUGHT_TITLE`, `CHRONOMANCER_WORMHOLE` / `PI_THOUGHT_WORMHOLE`, `CHRONOMANCER_DAY` / `PI_THOUGHT_DAY`, `PI_THOUGHT_LAUNCHER`, and optional `PI_THOUGHT_STATUS_DIR` (atomic JSON status files for Chronomancer's Orbit badges). `AttentionAgent.blockId` accepts `block:`, `thought:`, `pane:`, and `agent:` prefixes so non-Rex launchers can participate in Composer attention alongside Rex.
 
 ## Compatibility rules
 

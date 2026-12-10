@@ -415,13 +415,17 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 	if (typeof pi.registerMessageRenderer === "function") {
 		pi.registerMessageRenderer(
 			EXECUTION_CONTEXT_TYPE,
-			(message: { content?: unknown }, options?: { expanded?: boolean }) =>
-				rowComponent((width: number) => executionRows(String(message?.content ?? ""), width, options?.expanded === true)),
+			(message: { content?: unknown }, options?: { expanded?: boolean }, theme?: unknown) =>
+				rowComponent(
+					(width: number) => executionRows(String(message?.content ?? ""), width, options?.expanded === true, theme as never),
+					"plan-ledger:execution",
+					options?.expanded !== true,
+				),
 		);
 	}
 	if (typeof pi.registerEntryRenderer === "function") {
-		pi.registerEntryRenderer(STATE_ENTRY, (entry: { data?: StateEntryData }) =>
-			rowComponent((width: number) => stateEntryRows(entry?.data, width)),
+		pi.registerEntryRenderer(STATE_ENTRY, (entry: { data?: StateEntryData }, _options?: unknown, theme?: unknown) =>
+			rowComponent((width: number) => stateEntryRows(entry?.data, width, theme as never), "plan-ledger:state"),
 		);
 	}
 
@@ -554,12 +558,17 @@ export default function planLedgerExtension(pi: ExtensionAPI): void {
 			return;
 		}
 		const parsed = parseDoc(md);
-		await showInspector(ctx as never, {
-			view,
-			entries: parsed.entries,
-			notes: notesFrom(parsed.entries),
-			height: 0,
-		});
+		runtime.interaction?.(true);
+		try {
+			await showInspector(ctx as never, {
+				view,
+				entries: parsed.entries,
+				notes: notesFrom(parsed.entries),
+				height: 0,
+			});
+		} finally {
+			runtime.interaction?.(false);
+		}
 	}
 
 	async function showStatus(ctx: ExtensionCommandContext): Promise<void> {

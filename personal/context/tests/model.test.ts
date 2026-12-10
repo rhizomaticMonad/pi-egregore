@@ -1,11 +1,15 @@
-import { expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { join } from "node:path";
 import { buildContextSnapshot, estimateTextTokens, type ContextSnapshotInput } from "../model.ts";
+
+const projectRoot = join(process.cwd(), "project");
 
 const baseInput = (overrides: Partial<ContextSnapshotInput> = {}): ContextSnapshotInput => ({
   createdAt: 1,
   sessionId: "session-123",
   sessionName: "Context work",
-  cwd: "/tmp/project",
+  cwd: projectRoot,
   model: { provider: "test", id: "model", name: "Test Model", contextWindow: 200 },
   thinkingLevel: "high",
   contextUsage: { tokens: 100, contextWindow: 200, percent: 50 },
@@ -13,8 +17,8 @@ const baseInput = (overrides: Partial<ContextSnapshotInput> = {}): ContextSnapsh
   systemPromptOptions: {
     selectedTools: ["read"],
     hiddenTools: [],
-    contextFiles: [{ path: "/tmp/project/AGENTS.md", content: "a".repeat(20) }],
-    skills: [{ name: "testing", description: "Test guidance", filePath: "/skills/testing/SKILL.md" }],
+    contextFiles: [{ path: join(projectRoot, "AGENTS.md"), content: "a".repeat(20) }],
+    skills: [{ name: "testing", description: "Test guidance", filePath: join(projectRoot, "skills", "testing", "SKILL.md") }],
     sections: {},
     promptGuidelines: [],
   },
@@ -51,33 +55,33 @@ const baseInput = (overrides: Partial<ContextSnapshotInput> = {}): ContextSnapsh
 
 test("fits estimated source attribution to Pi's canonical current usage", () => {
   const snapshot = buildContextSnapshot(baseInput());
-  expect(snapshot.usedTokens).toBe(100);
-  expect(snapshot.categories.reduce((sum, category) => sum + category.tokens, 0)).toBe(100);
-  expect(snapshot.usableFreeTokens).toBe(80);
-  expect(snapshot.reserveRemainingTokens).toBe(20);
-  expect(snapshot.hardFreeTokens).toBe(100);
-  expect(snapshot.percent).toBe(50);
-  expect(snapshot.usageBasis).toBe("pi estimate");
-  expect(snapshot.session.totals.costKnown).toBe(false);
+  assert.equal(snapshot.usedTokens, 100);
+  assert.equal(snapshot.categories.reduce((sum, category) => sum + category.tokens, 0), 100);
+  assert.equal(snapshot.usableFreeTokens, 80);
+  assert.equal(snapshot.reserveRemainingTokens, 20);
+  assert.equal(snapshot.hardFreeTokens, 100);
+  assert.equal(snapshot.percent, 50);
+  assert.equal(snapshot.usageBasis, "pi estimate");
+  assert.equal(snapshot.session.totals.costKnown, false);
 
   const system = snapshot.categories.find((category) => category.id === "system")!;
   const calls = snapshot.categories.find((category) => category.id === "tool-calls")!;
-  expect(system.contributors.some((item) => item.label.includes("AGENTS.md"))).toBe(true);
-  expect(calls.contributors.some((item) => item.label === "read")).toBe(true);
-  expect(system.contributors.reduce((sum, item) => sum + item.tokens, 0)).toBe(system.tokens);
+  assert.equal(system.contributors.some((item) => item.label.includes("AGENTS.md")), true);
+  assert.equal(calls.contributors.some((item) => item.label === "read"), true);
+  assert.equal(system.contributors.reduce((sum, item) => sum + item.tokens, 0), system.tokens);
 
   const user = snapshot.categories.find((category) => category.id === "user")!;
   const results = snapshot.categories.find((category) => category.id === "tool-results")!;
-  expect(user.contributors[0]?.label).toBe("User message");
-  expect(user.contributors[0]?.detail).not.toContain("uuuu");
-  expect(results.contributors[0]?.detail).not.toContain("resultresult");
+  assert.equal(user.contributors[0]?.label, "User message");
+  assert.ok(!user.contributors[0]?.detail?.includes("uuuu"));
+  assert.ok(!results.contributors[0]?.detail?.includes("resultresult"));
 });
 
 test("uses the local estimate when Pi has no post-compaction usage yet", () => {
   const snapshot = buildContextSnapshot(baseInput({ contextUsage: { tokens: null, contextWindow: 200, percent: null } }));
-  expect(snapshot.usageBasis).toBe("local estimate");
-  expect(snapshot.usedTokens).toBe(snapshot.estimatedTokens);
-  expect(snapshot.categories.reduce((sum, category) => sum + category.tokens, 0)).toBe(snapshot.usedTokens);
+  assert.equal(snapshot.usageBasis, "local estimate");
+  assert.equal(snapshot.usedTokens, snapshot.estimatedTokens);
+  assert.equal(snapshot.categories.reduce((sum, category) => sum + category.tokens, 0), snapshot.usedTokens);
 });
 
 test("resolves model-specific compaction settings and reports threshold pressure", () => {
@@ -92,12 +96,12 @@ test("resolves model-specific compaction settings and reports threshold pressure
       },
     },
   }));
-  expect(snapshot.compaction.reserveTokens).toBe(50);
-  expect(snapshot.compaction.keepRecentTokens).toBe(60);
-  expect(snapshot.compaction.thresholdTokens).toBe(150);
-  expect(snapshot.compaction.overThreshold).toBe(20);
-  expect(snapshot.usableFreeTokens).toBe(0);
-  expect(snapshot.reserveRemainingTokens).toBe(30);
+  assert.equal(snapshot.compaction.reserveTokens, 50);
+  assert.equal(snapshot.compaction.keepRecentTokens, 60);
+  assert.equal(snapshot.compaction.thresholdTokens, 150);
+  assert.equal(snapshot.compaction.overThreshold, 20);
+  assert.equal(snapshot.usableFreeTokens, 0);
+  assert.equal(snapshot.reserveRemainingTokens, 30);
 });
 
 test("aggregates append-only session usage, tools, edits, and compaction history", () => {
@@ -133,26 +137,30 @@ test("aggregates append-only session usage, tools, edits, and compaction history
   ];
   const snapshot = buildContextSnapshot(baseInput({ allEntries: entries, branchEntries: entries }));
 
-  expect(snapshot.session.userMessages).toBe(1);
-  expect(snapshot.session.assistantMessages).toBe(1);
-  expect(snapshot.session.toolCalls).toBe(1);
-  expect(snapshot.session.toolResults).toBe(1);
-  expect(snapshot.session.toolErrors).toBe(1);
-  expect(snapshot.session.contextEdits).toBe(2);
-  expect(snapshot.session.omittedEntries).toBe(1);
-  expect(snapshot.session.replacedEntries).toBe(1);
-  expect(snapshot.session.hiddenCustomMessages).toBe(1);
-  expect(snapshot.session.totals.input).toBe(180);
-  expect(snapshot.session.totals.output).toBe(35);
-  expect(snapshot.session.totals.cacheRead).toBe(75);
-  expect(snapshot.session.tools[0]).toMatchObject({ name: "bash", calls: 1, results: 1, errors: 1 });
-  expect(snapshot.compaction.activeCompactions).toBe(1);
-  expect(snapshot.compaction.totalBranchSummaries).toBe(1);
-  expect(snapshot.compaction.latest).toMatchObject({ tokensBefore: 180, fromExtension: true });
+  assert.equal(snapshot.session.userMessages, 1);
+  assert.equal(snapshot.session.assistantMessages, 1);
+  assert.equal(snapshot.session.toolCalls, 1);
+  assert.equal(snapshot.session.toolResults, 1);
+  assert.equal(snapshot.session.toolErrors, 1);
+  assert.equal(snapshot.session.contextEdits, 2);
+  assert.equal(snapshot.session.omittedEntries, 1);
+  assert.equal(snapshot.session.replacedEntries, 1);
+  assert.equal(snapshot.session.hiddenCustomMessages, 1);
+  assert.equal(snapshot.session.totals.input, 180);
+  assert.equal(snapshot.session.totals.output, 35);
+  assert.equal(snapshot.session.totals.cacheRead, 75);
+  assert.equal(snapshot.session.tools[0]?.name, "bash");
+  assert.equal(snapshot.session.tools[0]?.calls, 1);
+  assert.equal(snapshot.session.tools[0]?.results, 1);
+  assert.equal(snapshot.session.tools[0]?.errors, 1);
+  assert.equal(snapshot.compaction.activeCompactions, 1);
+  assert.equal(snapshot.compaction.totalBranchSummaries, 1);
+  assert.equal(snapshot.compaction.latest?.tokensBefore, 180);
+  assert.equal(snapshot.compaction.latest?.fromExtension, true);
 });
 
 test("text estimation remains conservative and deterministic", () => {
-  expect(estimateTextTokens("")).toBe(0);
-  expect(estimateTextTokens("1234")).toBe(1);
-  expect(estimateTextTokens("12345")).toBe(2);
+  assert.equal(estimateTextTokens(""), 0);
+  assert.equal(estimateTextTokens("1234"), 1);
+  assert.equal(estimateTextTokens("12345"), 2);
 });

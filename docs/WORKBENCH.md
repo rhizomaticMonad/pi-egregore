@@ -6,7 +6,7 @@ This page explains how to use the bench without re-deriving the architecture eac
 
 ## What the bench records
 
-`workbench.json` is a reviewed fact, not a generated cache. It has six parts:
+`workbench.json` is a reviewed fact, not a generated cache. It has nine parts:
 
 | Part | What it answers |
 | --- | --- |
@@ -15,7 +15,7 @@ This page explains how to use the bench without re-deriving the architecture eac
 | `surfaces` | Where each visible surface lives, its placement (`input`, `panel`, `dock`, `transcript`, `chrome`), its settings and its native fallback. |
 | `tools` | Every registered tool, its owner, registrar, renderer, shell mode and fallback. |
 | `commands` | Every registered command and its owner. |
-| `settings` | Every persisted file, its owner, version, scope, save mode and legacy readers. |
+| `settings` | Every persisted file, its owner, version, scope and save mode. |
 | `nativeAdapters` | Every guarded Pi-native adaptation, its source, fallback and canary. |
 | `previews` | Which real surface a preview module mounts. |
 | `vendored` | The only permitted copies of shared primitives, with the reason. |
@@ -43,7 +43,7 @@ The bench is intentionally layered. Read it from the bottom up:
 
 ```text
 Pi host: session, model loop, native editor, tool execution, MCP, resource loading
-  └─ pi-agent-contracts: versioned data-only protocols (dock, posted questions, attention, copy)
+  └─ pi-agent-contracts: versioned data-only protocols (dock, posted questions, attention, copy, thought)
        └─ pi-frame: passive drawing/presentation primitives (no state, no input, no timers)
             └─ Egregore: Composer, chrome, dock host, transcript adapters, native adapters, /egregore
                  ├─ Tasks: plans, tasks, /tasks, fallback dock, transcript rows
@@ -54,7 +54,6 @@ Pi host: session, model loop, native editor, tool execution, MCP, resource loadi
 Beside the suite, the `personal` package loads portable extensions. They use the same laws and the same record, but they do not become suite owners just because they ship together:
 
 - **Context** (`/context`): a panel over the transcript; local attribution only.
-- **Checkpoints**: per-turn workspace snapshots in a shadow git repository; `/tree` and `/fork` offer a previewed restore.
 - **Pi Diff** (`/diff`): the repository workbench (Changes, Branches, Commits, Stash), the review stream, the activity ledger and this session's edit/write baselines.
 - **Plan Ledger** (`/plan`): planning state and its own transcript surfaces; approval hands live status to Tasks.
 - **Portal** (`/portal`): a Rex roster; it publishes attention and keeps its visit book, but Egregore owns the Composer presentation.
@@ -115,7 +114,8 @@ A new extension is the last resort. It is justified only when the piece has an i
 - checks every settings file has one owner and a version where it claims one;
 - checks the package `egregoreSync.requiredCommands` match the recorded commands;
 - checks the design law and workbench are linked from `AGENTS.md` and the docs index;
-- checks the host-shape canaries named by native adapters exist.
+- checks the host-shape canaries named by native adapters exist;
+- checks every `ops/dev/preview/*.ts` module is recorded in `previews`, and rejects unrecorded `frame.ts` copies outside `vendored`.
 
 A failure names the missing or drifted record and the file to update. If the host cannot load an extension, that is a failure too; the bench does not pass vacuously.
 

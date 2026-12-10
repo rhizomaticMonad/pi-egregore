@@ -178,6 +178,21 @@ export class TaskPanel implements Component {
     this.tui.requestRender();
   }
   handleMouse(event: any) {
+    if (event.type === 'wheel' && event.wheelDelta) {
+      const delta = event.wheelDelta < 0 ? -1 : 1;
+      if (this.nav.help || this.details) {
+        this.scroll = Math.max(0, this.scroll + delta * 2);
+      } else if (this.nav.history) {
+        const shown = this.library(this.book()).shown;
+        this.nav.planIndex = Math.max(0, Math.min(shown.length - 1, (this.nav.planIndex ?? 0) + delta));
+      } else {
+        const entries = this.entries(this.viewed());
+        const chosen = this.select(entries);
+        this.nav.key = entries[Math.max(0, Math.min(entries.length - 1, chosen + delta))]?.key;
+      }
+      this.tui.requestRender();
+      return { handled: true };
+    }
     if (event.type !== 'click' || event.button !== 'left') return;
     const index = this.mouseRows.get(event.y);
     if (index === undefined) return;

@@ -69,11 +69,12 @@ function borderRow(corners: FrameCorners, isTop: boolean, width: number): string
   const remaining = inner - visibleWidth(leftText);
   const rightText = remaining > 0 ? truncateToWidth(room((isTop ? corners.topRight : corners.bottomRight) ?? ""), remaining) : "";
   const used = visibleWidth(leftText) + visibleWidth(rightText);
-  const mid = "─".repeat(Math.max(0, inner - used));
-  return (isTop ? "┌" : "└") + leftText + mid + rightText + (isTop ? "┐" : "┘");
+  const mid = "━".repeat(Math.max(0, inner - used));
+  return (isTop ? "┏" : "┗") + leftText + mid + rightText + (isTop ? "┓" : "┛");
 }
 
-/** Minimal box-drawing frame used when pi-embeddable-frame is unavailable. */
+/** Minimal box-drawing frame used when pi-embeddable-frame is unavailable.
+ * Keeps the suite's heavy rule (┏━┓┃) so the fallback never drifts into thin hairlines. */
 export function fallbackFrame(options: FrameRowsOptions): string[] {
   const corners = options.corners ?? {};
   const inner = Math.max(1, options.width - 2);
@@ -81,7 +82,7 @@ export function fallbackFrame(options: FrameRowsOptions): string[] {
   const bottom = borderRow(corners, false, options.width);
   const rows = options.rows.map((r) => {
     const fit = truncateToWidth(r, inner);
-    return "│" + fit + " ".repeat(inner - visibleWidth(fit)) + "│";
+    return "┃" + fit + " ".repeat(inner - visibleWidth(fit)) + "┃";
   });
   return [top, ...rows, bottom];
 }

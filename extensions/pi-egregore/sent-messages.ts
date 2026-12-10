@@ -116,7 +116,7 @@ export class SentMessageFrames {
         // The corner names the speaker, not the model: the Composer's footer owns which model
         // runs, and repeating it on every reply read as noise. The recorded model stays with the
         // session entry, where the turn's own facts live.
-        const label = fitLabel(assistant ? "Assistant" : clean(options?.prefs?.displayName ?? "jordan") || "jordan", box - 6);
+        const label = fitLabel(assistant ? "Assistant" : clean(options?.prefs?.displayName ?? "You") || "You", box - 6);
         // A reply's time is when it finished (its recorded session entry), never its start; none while streaming.
         const timestamp = facts.kind === "assistant"
           ? facts.streaming || facts.timestamp === undefined ? undefined : options?.replies?.get(facts.timestamp)

@@ -122,7 +122,7 @@ Call it only for renderers whose text rows you can safely wrap; pass through gra
 
 ### Persisting settings
 
-Store a `FramePresentation` as versioned JSON and validate it with `readFramePresentation` when reading it. Do not persist controller instances, frame timestamps or demo state. Keep one preference authority per surface; Egregore uses `pi-egregore.json` → `tasks`. `pi-footer.json` is read-only legacy fallback. The Frame parser normalizes a supported version; the persistence owner must reject unknown versions before Save, not silently downgrade them.
+Store a `FramePresentation` as versioned JSON and validate it with `readFramePresentation` when reading it. Do not persist controller instances, frame timestamps or demo state. Keep one preference authority per surface; Egregore uses `pi-egregore.json` → `tasks`. The Frame parser normalizes a supported version; the persistence owner must reject unknown versions before Save, not silently downgrade them.
 
 ### Definition of done for another integration
 
@@ -144,4 +144,4 @@ This is the end-user appearance path for the Egregore overview. For control look
 4. Scroll through controls for colors, text, timing, placement and state overrides. Each state has its own override controls.
 5. **Save** commits; **Undo** reverses edits; **Discard** restores the original settings. Demo state is never saved. Escape backs out before discarding.
 
-The persistent overview uses sourced counts and prioritizes open work. `/tasks` remains the full plan/history browser. Its legacy `prev`, `next`, `follow` and focus/compact settings still control the independent no-Egregore fallback, not the new overview. Hiding or disabling Tasks still removes the overview and does not erase the plan.
+The persistent overview uses sourced counts and prioritizes open work. `/tasks` remains the full plan/history browser, and `pi-tasks.json` stores only `enabled` and `hidden` (both Egregore and the standalone fallback render through `lib/task-frame.ts`). Hiding or disabling Tasks removes the overview and does not erase the plan.

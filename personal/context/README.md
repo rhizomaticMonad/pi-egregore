@@ -10,7 +10,7 @@ Run:
 /context
 ```
 
-Pi discovers this extension from `~/.pi/agent/extensions/context/index.ts`. It opens as a centered overlay inside a `pi-embeddable-frame` border (via `agent/lib/frame.ts`) and sizes its height to the terminal, so Pi's header and footer stay visible and the bottom rail is never clipped.
+Loaded through `personal/package.json` (`personal/context/index.ts`). It mounts as a full-width bottom-anchored panel (`framePlacement("panel")` in `pi-embeddable-frame/primitives`), registers semantic copy projections (`rememberFrameCopy`), and sizes its height cleanly on both desktop and phone widths so the bottom hint bar is never clipped.
 
 ## Views
 
@@ -32,7 +32,7 @@ Pi discovers this extension from `~/.pi/agent/extensions/context/index.ts`. It o
 
 `meter.ts` is a terminal-cell port of fix-storage's `BarCanvas` (MIT, the fix-storage authors): one block of `●` dots per category, sized by its share of the context window, with a faint wash behind each block and a one-cell seam between blocks. Category colors are one OKHSL family fanned out from the theme accent, with neutral grays for overhead. Each dot's brightness class (dim, bright, white sparkle) and twinkle phase come from a stable position hash, so the texture shimmers without shifting. Widths ease toward their targets and light a white leading edge while they move; focus fades levels (selected 1.15, others 0.4). Free space is faint dots and the compaction reserve is a warm tail.
 
-Motion runs at ~30 fps only while widths or focus are changing, then drops to a slow ~8 fps twinkle while the dashboard is open. It stops completely on close.
+Motion runs at ~30 fps only while widths or focus are easing toward their targets, then stops completely once settled (and on close) so an open dashboard never spins an idle loop.
 
 ## Accounting semantics
 
@@ -49,7 +49,7 @@ Motion runs at ~30 fps only while widths or focus are changing, then drops to a 
 ## Verification
 
 ```bash
-bun test agent/extensions/context/tests
+npm run test:personal
 ```
 
-The extension test resolves `agent/install/current-version`, cold-loads against that Pi release, checks the overlay options and frame, and renders all four pages at wide, medium, and narrow widths. The meter tests load `meter.ts` through the release's jiti with its `pi-tui` alias and cover easing, settling, focus fades, in-place refresh and the palette.
+The portable `node:test` suites under `personal/context/tests/` cold-load against the installed Pi host via `jiti`, verify `panel` placement and heavy frames, and render all four pages at desktop and phone widths. The meter tests cover easing, settling (no idle timer once settled), focus fades, in-place refresh, and the palette.

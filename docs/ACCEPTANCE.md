@@ -293,15 +293,15 @@ After explicit approval despite the remaining gaps, the live settings replaced t
 
 This procedure is for source reviewers with a compatible Pi host and the checkout dependencies installed. For ordinary setup, use [Install the local suite](INSTALL.md); for a no-save keyboard exercise, use [Try a reversible preview](TRY-PREVIEW.md).
 
-Use a **fresh, temporary** agent directory outside `~/.pi` and a throwaway project. Do not run `pi install` against your normal agent directory or start the suite alongside the older live copies. **A fresh checkout now defaults to Composer.** To review any custom saved appearance rather than only defaults, optionally copy *only* existing `pi-home.json`, `pi-workspace.json` and legacy `pi-footer.json` into the sandbox before launching Pi. The owner's `pi-home.json` selected Composer; `pi-footer.json` did not exist, so only Home was copied in the earlier comparison. Do not copy credentials, sessions, task history or a whole agent directory. For example:
+Use a **fresh, temporary** agent directory outside `~/.pi` and a throwaway project. Do not run `pi install` against your normal agent directory or start the suite alongside duplicate copies. **A fresh checkout defaults to Composer with plain icons and `"You"` as the display name.** To review any custom saved appearance rather than defaults, optionally copy *only* existing `pi-egregore.json`, `pi-composer.json`, and `pi-tasks.json` into the sandbox before launching Pi. Do not copy credentials, sessions, task history or a whole agent directory. For example:
 
 ```bash
-cd ~/code/pi-workspace
+cd ~/code/pi-egregore
 npm ci && npm test && npm run pack:check
 sandbox=$(mktemp -d)
 mkdir -p "$sandbox/agent" "$sandbox/project"
 # Optional: match your saved appearance without changing live Pi.
-for name in pi-home.json pi-workspace.json pi-footer.json; do
+for name in pi-egregore.json pi-composer.json pi-tasks.json; do
   if test -f "$HOME/.pi/agent/$name"; then
     install -m 600 "$HOME/.pi/agent/$name" "$sandbox/agent/$name"
   fi
@@ -313,6 +313,6 @@ PI_CODING_AGENT_DIR="$sandbox/agent" PI_OFFLINE=1 pi --offline --no-session \
   --use-theme dark
 ```
 
-Do not submit agent prompts during the appearance review. Offline mode disables automatic network activity; it is not an OS permission/network sandbox. No model sign-in is necessary to inspect `/workspace`. Test its six sections (Input, Tasks, Ask, Transcript, More settings and General), use keyboard and fullscreen mouse where available, change a visual control, Undo, Discard, Save, then `/reload` and reopen. Repeat with `--use-theme light --tui-mode regular` and a narrow terminal. Use Pi's actual terminal to check IME, selection, theme contrast and motion. Stop Pi before deleting the **temporary** sandbox; do not remove or overwrite your live preference files. Add `pi-vim` only in the sandbox if checking that optional integration. Capture no private drafts or credentials in a committed log.
+Do not submit agent prompts during the appearance review. Offline mode disables automatic network activity; it is not an OS permission/network sandbox. No model sign-in is necessary to inspect `/egregore`. Test its six sections (Input, Tasks, Ask, Transcript, More settings and General), use keyboard and fullscreen mouse where available, change a visual control, Undo, Discard, Save, then `/reload` and reopen. Repeat with `--use-theme light --tui-mode regular` and a narrow phone-width terminal (~40 cols). Use Pi's actual terminal to check IME, selection, theme contrast and motion. Stop Pi before deleting the **temporary** sandbox; do not remove or overwrite your live preference files. Add `pi-vim` only in the sandbox if checking that optional integration. Capture no private drafts or credentials in a committed log.
 
 For ordinary use, finish the current Pi conversation and start Pi in a fresh process rather than relying on cached modules from this already-running session. Further rollouts or preference changes still require separate authorization.

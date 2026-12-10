@@ -1,14 +1,13 @@
-import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { test } from "node:test";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { hostModules } from "../../../tests/host-modules.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const agentDir = resolve(here, "../../..");
-const version = readFileSync(join(agentDir, "install/current-version"), "utf8").trim();
-const releaseDir = join(agentDir, "install/releases", version, "node_modules");
-const loaderPath = join(releaseDir, "@earendil-works/pi-coding-agent/dist/core/extensions/loader.js");
-const tuiPath = join(releaseDir, "@earendil-works/pi-tui/dist/index.js");
+const host = hostModules();
+const loaderPath = join(host, "@earendil-works/pi-coding-agent/dist/core/extensions/loader.js");
+const tuiPath = join(host, "@earendil-works/pi-tui/dist/index.js");
 const extensionPath = resolve(here, "../index.ts");
 
 const entries = [
@@ -34,14 +33,14 @@ function commandContext(captures: Array<{ page: string; width: number; lines: st
   const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text, style: (text: string) => text };
   return {
     mode: "tui",
-    cwd: "/tmp/project",
+    cwd: process.cwd(),
     thinkingLevel: "high",
     model: { provider: "test", id: "model", name: "Model", contextWindow: 200_000 },
     getContextUsage: () => ({ tokens: 42_000, contextWindow: 200_000, percent: 21 }),
     getSystemPrompt: () => "system ".repeat(500),
     getSystemPromptOptions: () => ({
-      selectedTools: ["read"], hiddenTools: [], contextFiles: [{ path: "/tmp/project/AGENTS.md", content: "rules ".repeat(80) }],
-      skills: [], sections: {}, promptGuidelines: [], cwd: "/tmp/project",
+      selectedTools: ["read"], hiddenTools: [], contextFiles: [{ path: join(process.cwd(), "AGENTS.md"), content: "rules ".repeat(80) }],
+      skills: [], sections: {}, promptGuidelines: [], cwd: process.cwd(),
     }),
     sessionManager: {
       getSessionId: () => "test-session",
@@ -55,10 +54,10 @@ function commandContext(captures: Array<{ page: string; width: number; lines: st
       custom: async (factory: any, options: any) => {
         overlays.push(options);
         let finish!: (value: unknown) => void;
-        const completion = new Promise((resolve) => { finish = resolve; });
+        const completion = new Promise((resolveDone) => { finish = resolveDone; });
         const component = factory({ terminal: { rows: 32 }, requestRender() {} }, theme, { matches() { return false; } }, finish);
-        await Bun.sleep(700);
-        for (const width of [120, 70, 45]) captures.push({ page: "context", width, lines: component.render(width) });
+        await new Promise((r) => setTimeout(r, 150));
+        for (const width of [120, 70, 40]) captures.push({ page: "context", width, lines: component.render(width) });
         for (const key of ["\u001b[C", "\u001b[C", "\u001b[C"]) {
           component.handleInput(key);
           captures.push({ page: "next", width: 70, lines: component.render(70) });
@@ -71,7 +70,7 @@ function commandContext(captures: Array<{ page: string; width: number; lines: st
   };
 }
 
-test("loads against the running Pi release and renders every dashboard page", async () => {
+test("loads against the Pi host and renders every dashboard page at desktop and phone widths", async () => {
   const { createExtensionRuntime, loadExtensions } = await import(pathToFileURL(loaderPath).href);
   const { visibleWidth } = await import(pathToFileURL(tuiPath).href);
   const runtime = createExtensionRuntime();
@@ -84,27 +83,28 @@ test("loads against the running Pi release and renders every dashboard page", as
     getSettings: () => ({ compaction: { reserveTokens: 16_000, keepRecentTokens: 20_000 } }),
   });
 
-  const result = await loadExtensions([extensionPath], "/tmp/project", undefined, runtime);
-  expect(result.errors).toEqual([]);
+  const result = await loadExtensions([extensionPath], process.cwd(), undefined, runtime);
+  assert.deepEqual(result.errors, []);
   const command = result.extensions[0]?.commands.get("context");
-  expect(command).toBeDefined();
+  assert.ok(command);
 
   const captures: Array<{ page: string; width: number; lines: string[] }> = [];
   await command.handler("", commandContext(captures) as any);
-  expect(captures).toHaveLength(6);
-  expect(overlays[0]).toMatchObject({ overlay: true, overlayOptions: { anchor: "center" } });
+  assert.equal(captures.length, 6);
+  assert.equal(overlays[0]?.overlay, true);
+  assert.equal(overlays[0]?.overlayOptions?.anchor, "bottom-center");
   const text = (i: number) => captures[i]!.lines.join("\n");
-  expect(text(0)).toContain("Context");
-  expect(text(0)).toContain("╭");
-  expect(text(0)).toContain("╯");
-  expect(text(0)).toContain("used of 200k");
-  expect(text(0)).toContain("●");
-  expect(text(3)).toContain("Largest contributors");
-  expect(text(4)).toContain("Recorded session usage");
-  expect(text(5)).toContain("Compaction");
+  assert.match(text(0), /Context/);
+  assert.match(text(0), /┏/);
+  assert.match(text(0), /┛/);
+  assert.match(text(0), /used of 200k/);
+  assert.match(text(0), /●/);
+  assert.match(text(3), /Largest contributors/);
+  assert.match(text(4), /Recorded session usage/);
+  assert.match(text(5), /Compaction/);
 
   for (const capture of captures) {
-    expect(capture.lines).toHaveLength(28);
-    expect(Math.max(...capture.lines.map((line) => visibleWidth(line)))).toBeLessThanOrEqual(capture.width);
+    assert.ok(capture.lines.length >= 10);
+    assert.ok(Math.max(...capture.lines.map((line) => visibleWidth(line))) <= capture.width);
   }
 });

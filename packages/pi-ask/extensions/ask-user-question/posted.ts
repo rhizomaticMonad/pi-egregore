@@ -307,7 +307,7 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
   });
   pi.events.on(POSTED.open, (value: any) => { void open(value); });
   pi.events.on(POSTED.interaction, (value: any) => {
-    if (!value || value.version !== 1 || typeof value.id !== 'string' || value.id === 'pi-ask:posted') return;
+    if (!value || value.version !== 1 || value.sessionId !== sid() || typeof value.id !== 'string' || value.id === 'pi-ask:posted') return;
     if (value.active) otherInteractions.add(value.id); else otherInteractions.delete(value.id);
   });
   pi.on('agent_end', () => offerNew());
@@ -377,6 +377,10 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
     ctx = undefined; catalogue = undefined;
   });
   pi.registerCommand('questions', { description: 'Open durable questions or retry an interrupted response: /questions [id|retry id]',
+    getArgumentCompletions: (prefix) => [
+      ...book.questions.map((q) => ({ value: q.id, label: q.id, description: sanitizeDisplayText(q.definition.question).slice(0, 60) })),
+      ...(book.questions.some((q) => q.state === 'submitted') ? [{ value: 'retry ', label: 'retry', description: 'Retry an undelivered answer' }] : []),
+    ].filter((item) => item.value.startsWith(prefix)),
     async handler(args, context) {
       if (!ctx || context.sessionManager.getSessionId() !== sid()) return;
       if (fault) { context.ui.notify(`Ask: ${fault}. Records were not overwritten.`, 'warning'); return; }
@@ -392,7 +396,11 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
       if (context.mode !== 'tui') { context.ui.notify(JSON.stringify(book), 'info'); return; }
       if (busy) { context.ui.notify('A question is already open.', 'info'); return; }
       // The inbox owns its own order: it groups by what each question asks of the person.
-      if (!book.questions.some(q => unresolved(projectQuestion(q)))) { context.ui.notify('Nothing is waiting on you.', 'info'); return; }
+      if (!book.questions.some(q => unresolved(projectQuestion(q)))) {
+        const recent = book.questions.at(-1);
+        context.ui.notify(recent ? `Nothing is waiting on you. Use /questions ${recent.id} to revisit past questions.` : 'Nothing is waiting on you.', 'info');
+        return;
+      }
       const openedEpoch=epoch;
       busy=true;
       let chosen: string | undefined;

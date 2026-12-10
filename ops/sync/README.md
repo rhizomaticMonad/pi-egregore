@@ -60,19 +60,19 @@ machine, and `--no-local` skips this machine.
 `--hosts` and `--via ssh` remain for machines that are not Rex hosts:
 
 ```sh
-python3 ops/sync/kick.py --hosts studio,pc,vps --via ssh
-python3 ops/sync/kick.py --hosts studio,pc --via ssh --dry-run
+python3 ops/sync/kick.py --hosts <host1>,<host2> --via ssh
+python3 ops/sync/kick.py --hosts <host1>,<host2> --via ssh --dry-run
 ```
 
-## Shared configuration
+## Shared configuration (maintainer fleet profile)
 
-`ops/config/` is the single authority for what every machine should look like:
+`ops/config/` holds the optional maintainer fleet profile applied by `ops/sync` (ordinary `pi install "$PWD"` users do not use this directory):
 
-- `settings.json` holds the shared keys: `packages`, `extensions`, `skills`, `prompts`, `theme`, `defaultTools` and the display preferences. Keys the file does not name, such as `deviceId`, `defaultProvider`, `defaultModel` and `lastChangelogVersion`, are left untouched, so device state survives. Its extension filters retire the old agent-directory copies (`pi-tasks`, `plan-ledger`) so a machine that still has one cannot register a command or tool twice.
-- `settings.json` also loads `@EGREGORE@/personal`, the release's second package for portable personal extensions, which also scopes `@` completion to the current directory. Its own `egregoreSync.requiredCommands` (`sid`, `context`, `diff`, `plan`, `portal`) join the same offline smoke; the root release contract names them too, so deleting the package fails the check.
-- `themes/` holds the custom themes, currently the Rex pair generated on the Mac by `~/.pi/agent/scripts/rex-theme.mjs`. Copying them here is how Linux machines get the same colors.
-- `prefs/` holds the Egregore appearance authority: `pi-egregore.json` (footer, Composer rails and customisation), `pi-composer.json` and `pi-tasks.json`. Appearance is not machine state, so the release owns these files and a local `/egregore` change is overwritten on the next sync.
-- `skills/` holds skills that should exist on every machine.
+- `settings.json` holds the shared keys: `packages`, `extensions`, `skills`, `prompts`, `theme`, `defaultTools` and the display preferences. Keys the file does not name, such as `deviceId`, `defaultProvider`, `defaultModel` and `lastChangelogVersion`, are left untouched, so device state survives.
+- `settings.json` also loads `@EGREGORE@/personal`, the release's second package for companion extensions. Its own `egregoreSync.requiredCommands` (`sid`, `context`, `diff`, `plan`, `portal`, `recall`, `textme`) join the offline smoke check independently of the root suite's `requiredCommands`.
+- `themes/` holds custom Rex light/dark themes synced across machines.
+- `prefs/` holds the fleet's saved Egregore appearance (`pi-egregore.json`, `pi-composer.json`, `pi-tasks.json`). On synced machines, the release owns these files and overwrites local `/egregore` edits on the next sync.
+- `skills/` holds shared skills synced across fleet machines.
 
 `ops/sync/apply.py` merges those keys over the machine's settings and copies
 changed theme and skill files. The Egregore package source is written as the
@@ -172,7 +172,7 @@ pre-bind fixup does) also needs that rerun: the deploy runs the *installed*
 - The hook a push will run: `git config --global core.hooksPath`.
 - Run the fan-out by hand without pushing: `python3 ops/sync/kick.py`.
 - Anywhere: `readlink ~/.local/share/pi-egregore-sync/current` shows the active commit.
-- Anywhere with hosts: `python3 ops/sync/kick.py --hosts ... --dry-run` shows what `ship` would run.
+- Anywhere with hosts: `python3 ops/sync/kick.py --hosts ... --dry-run` shows what the fan-out would run.
 
 ## Test
 

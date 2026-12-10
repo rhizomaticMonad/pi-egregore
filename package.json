@@ -4,7 +4,13 @@
   "private": true,
   "type": "module",
   "description": "Pi Egregore: a thinking environment shaped by what you pursue. Develop ideas, make decisions, and carry understanding forward with an agent.",
+  "author": "Jordan (rhizomaticMonad)",
   "license": "MIT",
+  "keywords": ["pi-package", "pi", "tui", "agent", "workspace", "tasks", "terminal"],
+  "homepage": "https://github.com/rhizomaticMonad/pi-egregore#readme",
+  "bugs": {
+    "url": "https://github.com/rhizomaticMonad/pi-egregore/issues"
+  },
   "engines": {
     "node": ">=22.23.2"
   },
@@ -99,7 +105,7 @@
     "test:harness": "node --test eval/harness/*.test.mjs",
     "test:ledger": "node personal/plan-ledger/test/run.mjs && node personal/plan-ledger/test/smoke.mjs",
     "test:recall": "node personal/recall/test/run.mjs",
-    "test:personal": "node --import jiti/register --test tests/personal-package.test.mjs personal/pi-diff/*.test.ts personal/at-path-navigation/tests/*.test.ts personal/text-me/tests/*.test.mjs",
+    "test:personal": "node --import jiti/register --test tests/personal-package.test.mjs personal/pi-diff/*.test.ts personal/at-path-navigation/tests/*.test.ts personal/context/tests/*.test.ts personal/text-me/tests/*.test.mjs",
     "test:text-me": "node --test ops/text-me/test/*.test.mjs personal/text-me/tests/*.test.mjs",
     "eval:harness": "node eval/harness/cli.mjs",
     "pack:check": "npm pack --dry-run --workspace=pi-embeddable-frame && npm pack --dry-run --workspace=pi-ask && npm pack --dry-run",

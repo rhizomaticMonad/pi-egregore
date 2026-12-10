@@ -120,7 +120,7 @@ export function composerBottomRail(theme: Theme, width: number, egregore: Egrego
   context: { cwd?: string; model?: { name?: string; id?: string } }, nativeHint = ""): string {
   if (egregore.layout?.appearance) return composerSurface(theme, appearanceRow(theme, width, egregore, "bottom", Date.now(), nativeHint), width);
   const border = appearanceBorder(theme, egregore);
-  const icons = egregore.layout?.icons === "plain" ? "plain" : "nerd";
+  const icons = egregore.layout?.icons === "nerd" ? "nerd" : "plain";
   const meta = egregore.layout?.railDetails !== "off";
   const left = meta && egregore.layout?.directory !== "off"
     ? quietFrameLabel(theme, ` ${icons === "plain" ? "" : `${COMPOSER_ICONS.directory} `}${homePath(context.cwd || "")} `, border) : "";

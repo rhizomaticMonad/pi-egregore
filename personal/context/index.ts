@@ -1,6 +1,13 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { ContextDashboard } from "./dashboard.ts";
 import { buildContextSnapshot, type ContextSnapshot } from "./model.ts";
+
+const frameDir = dirname(createRequire(import.meta.url).resolve("pi-embeddable-frame"));
+const { framePlacement } = await import(pathToFileURL(join(frameDir, "primitives.js")).href) as typeof import("pi-embeddable-frame/primitives");
+const PANEL = framePlacement("panel");
 
 export function collectContextSnapshot(pi: ExtensionAPI, ctx: ExtensionCommandContext): ContextSnapshot {
   const model = ctx.model;
@@ -39,11 +46,9 @@ export function createContextExtension(pi: ExtensionAPI): void {
         );
         return;
       }
-      // A centered overlay keeps Pi's header, transcript edge and footer in view;
-      // the dashboard sizes its own height so the frame's bottom rail is never clipped.
       await ctx.ui.custom<void>((tui, theme, keys, done) =>
         new ContextDashboard(() => collectContextSnapshot(pi, ctx), tui, theme, keys, () => done()),
-      { overlay: true, overlayOptions: { anchor: "center", width: "86%", minWidth: 40, maxHeight: "100%", margin: 1 } });
+      PANEL.custom);
     },
   });
 }

@@ -554,9 +554,9 @@ test("live Egregore decorates sent messages and restores them on disable, re-ena
   h.tui.children = [user];
   try {
     await h.emit("session_start"); await h.command("composer");
-    assert.match(plain(user.render(90)[0]), /┏ jordan/);
+    assert.match(plain(user.render(90)[0]), /┏ You/);
     await h.command("off"); assert.equal(user.render, native);
-    await h.command("on"); assert.match(plain(user.render(90)[0]), /┏ jordan/);
+    await h.command("on"); assert.match(plain(user.render(90)[0]), /┏ You/);
     await h.emit("session_shutdown"); assert.equal(user.render, native);
   } finally { await h.close(); }
 });

@@ -9,106 +9,30 @@
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { MAX_DOCK_ROWS } from "pi-agent-contracts/dock";
+import {
+	DOCK,
+	MAX_DOCK_ROWS,
+	cleanText,
+	isSnapshot,
+	type DockHost,
+	type DockRow as ContractDockRow,
+	type DockSnapshot as ContractDockSnapshot,
+} from "pi-agent-contracts/dock";
+import { rememberFrameCopy } from "pi-agent-contracts/copy";
 import { placeWidth, railRows } from "./frame.ts";
-import { dockSnapshot, frameThemeFrom, paintFrom, planFrame, type DockRow, type PlanView, type UiTheme } from "./presentation.ts";
+import { dockSnapshot, frameThemeFrom, paintFrom, planFrame, type PlanView, type UiTheme } from "./presentation.ts";
 
-/** Wire ids from pi-agent-contracts (`pi-home:dock:v1`), kept stable for hosts. */
-export const DOCK = {
-	probe: "pi-home:dock:v1:probe",
-	host: "pi-home:dock:v1:host",
-	update: "pi-home:dock:v1:update",
-	ack: "pi-home:dock:v1:ack",
-} as const;
+export { DOCK, cleanText };
+export type { DockHost };
+export type DockWireRow = ContractDockRow;
+export type DockWireSnapshot = ContractDockSnapshot;
 
 export const WIDGET_ID = "plan-ledger";
 /** The v1 widget id; cleared so an upgrade never leaves a stale wall of text. */
 export const LEGACY_WIDGET_ID = "plan-ledger-status";
 
-export interface DockHost {
-	version: 1;
-	sessionId: string;
-	available: boolean;
-}
-
-/** Rows the wire may carry: presentation rows plus the contract's optional tags. */
-export interface DockWireRow extends DockRow {
-	kind?: "question" | "task" | "header";
-	ref?: string;
-}
-
-export interface DockWireSnapshot {
-	version: 1;
-	sessionId: string;
-	id: string;
-	title: string;
-	rows: DockWireRow[];
-	hint?: string;
-	summary?: string;
-	more?: number;
-	overview?: {
-		revision: string;
-		total: number;
-		done: number;
-		blocked: number;
-		cancelled: number;
-		activeRef?: string;
-		activeTitle?: string;
-	};
-}
-
-const TONES = new Set(["text", "muted", "accent", "success", "warning", "error"]);
-
-function validOverview(overview: NonNullable<DockWireSnapshot["overview"]>): boolean {
-	return (
-		!!overview &&
-		typeof overview.revision === "string" &&
-		overview.revision.length <= 200 &&
-		[overview.total, overview.done, overview.blocked, overview.cancelled].every(
-			(value) => Number.isSafeInteger(value) && value >= 0 && value <= 10000,
-		) &&
-		overview.done + overview.blocked + overview.cancelled <= overview.total &&
-		(overview.activeRef === undefined || /^[\w:-]{1,80}$/.test(overview.activeRef)) &&
-		(overview.activeTitle === undefined ||
-			(typeof overview.activeTitle === "string" && overview.activeTitle.length >= 1 && overview.activeTitle.length <= 200))
-	);
-}
-
-/** Strip control sequences: the host renders this text, not a terminal. */
-export function cleanText(text: string): string {
-	return String(text ?? "")
-		.replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))/g, "")
-		.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, " ");
-}
-
-/** Mirror of the contract's `isSnapshot`, minus fields we never send. The row bound is the
- * contract's own exported one: a duplicate number here is exactly how a real plan stops
- * reaching the dock when the producer's limit grows. */
 export function validSnapshot(value: unknown): value is DockWireSnapshot {
-	if (!value || typeof value !== "object") return false;
-	const snapshot = value as DockWireSnapshot;
-	return (
-		snapshot.version === 1 &&
-		typeof snapshot.sessionId === "string" &&
-		typeof snapshot.id === "string" &&
-		/^[\w:-]{1,80}$/.test(snapshot.id) &&
-		typeof snapshot.title === "string" &&
-		snapshot.title.length <= 400 &&
-		(snapshot.hint === undefined || (typeof snapshot.hint === "string" && snapshot.hint.length <= 200)) &&
-		(snapshot.summary === undefined || (typeof snapshot.summary === "string" && snapshot.summary.length <= 100)) &&
-		(snapshot.overview === undefined || validOverview(snapshot.overview)) &&
-		Array.isArray(snapshot.rows) &&
-		snapshot.rows.length <= MAX_DOCK_ROWS &&
-		snapshot.rows.every(
-			(row) =>
-				!!row &&
-				typeof row.text === "string" &&
-				row.text.length <= 600 &&
-				(row.tone === undefined || TONES.has(row.tone)) &&
-				(row.kind === undefined || ["question", "task", "header"].includes(row.kind)) &&
-				(row.ref === undefined || /^[\w:-]{1,80}$/.test(row.ref)),
-		)
-	);
+	return isSnapshot(value);
 }
 
 export function toWire(snapshot: ReturnType<typeof dockSnapshot>, sessionId: string): DockWireSnapshot {
@@ -117,6 +41,7 @@ export function toWire(snapshot: ReturnType<typeof dockSnapshot>, sessionId: str
 		version: 1,
 		sessionId,
 		id: snapshot.id,
+		kind: "checklist",
 		title: cleanText(snapshot.title).slice(0, 400),
 		rows: snapshot.rows.slice(0, MAX_DOCK_ROWS).map((row) => ({
 			text: cleanText(row.text).slice(0, 600),
@@ -221,6 +146,7 @@ export class PlanDock {
 				version: 1,
 				sessionId: this.host.sessionId || this.sessionId,
 				id: "plan-ledger",
+				kind: "checklist",
 				title: "Plan",
 				rows: [],
 			} satisfies DockWireSnapshot);
@@ -232,19 +158,25 @@ export class PlanDock {
 
 /** Draw the same frame as a widget component, at whatever width the host gives. */
 export function planWidget(view: PlanView): (tui: unknown, theme: UiTheme) => { render(width: number): string[] } {
-	return (_tui, theme) => ({
-		render(width: number): string[] {
-			const cells = Math.max(0, Math.floor(Number(width) || 80));
-			const rows = planFrame({
-				view,
-				width: placeWidth(cells),
-				maxRows: 6,
-				theme: frameThemeFrom(theme),
-				paint: paintFrom(theme),
-			});
-			return railRows(rows, cells);
-		},
-	});
+	return (_tui, theme) => {
+		let copyRevision = 0;
+		const component = {
+			render(width: number): string[] {
+				const cells = Math.max(0, Math.floor(Number(width) || 80));
+				const inner = placeWidth(cells);
+				const rows = planFrame({
+					view,
+					width: inner,
+					maxRows: 6,
+					theme: frameThemeFrom(theme),
+					paint: paintFrom(theme),
+				});
+				const rendered = railRows(rows, cells);
+				return rememberFrameCopy(component, "plan-ledger:dock", cells, rendered, ++copyRevision, { inset: inner >= 24 ? 1 : 0, rail: 1 });
+			},
+		};
+		return component;
+	};
 }
 
 /** Remove every surface this extension owns. Called on mode changes and shutdown. */

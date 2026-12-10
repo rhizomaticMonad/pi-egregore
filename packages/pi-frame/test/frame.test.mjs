@@ -296,3 +296,58 @@ test("with labels, the light passes through rail label text and leaves it as it 
   const later = paintFramePerimeter(fixed, { ...motion, now: 1600, labels: true });
   assert.ok(later[0].includes(label));
 });
+
+test("phone-friendly primitives: placeFrame, viewportMode, hintBar, scrollWindow, paintBorder, sectionHeader", async () => {
+  const { placeFrame, viewportMode, isPhoneWidth, hintBar, scrollWindow, frameDivider, sectionHeader, inheritSurface } =
+    await jiti.import(fileURLToPath(new URL("../index.js", import.meta.url)));
+
+  assert.equal(viewportMode(38, 24), "phone");
+  assert.equal(isPhoneWidth(42), true);
+  assert.equal(viewportMode(76, 30), "compact");
+  assert.equal(viewportMode(120, 36), "wide");
+  assert.equal(viewportMode(120, 16), "phone", "short landscape phone height counts as phone");
+
+  // placeFrame preserves rails at both phone (36) and desktop (80) widths.
+  for (const width of [20, 36, 80]) {
+    const rows = placeFrame({ width, rows: ["hello"], corners: { topLeft: "Plan", bottomLeft: "Esc close" } });
+    assert.ok(rows.every(r => visibleWidth(r) === width), `width ${width}`);
+    assert.equal(plain(rows[0])[0], " ");
+    assert.equal(plain(rows[0]).at(-1), " ");
+  }
+
+  // hintBar drops low-priority items first on phone widths while preserving pinned actions in order.
+  const hints = [
+    { key: "Enter", label: "open", pin: true },
+    { key: "a", label: "add", priority: 2 },
+    { key: "h", label: "history", priority: 3 },
+    { key: "Esc", label: "close", pin: true },
+  ];
+  assert.equal(hintBar(hints, 60), "Enter open · a add · h history · Esc close");
+  assert.equal(hintBar(hints, 26), "Enter open · Esc close");
+  assert.equal(visibleWidth(hintBar(hints, 12)) <= 12, true);
+
+  // scrollWindow always keeps cursor inside [start, end).
+  const w1 = scrollWindow(20, 0, 5, 0);
+  assert.deepEqual(w1, { start: 0, end: 5, offset: 0, above: 0, below: 15, position: "1/20" });
+  const w2 = scrollWindow(20, 7, 5, 0);
+  assert.equal(w2.start <= 7 && 7 < w2.end, true);
+  assert.equal(w2.position, "8/20");
+  assert.equal(scrollWindow(3, 1, 5, 0).position, "");
+
+  // paintBorder paints every border cell with coordinates without touching body content.
+  const coords = [];
+  const painted = frameRows({
+    width: 16,
+    rows: ["body"],
+    corners: { topLeft: "T" },
+    paintBorder: (glyph, x, y) => { coords.push(`${glyph}@${x},${y}`); return `[${glyph}]`; },
+  });
+  assert.ok(coords.some(c => c.startsWith("┏@0,0")));
+  assert.ok(coords.some(c => c.startsWith("┃@0,1")));
+  assert.ok(coords.some(c => c.startsWith("┛@15,2")));
+  assert.ok(painted[1].includes("body"));
+
+  assert.equal(visibleWidth(frameDivider(20)), 20);
+  assert.equal(visibleWidth(sectionHeader("Steps", 20)), 20);
+  assert.equal(visibleWidth(inheritSurface(undefined, "abc", 10)), 10);
+});

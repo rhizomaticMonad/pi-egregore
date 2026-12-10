@@ -46,9 +46,9 @@ function fixture() {
 // labels. A root barrel cached before six-slot support silently drops centers.
 async function cacheFourCornerRoot(f, mode) {
   const source = readFileSync(join(frameSource, "primitives.js"), "utf8");
-  const start = 'export function frameRail({ theme, width, left = "", center = "", right = "", side = "top", color, textColor, surface, weight }) {';
-  assert.ok(source.includes(start));
-  writeFileSync(join(f.pkg, "index.js"), source.replace(start, `${start}\n  center = ""; // legacy four-corner API`));
+  const match = source.match(/export function frameRail\(\{[^}]+\}\) \{/);
+  assert.ok(match, "primitives.js defines frameRail");
+  writeFileSync(join(f.pkg, "index.js"), source.replace(match[0], `${match[0]}\n  center = ""; // legacy four-corner API`));
   const oldManifest = structuredClone(manifest);
   // Model a root-only conditional export map as well as cached renderer code.
   oldManifest.exports = oldManifest.exports["."];

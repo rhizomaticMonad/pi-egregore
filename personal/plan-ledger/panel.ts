@@ -1,17 +1,19 @@
 /**
- * The approval panel (D2 §C) and the option lists it shares with every other
- * surface (D3).
+ * The approval panel (D2 §C) and the framed prompts it shares with every other
+ * plan surface (D3).
  *
- * Plain objects, no pi-tui import: `render(width)` and `handleInput(data)` are
- * the whole contract, so the panel can be driven headlessly in tests and mounted
- * with `ctx.ui.custom` at runtime. Everything visual comes from
- * `presentation.ts`, so the panel cannot drift from the widget or the inspector.
+ * Uses real `pi-embeddable-frame` primitives (`frameRows`, `hintBar`, `scrollWindow`,
+ * `sectionHeader`, `inheritSurface`) and semantic copy projections so Plan Ledger
+ * looks, scrolls, and copies identically to the rest of the suite on both desktop
+ * and phone terminals.
  */
 
-import { fitLabel, framePlacement, frameRows, placeWidth, railRows } from "./frame.ts";
-import { actionBar, decodeKey, isChar, type KeyAction } from "./keys.ts";
+import { rememberFrameCopy } from "pi-agent-contracts/copy";
+import { fitLabel, framePlacement, frameRows, hintBar, inheritSurface, placeWidth, railRows, scrollWindow, sectionHeader } from "./frame.ts";
+import { decodeKey, isChar } from "./keys.ts";
 import {
 	PLAN_MARKS,
+	boldFrom,
 	choiceRows,
 	frameThemeFrom,
 	paintFrom,
@@ -54,9 +56,17 @@ export type ReviewDecision =
 	| { action: "refine" }
 	| { action: "abandon" };
 
+export interface MouseEventLike {
+	type?: string;
+	button?: string;
+	wheelDelta?: number;
+	y?: number;
+}
+
 export interface Component {
 	render(width: number): string[];
 	handleInput?(data: string): void;
+	handleMouse?(event: MouseEventLike): { handled: boolean } | undefined;
 	invalidate?(): void;
 	focused?: boolean;
 }
@@ -77,9 +87,15 @@ export function nextHandoff(current: Handoff, allowFresh = true): Handoff {
 export class ReviewPanel implements Component {
 	private state: ReviewState;
 	private scroll = 0;
+	private copyRevision = 0;
 	focused = false;
 
-	constructor(state: ReviewState, private done: (decision: ReviewDecision) => void, private theme?: UiTheme) {
+	constructor(
+		state: ReviewState,
+		private done: (decision: ReviewDecision) => void,
+		private theme?: UiTheme,
+		private tui?: TuiLike,
+	) {
 		this.state = state;
 	}
 
@@ -103,6 +119,16 @@ export class ReviewPanel implements Component {
 		this.state.selectedStep = steps[index].step.id;
 	}
 
+	handleMouse(event: MouseEventLike): { handled: boolean } | undefined {
+		if (event.type === "wheel" && event.wheelDelta) {
+			const delta = event.wheelDelta < 0 ? -2 : 2;
+			this.scroll = Math.max(0, this.scroll + delta);
+			this.tui?.requestRender?.();
+			return { handled: true };
+		}
+		return undefined;
+	}
+
 	handleInput(data: string): void {
 		const key = decodeKey(data);
 		if (!key) return;
@@ -111,10 +137,14 @@ export class ReviewPanel implements Component {
 		if (isChar(key, "?")) {
 			this.state.help = !this.state.help;
 			this.scroll = 0;
+			this.tui?.requestRender?.();
 			return;
 		}
 		if (this.state.help) {
-			if (key.type === "escape") this.state.help = false;
+			if (key.type === "escape") {
+				this.state.help = false;
+				this.tui?.requestRender?.();
+			}
 			return;
 		}
 		switch (key.type) {
@@ -124,20 +154,28 @@ export class ReviewPanel implements Component {
 				if (this.state.issues.length > 0) return; // inline issues already explain why
 				return this.done({ action: "approve", handoff: this.state.handoff, model: this.state.model });
 			case "up":
-				return this.moveStep(-1);
+				this.moveStep(-1);
+				this.tui?.requestRender?.();
+				return;
 			case "down":
-				return this.moveStep(1);
+				this.moveStep(1);
+				this.tui?.requestRender?.();
+				return;
 			case "pageUp":
 				this.scroll = Math.max(0, this.scroll - page);
+				this.tui?.requestRender?.();
 				return;
 			case "pageDown":
 				this.scroll += page;
+				this.tui?.requestRender?.();
 				return;
 			case "tab":
 				this.scroll += page;
+				this.tui?.requestRender?.();
 				return;
 			case "shiftTab":
 				this.scroll = Math.max(0, this.scroll - page);
+				this.tui?.requestRender?.();
 				return;
 			case "char":
 				break;
@@ -147,6 +185,7 @@ export class ReviewPanel implements Component {
 		if (isChar(key, "h")) {
 			// Cycling handoff stays inside the panel: it is a field, not a dialog (D4).
 			this.state.handoff = nextHandoff(this.state.handoff, this.state.allowFresh !== false);
+			this.tui?.requestRender?.();
 			return;
 		}
 		if (isChar(key, "m")) return this.done({ action: "model" });
@@ -154,13 +193,20 @@ export class ReviewPanel implements Component {
 		if (isChar(key, "e")) return this.done({ action: "edit" });
 		if (isChar(key, "r")) return this.done({ action: "refine" });
 		if (isChar(key, "x")) return this.done({ action: "abandon" });
-		if (isChar(key, "j")) return this.moveStep(1);
-		if (isChar(key, "k")) return this.moveStep(-1);
+		if (isChar(key, "j")) {
+			this.moveStep(1);
+			this.tui?.requestRender?.();
+		} else if (isChar(key, "k")) {
+			this.moveStep(-1);
+			this.tui?.requestRender?.();
+		}
 	}
 
 	/** Body rows for the current width, before framing. */
 	bodyRows(width: number): string[] {
 		if (this.state.help) return this.helpRows(width);
+		const paint = paintFrom(this.theme);
+		const frameTheme = frameThemeFrom(this.theme);
 		const sections = reviewSections({
 			view: this.state.view,
 			width,
@@ -169,10 +215,12 @@ export class ReviewPanel implements Component {
 			plannedModel: this.state.plannedModel,
 			notes: this.state.notes.map((note) => `${note.stepId} · ${note.body}`),
 			selectedStep: this.state.selectedStep,
+			paint,
 		});
 		const rows: string[] = [];
 		for (const section of sections) {
-			rows.push(fitLabel(section.title, width));
+			const headerColor = section.key === "issues" ? "warning" : "accent";
+			rows.push(sectionHeader(section.title, width, frameTheme, headerColor, "borderMuted"));
 			for (const row of section.rows) rows.push(row);
 			rows.push("");
 		}
@@ -180,20 +228,21 @@ export class ReviewPanel implements Component {
 	}
 
 	private helpRows(width: number): string[] {
+		const paint = paintFrom(this.theme);
 		const lines = [
-			"Keys",
+			paint("accent", "Keys"),
 			`${PLAN_MARKS.pending} ↑↓ / j k  move the selected step`,
 			`${PLAN_MARKS.pending} PgUp / PgDn  scroll this panel`,
-			`${PLAN_MARKS.pending} ↵  approve with the current handoff and model`,
-			`${PLAN_MARKS.pending} H  cycle handoff: here → compact → fresh`,
-			`${PLAN_MARKS.pending} M  choose the model that executes`,
-			`${PLAN_MARKS.pending} A  add a review note to the selected step`,
-			`${PLAN_MARKS.pending} E  edit the plan as Markdown`,
-			`${PLAN_MARKS.pending} R  refine: send it back to the planner with notes`,
-			`${PLAN_MARKS.pending} X  abandon this plan`,
-			`${PLAN_MARKS.pending} esc  cancel, keep planning`,
+			`${PLAN_MARKS.pending} Enter  approve with the current handoff and model`,
+			`${PLAN_MARKS.pending} h  cycle handoff: here → compact → fresh`,
+			`${PLAN_MARKS.pending} m  choose the model that executes`,
+			`${PLAN_MARKS.pending} a  add a review note to the selected step`,
+			`${PLAN_MARKS.pending} e  edit the plan as Markdown`,
+			`${PLAN_MARKS.pending} r  refine: send it back to the planner with notes`,
+			`${PLAN_MARKS.pending} x  abandon this plan`,
+			`${PLAN_MARKS.pending} Esc  cancel, keep planning`,
 			"",
-			"Approving records the handoff and model in the ledger, then executes.",
+			paint("muted", "Approving records the handoff and model in the ledger, then executes."),
 		];
 		return lines.map((line) => fitLabel(line, width));
 	}
@@ -201,44 +250,64 @@ export class ReviewPanel implements Component {
 	render(width: number): string[] {
 		const box = Math.max(0, Math.floor(width));
 		const cells = placeWidth(box);
-		const inset = cells >= 24 ? 1 : 0;
+		const inset = cells >= 28 ? 1 : 0;
 		const inner = Math.max(8, cells - 2 - 2 * inset);
 		const body = this.bodyRows(inner);
 		const visible = Math.max(3, this.state.height - 2);
-		this.scroll = Math.max(0, Math.min(this.scroll, Math.max(0, body.length - visible)));
-		const window = body.slice(this.scroll, this.scroll + visible);
-		const hidden = body.length - window.length - this.scroll;
-		if (hidden > 0) window.push(fitLabel(`↓ ${hidden} more · PgDn`, inner));
-
 		const paint = paintFrom(this.theme);
+		const bold = boldFrom(this.theme);
+
+		this.scroll = Math.max(0, Math.min(this.scroll, Math.max(0, body.length - visible)));
+		const needsMore = body.length - this.scroll > visible;
+		const sliceHeight = needsMore && visible > 1 ? visible - 1 : visible;
+		const windowRows = body.slice(this.scroll, this.scroll + sliceHeight);
+		const hidden = body.length - windowRows.length - this.scroll;
+		if (hidden > 0) windowRows.push(paint("muted", fitLabel(`↓ ${hidden} more · PgDn`, inner)));
+
 		const counts = this.state.view.state.steps
 			? `${this.state.view.state.steps.filter((step) => step.status === "done").length}/${this.state.view.state.steps.length}`
 			: "";
 		const blocked = this.state.issues.length > 0;
 		const hint = blocked
-			? `${PLAN_MARKS.error} ${this.state.issues[0]}`
-			: actionBar(["↵ approve", "H handoff", "M model", "A note", "E edit", "R refine", "X abandon", "Esc cancel"], Math.max(16, inner - 2));
+			? paint("error", `${PLAN_MARKS.error} ${this.state.issues[0]}`)
+			: paint(
+				"muted",
+				hintBar([
+					{ key: "↵", label: "approve", pin: true },
+					{ key: "h", label: "handoff", priority: 2 },
+					{ key: "m", label: "model", priority: 3 },
+					{ key: "a", label: "note", priority: 4 },
+					{ key: "e", label: "edit", priority: 5 },
+					{ key: "r", label: "refine", priority: 6 },
+					{ key: "x", label: "abandon", priority: 7 },
+					{ key: "Esc", label: "cancel", pin: true },
+				], Math.max(12, inner - 2)),
+			);
 
 		if (cells < 16) {
-			// Too narrow for rails: keep the content, drop the frame.
-			return [...window, fitLabel(hint, inner)].map((row) => row.trimEnd());
+			return railRows([...windowRows, fitLabel(hint, inner)].map((row) => row.trimEnd()), box);
 		}
 
-		return railRows(
+		const borderTone = blocked ? "warning" : "accent";
+		const frameTheme = frameThemeFrom(this.theme);
+		const rendered = railRows(
 			frameRows({
 				width: cells,
-				theme: frameThemeFrom(this.theme),
+				theme: frameTheme,
 				inset,
-				color: blocked ? "warning" : "accent",
-				rows: window,
+				weight: "heavy",
+				color: borderTone,
+				surface: frameTheme ? (text, w) => inheritSurface(frameTheme, text, w) : undefined,
+				rows: windowRows,
 				corners: {
-					topLeft: ` ${paint("accent", "Approve plan")} · ${fitLabel(this.state.view.title, Math.max(6, inner - 20))} `,
-					topRight: ` ${counts} `,
-					bottomLeft: ` ${fitLabel(hint, Math.max(8, inner - 2))} `,
+					topLeft: `${bold(paint(borderTone, "Approve plan"))} · ${fitLabel(this.state.view.title, Math.max(6, inner - 20))}`,
+					topRight: counts ? paint("muted", counts) : "",
+					bottomLeft: fitLabel(hint, Math.max(8, inner - 2)),
 				},
 			}),
 			box,
 		);
+		return rememberFrameCopy(this, "plan-ledger:review", box, rendered, ++this.copyRevision, { inset, rail: 1 });
 	}
 }
 
@@ -251,8 +320,8 @@ export interface UiHost {
 	hasUI?: boolean;
 	ui: {
 		// Method-bivariant on purpose: the host's `custom` has its own TUI/Theme types,
-	// and this interface only needs callability, not structural identity.
-	custom?<T>(factory: (...args: any[]) => any, options?: any): Promise<T>;
+		// and this interface only needs callability, not structural identity.
+		custom?<T>(factory: (...args: any[]) => any, options?: any): Promise<T>;
 		select?(title: string, options: string[]): Promise<string | undefined>;
 		confirm?(title: string, message?: string): Promise<boolean>;
 		input?(title: string, placeholder?: string): Promise<string | undefined>;
@@ -270,6 +339,9 @@ const PANEL = framePlacement("panel");
 
 export class ChoiceDialog implements Component {
 	private selected = 0;
+	private scrollOffset = 0;
+	private rowTargets = new Map<number, number>();
+	private copyRevision = 0;
 	focused = false;
 	constructor(
 		private title: string,
@@ -280,14 +352,38 @@ export class ChoiceDialog implements Component {
 		private detail?: string,
 	) {}
 
+	handleMouse(event: MouseEventLike): { handled: boolean } | undefined {
+		const count = this.options.length;
+		if (!count) return undefined;
+		if (event.type === "wheel" && event.wheelDelta) {
+			const delta = event.wheelDelta < 0 ? -1 : 1;
+			this.selected = Math.max(0, Math.min(count - 1, this.selected + delta));
+			this.tui?.requestRender?.();
+			return { handled: true };
+		}
+		if (event.button === "left" && (event.type === "press" || event.type === "click") && typeof event.y === "number") {
+			const target = this.rowTargets.get(event.y);
+			if (target !== undefined) {
+				this.selected = target;
+				if (event.type === "click") this.done(this.options[target]?.label);
+				else this.tui?.requestRender?.();
+				return { handled: true };
+			}
+		}
+		return undefined;
+	}
+
 	handleInput(data: string): void {
 		const key = decodeKey(data);
 		if (!key) return;
 		const count = this.options.length;
 		if (key.type === "escape") return this.done(undefined);
+		if (count === 0) return;
 		if (key.type === "enter") return this.done(this.options[this.selected]?.label);
-		if (key.type === "up") this.selected = (this.selected - 1 + count) % count;
-		else if (key.type === "down") this.selected = (this.selected + 1) % count;
+		if (key.type === "up" || isChar(key, "k")) this.selected = (this.selected - 1 + count) % count;
+		else if (key.type === "down" || isChar(key, "j")) this.selected = (this.selected + 1) % count;
+		else if (key.type === "pageUp") this.selected = Math.max(0, this.selected - 5);
+		else if (key.type === "pageDown") this.selected = Math.min(count - 1, this.selected + 5);
 		else if (key.type === "char" && /^[1-9]$/.test(key.value) && Number(key.value) <= count) {
 			return this.done(this.options[Number(key.value) - 1]?.label);
 		}
@@ -297,33 +393,58 @@ export class ChoiceDialog implements Component {
 	render(width: number): string[] {
 		const box = Math.max(0, Math.floor(width));
 		const cells = placeWidth(box);
-		if (cells < 16) return choiceRows({ options: this.options, selected: this.selected, width: cells }).map((row) => row.trimEnd());
-		const inner = Math.max(10, cells - 4);
+		const inset = cells >= 28 ? 1 : 0;
 		const paint = paintFrom(this.theme);
+		if (cells < 16) {
+			return railRows(choiceRows({ options: this.options, selected: this.selected, width: cells, paint }).map((row) => row.trimEnd()), box);
+		}
+		const inner = Math.max(10, cells - 2 - 2 * inset);
+		const detailRows = this.detail ? wrapText(this.detail, inner).map((line) => paint("muted", line)) : [];
+		const detailGap = detailRows.length ? 1 : 0;
+		const budget = Math.max(3, INPUT.rows(this.tui?.terminal?.rows) - 2 - detailRows.length - detailGap);
+		const win = scrollWindow(this.options.length, this.selected, budget, this.scrollOffset);
+		this.scrollOffset = win.offset;
+		const allRows = choiceRows({ options: this.options, selected: this.selected, width: inner, numbered: this.options.length <= 9, paint });
+		const shownRows = allRows.slice(win.start, win.end);
 		const body = [
-			...(this.detail ? wrapText(this.detail, inner) : []),
-			...(this.detail ? [""] : []),
-			...choiceRows({ options: this.options, selected: this.selected, width: inner, numbered: this.options.length <= 9 }),
+			...detailRows,
+			...(detailRows.length ? [""] : []),
+			...shownRows,
 		];
-		return railRows(
+		this.rowTargets = new Map();
+		const firstOptionY = 1 + detailRows.length + detailGap;
+		for (let i = 0; i < shownRows.length; i++) this.rowTargets.set(firstOptionY + i, win.start + i);
+		const hint = hintBar([
+			{ key: "↑↓", label: "move", priority: 2 },
+			{ key: "↵", label: "choose", pin: true },
+			{ key: "Esc", label: "cancel", pin: true },
+			...(win.position ? [{ label: win.position, priority: 1 }] : []),
+		], Math.max(10, inner - 2));
+		const frameTheme = frameThemeFrom(this.theme);
+		const rendered = railRows(
 			frameRows({
 				width: cells,
-				theme: frameThemeFrom(this.theme),
-				inset: 1,
+				theme: frameTheme,
+				inset,
+				weight: "heavy",
 				color: "accent",
+				surface: frameTheme ? (text, w) => inheritSurface(frameTheme, text, w) : undefined,
 				rows: body,
 				corners: {
-					topLeft: ` ${paint("accent", fitLabel(this.title, Math.max(8, inner - 4)))} `,
-					bottomLeft: ` ${fitLabel("↑↓ move · ↵ choose · Esc cancel", Math.max(8, inner - 2))} `,
+					topLeft: paint("accent", fitLabel(this.title, Math.max(8, inner - 4))),
+					bottomLeft: paint("muted", fitLabel(hint, Math.max(8, inner - 2))),
 				},
 			}),
 			box,
 		);
+		return rememberFrameCopy(this, "plan-ledger:choice", box, rendered, ++this.copyRevision, { inset, rail: 1 });
 	}
 }
 
 export class TextDialog implements Component {
 	private value: string;
+	private cursor: number;
+	private copyRevision = 0;
 	focused = false;
 	constructor(
 		private title: string,
@@ -334,45 +455,97 @@ export class TextDialog implements Component {
 		private theme?: UiTheme,
 	) {
 		this.value = initial;
+		this.cursor = initial.length;
 	}
 
 	handleInput(data: string): void {
+		// Support multi-character pasted text cleanly.
+		if (data.length > 1 && !data.startsWith("\x1b")) {
+			const clean = data.replace(/[\r\n]+/g, " ");
+			this.value = this.value.slice(0, this.cursor) + clean + this.value.slice(this.cursor);
+			this.cursor += clean.length;
+			this.tui?.requestRender?.();
+			return;
+		}
+		if (data === "\x1b[D") {
+			this.cursor = Math.max(0, this.cursor - 1);
+			this.tui?.requestRender?.();
+			return;
+		}
+		if (data === "\x1b[C") {
+			this.cursor = Math.min(this.value.length, this.cursor + 1);
+			this.tui?.requestRender?.();
+			return;
+		}
+		if (data === "\x1b[H" || data === "\x01") {
+			this.cursor = 0;
+			this.tui?.requestRender?.();
+			return;
+		}
+		if (data === "\x1b[F" || data === "\x05") {
+			this.cursor = this.value.length;
+			this.tui?.requestRender?.();
+			return;
+		}
+		if (data === "\x15") {
+			this.value = this.value.slice(this.cursor);
+			this.cursor = 0;
+			this.tui?.requestRender?.();
+			return;
+		}
 		const key = decodeKey(data);
 		if (!key) return;
 		if (key.type === "escape") return this.done(undefined);
 		if (key.type === "enter") return this.done(this.value);
-		if (key.type === "backspace") this.value = this.value.slice(0, -1);
-		else if (key.type === "char") this.value += key.value;
+		if (key.type === "backspace") {
+			if (this.cursor > 0) {
+				this.value = this.value.slice(0, this.cursor - 1) + this.value.slice(this.cursor);
+				this.cursor--;
+			}
+		} else if (key.type === "char") {
+			this.value = this.value.slice(0, this.cursor) + key.value + this.value.slice(this.cursor);
+			this.cursor += key.value.length;
+		}
 		this.tui?.requestRender?.();
 	}
 
 	render(width: number): string[] {
 		const box = Math.max(0, Math.floor(width));
 		const cells = placeWidth(box);
-		const inner = Math.max(10, cells - 4);
+		const inset = cells >= 28 ? 1 : 0;
+		const inner = Math.max(10, cells - 2 - 2 * inset);
 		const paint = paintFrom(this.theme);
-		const shown = this.value || this.placeholder;
-		const line = `${PLAN_MARKS.plan} ${shown}`;
-		const body = [fitLabel(this.placeholder && !this.value ? line : line, inner), ""];
-		if (cells < 16) return body.map((row) => row.trimEnd());
-		return railRows(
+		const shown = this.value ? paint("text", this.value) : paint("muted", this.placeholder);
+		const line = `${paint("accent", PLAN_MARKS.plan)} ${shown}`;
+		const body = [fitLabel(line, inner), ""];
+		if (cells < 16) return railRows(body.map((row) => row.trimEnd()), box);
+		const frameTheme = frameThemeFrom(this.theme);
+		const hint = hintBar([
+			{ key: "↵", label: "save", pin: true },
+			{ key: "Esc", label: "cancel", pin: true },
+		], Math.max(10, inner - 2));
+		const rendered = railRows(
 			frameRows({
 				width: cells,
-				theme: frameThemeFrom(this.theme),
-				inset: 1,
+				theme: frameTheme,
+				inset,
+				weight: "heavy",
 				color: "accent",
+				surface: frameTheme ? (text, w) => inheritSurface(frameTheme, text, w) : undefined,
 				rows: body,
 				corners: {
-					topLeft: ` ${paint("accent", fitLabel(this.title, Math.max(8, inner - 4)))} `,
-					bottomLeft: ` ${fitLabel("↵ save · Esc cancel", Math.max(8, inner - 2))} `,
+					topLeft: paint("accent", fitLabel(this.title, Math.max(8, inner - 4))),
+					bottomLeft: paint("muted", fitLabel(hint, Math.max(8, inner - 2))),
 				},
 			}),
 			box,
 		);
+		return rememberFrameCopy(this, "plan-ledger:text", box, rendered, ++this.copyRevision, { inset, rail: 1 });
 	}
 }
 
 export class ConfirmDialog implements Component {
+	private copyRevision = 0;
 	focused = false;
 	constructor(
 		private title: string,
@@ -391,24 +564,33 @@ export class ConfirmDialog implements Component {
 	render(width: number): string[] {
 		const box = Math.max(0, Math.floor(width));
 		const cells = placeWidth(box);
-		const inner = Math.max(10, cells - 4);
+		const inset = cells >= 28 ? 1 : 0;
+		const inner = Math.max(10, cells - 2 - 2 * inset);
 		const paint = paintFrom(this.theme);
-		const body = this.message ? wrapText(this.message, inner) : [];
-		if (cells < 16) return body.map((row) => row.trimEnd());
-		return railRows(
+		const body = this.message ? wrapText(this.message, inner).map((line) => paint("text", line)) : [];
+		if (cells < 16) return railRows(body.map((row) => row.trimEnd()), box);
+		const frameTheme = frameThemeFrom(this.theme);
+		const hint = hintBar([
+			{ key: "↵ or y", label: "yes", pin: true },
+			{ key: "Esc or n", label: "no", pin: true },
+		], Math.max(10, inner - 2));
+		const rendered = railRows(
 			frameRows({
 				width: cells,
-				theme: frameThemeFrom(this.theme),
-				inset: 1,
+				theme: frameTheme,
+				inset,
+				weight: "heavy",
 				color: "warning",
+				surface: frameTheme ? (text, w) => inheritSurface(frameTheme, text, w) : undefined,
 				rows: body,
 				corners: {
-					topLeft: ` ${paint("warning", fitLabel(this.title, Math.max(8, inner - 4)))} `,
-					bottomLeft: ` ${fitLabel("↵ or y yes · Esc or n no", Math.max(8, inner - 2))} `,
+					topLeft: paint("warning", fitLabel(this.title, Math.max(8, inner - 4))),
+					bottomLeft: paint("muted", fitLabel(hint, Math.max(8, inner - 2))),
 				},
 			}),
 			box,
 		);
+		return rememberFrameCopy(this, "plan-ledger:confirm", box, rendered, ++this.copyRevision, { inset, rail: 1 });
 	}
 }
 
@@ -423,7 +605,8 @@ export async function askText(host: UiHost, title: string, initial = "", placeho
 	return host.ui.custom!<string | undefined>((tui, theme, _kb, done) => new TextDialog(title, initial, placeholder, done, tui, theme), INPUT.custom);
 }
 
-/** Ask for one of `options`. Markers live in the row, never in the label (D3). */
+/** Ask for one of `options`. Markers live in the row, never in the label (D3).
+ * Always uses `input` placement with internal scrolling, keeping Law 2 intact. */
 export async function askChoice(
 	host: UiHost,
 	title: string,
@@ -437,7 +620,7 @@ export async function askChoice(
 	}
 	return host.ui.custom!<string | undefined>(
 		(tui, theme, _kb, done) => new ChoiceDialog(title, options, done, tui, theme, detail),
-		(options.length > 9 ? PANEL : INPUT).custom,
+		INPUT.custom,
 	);
 }
 
@@ -455,7 +638,7 @@ export async function showReviewPanel(
 	if (!canFrame(host)) return { action: "cancel" };
 	const decision = await host.ui.custom!<ReviewDecision>(
 		(tui, theme, _kb, done) => {
-			const panel = new ReviewPanel({ ...state, height: state.height || PANEL.rows(tui.terminal?.rows) }, done, theme);
+			const panel = new ReviewPanel({ ...state, height: state.height || PANEL.rows(tui.terminal?.rows) }, done, theme, tui);
 			return panel;
 		},
 		{ ...PANEL.custom },

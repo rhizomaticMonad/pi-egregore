@@ -1,8 +1,15 @@
 # Changelog
 
-This file records source-workspace increments. It is not a published-release announcement; local installation status belongs to the migration/acceptance records.
+This file records source-workspace increments. It is not a published-release announcement; dated verification records live in `docs/ACCEPTANCE.md`.
 
 ## Unreleased
+
+### General-usage polish, phone-friendly Frame primitives, Thought protocol, and docs overhaul
+
+- **Phone-friendly Frame & Dialogs.** `pi-embeddable-frame` adds `placeFrame`, `viewportMode` (`phone`/`compact`/`wide`), `isPhoneWidth`, `hintBar`, `scrollWindow`, `frameDivider`, `sectionHeader`, `inheritSurface`, `paintBorder`, and `validateFramePresentation`, plus OSC-safe `room()`, `ATTRIBUTES_OFF` before rail rules, and real `visibleWidth` for `marker`/`rail`. `lib/dialogs.ts` adopts scrolling, priority hint bars, copy projections, adaptive narrow insets, and mouse click/wheel support.
+- **Chronomancer / multi-thought contracts.** `pi-agent-contracts/thought` defines `THOUGHT` events (`pi-thought:v1:{probe,context,status}`), `readThoughtEnv`, `thoughtBadge`, and `thoughtStatusFilename`; `attention` accepts `block:`, `thought:`, `pane:`, and `agent:` IDs; `dock` adds `kind?: "checklist" | "panel"` and fixes narrow anchor/orphan-header cases; `posted` adds `InteractionEvent` validation. Egregore auto-names thought sessions on startup; Portal exports thought status JSON and shares an atomic per-session Rex cache (`portal-cache/v1/`) to prevent `O(N²)` subprocess storms.
+- **General-usage defaults & real surface fixes.** Fresh installs now default to `"You"` and `"plain"` icons (Nerd Font remains opt-in) with a phone-aware first-run hint on empty sessions. Plan Ledger drops its 533-line vendored Frame copy in favor of a direct `pi-embeddable-frame` loader and `pi-agent-contracts/dock`, adds `renderShell: "self"`, phone scrolling, cursor/paste editing, mouse support, and `ops/dev/preview/plan.ts`. `pi-diff` fixes missing `theme` border colors and invisible commit/stash/branch compose editors. `/context` switches to `panel` placement, stops its idle twinkle timer after settling, and wires its three test suites into `npm run test:personal`.
+- **Documentation & repo audit.** Rewrote root `README.md` with an ASCII visual preview, 3-step Quick Start, and companion extension index; added `SECURITY.md`, GitHub PR/issue templates, `personal/text-me/README.md`, and complete workspace `package.json` metadata; purged stale references to retired settings files (`pi-workspace.json`, `pi-footer.json`, `pi-home.json`), deleted `/workspace` / `Checkpoints` / `docs/MIGRATION.md`, and reconciled all component, personal, example, and ops READMEs with the live codebase.
 
 ### A task on a phone wraps instead of ending in an ellipsis
 

@@ -215,10 +215,19 @@ export function projectFrameCopy(surfaceId: string, width: number, renderedRows:
   const bottom = options.bottom ?? renderedRows.length - 1;
   const height = options.height ?? bottom + 1;
   const inset = options.inset ?? 0, padding = options.padding ?? 0, rail = options.rail ?? 0;
+  const innerWidth = width - 2 * rail;
   const regions: CopyRegion[] = [];
-  for (let row = 1 + padding; row < bottom - padding; row++) {
-    const start = 1 + rail + inset, end = width - 1 - rail - inset;
-    if (end > start) regions.push({ row, start, end });
+  // When narrow fallback rendered unframed rows, project every body row directly.
+  if (innerWidth < 4 || renderedRows.length < 3) {
+    const start = Math.min(rail, width), end = Math.max(start, width - rail);
+    if (end > start) {
+      for (let row = 0; row < Math.min(height, renderedRows.length); row++) regions.push({ row, start, end });
+    }
+  } else {
+    for (let row = 1 + padding; row < bottom - padding; row++) {
+      const start = 1 + rail + inset, end = width - 1 - rail - inset;
+      if (end > start) regions.push({ row, start, end });
+    }
   }
   return projectCopyRows(surfaceId, width, height >= renderedRows.length ? renderedRows : renderedRows.slice(0, height), revision, regions);
 }
@@ -238,8 +247,9 @@ export function rememberFrameCopy(owner: object, surfaceId: string, width: numbe
  * padding. `rail` is the blank column kept at each side of the place. */
 export function projectRailCopy(surfaceId: string, width: number, renderedRows: readonly string[], revision: string | number, rail = 0): CopyProjection {
   const regions: CopyRegion[] = [];
-  if (width > 2) renderedRows.forEach((rendered, row) => {
-    if (visibleCopyText(rendered).trim()) regions.push({ row, start: 2 + rail, end: width - rail });
+  const start = 2 + rail, end = width - rail;
+  if (end > start) renderedRows.forEach((rendered, row) => {
+    if (visibleCopyText(rendered).trim()) regions.push({ row, start, end });
   });
   return projectCopyRows(surfaceId, width, renderedRows, revision, regions);
 }

@@ -15,6 +15,7 @@ test("Composer shows a white branch icon and name beside Vim, not Git status cou
   assert.equal(style.visible, false);
   assert.equal(style.position, "bottomCenter");
   Object.assign(style, { visible: true, color: "#ffffff" });
+  s.layout.icons = "nerd";
   s.appearanceMode = "NORMAL";
   h.data.git = parseGit("# branch.head feature/界面\0# branch.ab +2 -1\0? new.txt\0");
   const branch = `${COMPOSER_ICONS.git} feature/界面`;

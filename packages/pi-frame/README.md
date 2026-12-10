@@ -28,6 +28,17 @@ A host that scrolls draws its own scrollbar in the last column of the scrolling 
 
 Keep a rail at each side. `placeWidth(width)` is the host's width less both rails (one column each; a zero width stays zero), and `railRows(rows, width)` writes the left rail as a leading blank cell and pads rows out to the host width so the right rail stays blank in the row itself. The left rail mirrors the scrollbar's column so a frame sits between equal margins instead of hugging the left edge. Apply the rule once per surface, where the host hands the surface its width, then pass that width to everything the surface draws: the rails belong to the place, not to each nested card. Assign `rail: RAIL` when projecting copy for those rows so both blank cells are not copied, while the projection keeps its component's own width for native selection.
 
+### Phone-friendly layout & composition helpers
+
+`pi-embeddable-frame/primitives` also ships small passive helpers so every surface degrades cleanly on portrait phones (e.g. Rex mobile at 36–48 columns) and narrow splits without hand-rolling layout math:
+
+- `placeFrame(options)` — narrows once with `placeWidth`, adapts `inset` for narrow widths, draws `frameRows`, and restores both rails with `railRows`.
+- `viewportMode(width, rows?)` / `isPhoneWidth(width, rows?)` — shared breakpoints (`"phone"` < 56 cols or < 20 rows, `"compact"` < 96 cols, `"wide"` ≥ 96 cols).
+- `hintBar(items, width)` — priority-ordered key-hint bar (` · ` separator) that drops lower-priority keys first while preserving pinned actions like `Enter` and `Esc`.
+- `scrollWindow(total, cursor, height, currentOffset?)` — keeps the selected row visible and formats `"3/18"` scroll positions.
+- `frameDivider` / `sectionHeader` / `inheritSurface` — interior section dividers, headings, and terminal-background-preserving padding.
+- `paintBorder` on `frameRows` / `frameRail` — optional per-cell border painter `(glyph, x, y, width, height) => string` so living border palettes (such as Chronomancer's energy gyre) compose directly with Frame without copying it.
+
 ## Entry points and upgrades
 
 Use **`pi-embeddable-frame/primitives`** for `frameRail`, `frameRows`, `paintFramePerimeter`, `statusPreset` and their types. Use **`pi-embeddable-frame/presentation`** for the state-driven layer. The root keeps all exports for compatibility, but integrations should import these dedicated entries rather than the root barrel.
@@ -134,11 +145,11 @@ With `{ automatic: true, requestRender }`, it owns one timer, capped at 30 Hz. T
 
 ## First integration: persistent Egregore Tasks
 
-`/egregore` → **Tasks** offers live display-only state demonstrations, colors, motion, text emphasis/effects, rail positions, title and row count, plus per-state overrides. It shares the existing Save/Discard/Undo transaction and `pi-egregore.json` settings authority. `pi-footer.json` is a read-only legacy fallback until the first Save. No task, message or run clock is changed by the demo.
+`/egregore` → **Tasks** offers live display-only state demonstrations, colors, motion, text emphasis/effects, rail positions, and per-state overrides. It shares the existing Save/Discard/Undo transaction and `pi-egregore.json` settings authority. No task, message or run clock is changed by the demo.
 
-Egregore supplies sourced task counts and open-work rows through the dock bridge. The overview is independent of the legacy `/tasks` focus browser: active tasks come first, then blockers and pending work; completed work is counted rather than consuming rows. The independent no-Egregore Tasks fallback retains its existing appearance and browsing behavior. Historical tool acknowledgements are not animated by this integration.
+Egregore supplies sourced task counts and open-work rows through the dock bridge. Active tasks come first, then blockers and pending work; completed work is counted rather than consuming rows. The independent no-Egregore Tasks fallback shares `lib/task-frame.ts` and retains its standalone `/tasks` browser. Historical tool acknowledgements are not animated by this integration.
 
-Egregore's Tasks defaults give the summary and overflow hint the same accent color as its title; saved metadata-color customizations remain valid. Default motion is a quiet accent border with a near-white travelling highlight while an actual run and active task are present. Progress changes can sweep once. Waiting, typing, lost editor focus, blocking prompts, hidden/narrow frames, settings interactions and motion-off stop live motion. Explicit settings demos have their own disposable controller; reduced-motion settings still apply.
+Egregore's fresh Tasks defaults use muted metadata colors (`metadataColor: "muted"`) so accent stays reserved for active work, and `motion: "changes"` with a `1200 ms` cycle (a brief highlight when the active task or completed/cancelled counts change). Continuous border shimmer (`motion: "work"`) and per-state overrides remain opt-in. Waiting, lost focus, blocking prompts, hidden/narrow frames, settings interactions and motion-off stop live motion. Explicit settings demos have their own disposable controller; reduced-motion settings still apply.
 
 ## Historical verification for the first Tasks integration
 

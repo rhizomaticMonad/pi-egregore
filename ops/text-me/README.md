@@ -76,19 +76,21 @@ resumed session remembers it.
 - **Done** — `agent_settled`, unless the run was aborted. The message carries
   the session title, duration, outcome, a short final-answer summary, and
   `Reply to continue.`
-- **Question** — a blocking `consult` or posted question. The message carries
-  the question, numbered options, and a reply hint.
+- **Question** — any waiting `consult` or posted question (both `blocking` and
+  `deferred` posted questions announce over `QUESTION_ATTENTION`). The message
+  carries the question, numbered options, and a reply hint.
 - **Message** — an agent-initiated `text_me` call. The caption carries the
   session code; an optional screenshot arrives as a second iMessage. A reply is
   injected as chat.
-- **Deferred posted questions** are not texted; they stay in the Tasks/Ask dock.
 
 Each notification begins `Pi · <machine> · <code>`. The code is stable for the
 session and is the disambiguator when several sessions are waiting.
 
 ## Sending a screenshot
 
-`/textme on` also exposes the model-facing `text_me` tool. The agent captures
+The model-facing `text_me` tool is registered when the extension loads and sends
+messages whenever `/textme on` is active (returning a clear error while off).
+The agent captures
 the requested window with cua-driver (`get_window_state` +
 `screenshot_out_file`, or `get_desktop_state` for the whole screen) or, on
 macOS, `screencapture`; it passes the PNG, JPEG or WebP path as `image_path`.

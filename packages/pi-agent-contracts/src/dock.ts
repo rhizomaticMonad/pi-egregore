@@ -18,6 +18,8 @@ export interface DockHost { version: 1; sessionId: string; available: boolean; c
 export interface DockSnapshot {
   version: 1; sessionId: string; id: string; title: string; rows: DockRow[]; hint?: string;
   summary?: string; more?: number; overview?: TaskOverview;
+  /** Optional presentation family: `"checklist"` opts into the shared checklist dock frame. */
+  kind?: "checklist" | "panel";
 }
 export interface TaskOverview {
   revision: string; planId?: string; total: number; done: number; blocked: number; cancelled: number;
@@ -51,6 +53,7 @@ export function isSnapshot(value: unknown): value is DockSnapshot {
     typeof v.title === "string" && v.title.length <= 400 && (v.hint === undefined || typeof v.hint === "string" && v.hint.length <= 200) &&
     (v.summary === undefined || typeof v.summary === "string" && v.summary.length <= 100) &&
     (v.overview === undefined || validOverview(v.overview)) &&
+    (v.kind === undefined || v.kind === "checklist" || v.kind === "panel") &&
     (v.more === undefined || Number.isSafeInteger(v.more) && v.more >= 0 && v.more <= 10000) &&
     Array.isArray(v.rows) && v.rows.length <= MAX_DOCK_ROWS && v.rows.every((r) => r && typeof r.text === "string" && r.text.length <= 600 &&
       (r.tone === undefined || ["text", "muted", "accent", "success", "warning", "error"].includes(r.tone)) &&
@@ -109,6 +112,15 @@ export function wrapDockRows(rows: DockRow[], width: number, maxRows: number): {
     // a dock with no active row is worse than one whose one row is long enough to need the cut.
     if (rank <= 1 && maxRows > used) { kept.set(i, maxRows - used); used = maxRows; }
   }
+  // Drop orphan phase headers whose work rows did not fit into the budget.
+  for (const i of [...kept.keys()]) {
+    if (rows[i].kind !== "header") continue;
+    let hasTask = false;
+    for (let j = i + 1; j < rows.length && rows[j].kind !== "header"; j++) {
+      if (kept.has(j)) { hasTask = true; break; }
+    }
+    if (!hasTask) kept.delete(i);
+  }
   const cut = (line: number, count: number, lines: number) => line === count - 1 && count < lines && indent ? " …" : "";
   return {
     rows: rows.flatMap((row, i) => {
@@ -129,9 +141,11 @@ export function layoutDock(snapshot: DockSnapshot, width: number, maxRows: numbe
   // Rows past the budget, and the snapshot's own count of unlisted work, become one "+ N more" row.
   let laid = wrapDockRows(snapshot.rows, width, maxRows);
   const missing = () => laid.hidden + (snapshot.more ?? 0);
-  if (missing()) laid = wrapDockRows(snapshot.rows, width, maxRows - 1);
+  if (missing() && maxRows > 1) laid = wrapDockRows(snapshot.rows, width, maxRows - 1);
   const rows = [...laid.rows];
-  if (missing()) rows.push({ text: truncateToWidth(`+ ${missing()} more${snapshot.hint ? " · " + cleanText(snapshot.hint) : ""}`, width, "…"), tone: "muted" });
+  if (missing() && (maxRows > 1 || rows.length === 0)) {
+    rows.push({ text: truncateToWidth(`+ ${missing()} more${snapshot.hint ? " · " + cleanText(snapshot.hint) : ""}`, width, "…"), tone: "muted" });
+  }
   return rows;
 }
 export function isHost(value: unknown): value is DockHost {

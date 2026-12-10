@@ -9,8 +9,9 @@
  */
 import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { truncateToWidth } from "@earendil-works/pi-tui";
 import { DOCK, MAX_DOCK_ROWS, isHost, isSnapshot, validOverview, type DockHost, type DockSnapshot } from "pi-agent-contracts/dock";
+import { frameRows } from "pi-embeddable-frame/primitives";
 
 const TOOL = "example_plan";
 const ENTRY = "example-plan:v1";
@@ -43,17 +44,18 @@ function restore(value: unknown): Plan {
   return { version: 1, revision: plan.revision, title: details.title, items: details.items };
 }
 
-/** A bounded framed card: no colour, no width overflow, honest field names. */
+/** A bounded framed card drawn with pi-embeddable-frame: no width overflow, honest field names. */
 function card(title: string, open: number, expanded: boolean, width: number): string[] {
   if (width < 16) return [];
-  const inner = width - 4;
-  const head = truncateToWidth(` ${title} · ${open} open `, width - 2, "…");
-  const row = (text: string) => "┃ " + truncateToWidth(text, inner, "…").padEnd(inner) + " ┃";
-  const rows = ["┏" + head + "━".repeat(Math.max(0, width - 2 - visibleWidth(head))) + "┓"];
-  rows.push(row(`${open} open item${open === 1 ? "" : "s"} · example_plan`));
-  if (expanded) rows.push(row("State lives in one session entry: example-plan:v1."));
-  rows.push("┗" + "━".repeat(width - 2) + "┛");
-  return rows;
+  const body = [`${open} open item${open === 1 ? "" : "s"} · example_plan`];
+  if (expanded) body.push("State lives in one session entry: example-plan:v1.");
+  return frameRows({
+    width,
+    rows: body,
+    inset: 1,
+    weight: "light",
+    corners: { topLeft: `${title} · ${open} open` },
+  });
 }
 
 /** Errors and unrecognisable results keep their own text instead of borrowing a plan. */

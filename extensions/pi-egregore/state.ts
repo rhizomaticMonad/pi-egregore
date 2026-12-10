@@ -13,7 +13,7 @@ export interface Preferences {
   theme: boolean;
 }
 export const DEFAULTS: Preferences = {
-  enabled: true, look: "composer", motion: "work", icons: "nerd", theme: true,
+  enabled: true, look: "composer", motion: "work", icons: "plain", theme: true,
 };
 // Durable session key retained for existing histories, not an active Home owner.
 export const TIMING_ENTRY = "pi-home:timing-v1";
@@ -32,7 +32,7 @@ export function preferencesFrom(value: unknown): Preferences {
     // Old Egregore looks and gallery-only fields are ignored, never written back on save.
     look: "composer",
     motion: p.motion === "off" ? "off" : "work",
-    icons: p.icons === "plain" ? "plain" : "nerd",
+    icons: p.icons === "nerd" ? "nerd" : "plain",
     theme: typeof p.theme === "boolean" ? p.theme : DEFAULTS.theme,
   };
 }

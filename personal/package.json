@@ -3,7 +3,16 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Portable personal Pi extensions loaded beside the Egregore suite on every synced machine.",
+  "description": "Optional companion Pi extensions loaded beside the Egregore suite.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.23.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rhizomaticMonad/pi-egregore.git",
+    "directory": "personal"
+  },
   "pi": {
     "extensions": [
       "./session-id.ts",

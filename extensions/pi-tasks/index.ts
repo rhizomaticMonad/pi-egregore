@@ -353,8 +353,16 @@ export default function tasks(pi: ExtensionAPI) {
     if (action === options[0]) {
       const status = await askChoice(context, "Task status", [...STATUSES]); if (!status) return;
       changes = { status: status as Change["status"] };
-      if (status === "blocked") { const reason = await askText(context, "What is it waiting for?", task.reason); if (!reason) return; changes.reason = reason; }
-      if (status === "done") { const note = await askText(context, "What was completed or accepted?", task.note); if (!note) return; changes.note = note; }
+      if (status === "blocked") {
+        const reason = await askText(context, "What is it waiting for?", task.reason);
+        if (!reason?.trim()) { context.ui.notify("Status unchanged — add a short reason to mark a task blocked.", "info"); return; }
+        changes.reason = reason.trim();
+      }
+      if (status === "done") {
+        const note = await askText(context, "What was completed or accepted?", task.note);
+        if (!note?.trim()) { context.ui.notify("Status unchanged — add a short outcome note to mark a task done.", "info"); return; }
+        changes.note = note.trim();
+      }
     } else if (action === options[1]) { const title = await askText(context, "Task title", task.title); if (title !== undefined) changes = { title }; }
     else if (action === options[2]) { const phase = await askText(context, "Phase (blank removes it)", task.phase); if (phase !== undefined) changes = { phase }; }
     else if (action === options[3]) { const doneWhen = await askText(context, "Done when…", task.doneWhen); if (doneWhen !== undefined) changes = { doneWhen }; }
@@ -376,6 +384,15 @@ export default function tasks(pi: ExtensionAPI) {
       { value: "new ", label: "new", description: "Start a named plan" },
       { value: "add ", label: "add", description: "Add a task to the current plan" },
       { value: "history", label: "history", description: "Browse earlier plans" },
+      { value: "hide", label: "hide", description: "Hide the checklist dock" },
+      { value: "unhide", label: "unhide", description: "Show the checklist dock" },
+      { value: "rename ", label: "rename", description: "Rename the current plan" },
+      { value: "archive", label: "archive", description: "Archive the current plan" },
+      { value: "restore ", label: "restore", description: "Restore an archived plan" },
+      { value: "use ", label: "use", description: "Switch to another plan" },
+      { value: "clear", label: "clear", description: "Clear tasks in the current plan" },
+      { value: "on", label: "on", description: "Enable Tasks" },
+      { value: "off", label: "off", description: "Disable Tasks" },
     ].filter((item) => item.value.startsWith(prefix)),
     handler: async (args, context) => {
       ctx = context; const command = args.trim();

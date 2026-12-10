@@ -63,11 +63,14 @@ export function createDock(tui: TUI, ctx: () => ExtensionContext, state: Egregor
       };
       const providers = [...docks.values()].filter((dock) => dock.rows.length).slice(0, 6);
       targets = new Map();
-      for (const id of CHECKLIST_DOCKS) panelFor(id).setVisible(providers.some((dock) => dock.id === id));
+      const isChecklist = (dock: DockSnapshot) => dock.kind === "checklist" || CHECKLIST_DOCKS.has(dock.id);
+      for (const id of new Set([...CHECKLIST_DOCKS, ...providers.filter(isChecklist).map((dock) => dock.id)])) {
+        panelFor(id).setVisible(providers.some((dock) => dock.id === id));
+      }
       let remaining = Math.max(4, Math.min(9, Math.floor(terminalRows / 4)));
       for (let index = 0; index < providers.length; index++) {
         const dock = providers[index];
-        if (CHECKLIST_DOCKS.has(dock.id)) {
+        if (isChecklist(dock)) {
           // Tasks bounds its own rows; the shared budget keeps one fixed, chat-favouring height
           // instead of letting the plan or the pane decide how much transcript survives.
           const budget = taskDockBudget(dock.rows.length, terminalRows);

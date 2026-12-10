@@ -60,7 +60,7 @@ test("shape drift returns exact full-width native rendering and sync restores th
   const root = new Container(), frames = new SentMessageFrames(), user = new UserMessageComponent("Native 界面");
   root.addChild(user); const original = user.render, mouse = user.handleMouse, invalidator = user.invalidate;
   try {
-    frames.sync(root, () => theme); assert.match(plain(user.render(80)[0]), /┏ jordan/);
+    frames.sync(root, () => theme); assert.match(plain(user.render(80)[0]), /┏ You/);
     // A future host's own render/invalidate remains functional after its private
     // field moves. Keep its public native behavior intact in this drift fixture.
     user.invalidate = () => {};

@@ -15,7 +15,7 @@ jobs:
         os: [windows-latest, ubuntu-latest, macos-latest]
         host: [locked]
         include:
-          # One extra Linux job proves the suite against the current Pi release.
+          # One extra Linux job verifies compatibility against a newer Pi release.
           - os: ubuntu-latest
             host: "1.4.0"
     runs-on: ${{ matrix.os }}
@@ -43,6 +43,6 @@ jobs:
         shell: bash
         run: |
           node --input-type=module -e 'import { ensureTool } from "./node_modules/@earendil-works/pi-coding-agent/dist/utils/tools-manager.js"; if (!await ensureTool("fd", s => console.log(s.message))) process.exit(1);'
-      - name: Full pipeline (typecheck, Frame, Ask, Egregore, Tasks, harness, packed suite)
+      - name: Full test suite (17 stages: typecheck, core suite, workbench, contracts, personal, packed suite)
         run: npm test
       - run: npm run pack:check

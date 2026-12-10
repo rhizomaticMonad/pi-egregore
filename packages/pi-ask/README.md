@@ -1,26 +1,16 @@
 # pi-ask
 
-share context, seek the seams, and make a decision.
-call out the unknown!
+Share context, find the seams, and make clear decisions with your agent.
 
-**TLDR:** (yes the juice is worth the squeeze)
+- **Ask back before deciding** — pause any waiting question to ask your own; no draft or decision is lost.
+- **Regenerate as understanding grows** — rewrite remaining questions using the answers and notes you've already given.
+- **Stop anytime** — submit only what you've answered and leave the rest open.
+- **Arrive with a call, not just a menu** — the agent states one recommendation, why it wins now, and what it buys later.
+- **Phone-friendly** — folds cleanly into one scrolling column on narrow terminals like Rex mobile.
 
-- ask for more questions and you shall receive!
-- pause every waiting question to ask your own; no draft or decision is spent
-- regenerate remaining questions based on answers and notes (if q1 changes direction, that context carries forward)
-- ask for clarity between questions (never answer a question you don't understand!)
-- stop anytime and submit only what you've answered (you're free!)
-- arrive with a call, not a menu: one option, why it wins now, what it buys later
-- shared understanding, fewer assumptions; ask when the answer changes the path
+Jump straight to [installation](#installation), or read how it works below.
 
-- already interested? check out [installation](#installation)! hope you enjoy :)
-
-**Usage:**
-- best for work where understanding grows as decisions compound
-  - dictation in the notes + regeneration is good for getting the thoughts out
-- the most fruitful conversations happen at the edge of shared understanding
-
-## everything underneath is vibed but the above is Lived
+## How Ask works
 
 Ask lets the agent bring you into a decision: a focused question when it can't continue without you, or a posted question you can answer later while it keeps working.
 
@@ -133,7 +123,7 @@ One tool with an `op`:
 | `withdraw` | `id`, its current `revision` from `list`, and a `reason` |
 | `replace` | `id`, `revision`, `reason` and the new `question` |
 
-`/questions` opens the inbox (answered history included); `/questions q1` opens the sheet on that question; `/questions retry q1 q2` resends answers that didn't reach the agent, as one message. Limits: 100 questions and 1 MiB per branch.
+`/questions` opens the inbox (answered history included) and tab-completes waiting question IDs and `retry `; `/questions q1` opens the sheet on that question; `/questions retry q1 q2` resends answers that didn't reach the agent, as one message. When nothing is waiting, `/questions` also points to the most recent past question ID if you want to revisit it. Limits: 100 questions and 1 MiB per branch.
 
 ## Outside the terminal UI
 

@@ -27,7 +27,7 @@ export function toolStateStyle(theme: Theme, state: VisualState, attention = fal
 }
 /** Suite tools that draw their own collapsed rows with Frame's toolRows. Pi puts a
  * spacer above every self-drawn tool; dropping it lets these rows share the rail. */
-const SUITE_ROWS = new Set(["tasks", "consult", "ask_questions", "ask_user_question", "question_queue"]);
+const SUITE_ROWS = new Set(["tasks", "consult", "ask_questions", "ask_user_question", "question_queue", "plan_read", "plan_append", "plan_step", "plan_propose"]);
 const BUILTINS = new Set(["read", "edit", "write", "bash", "powershell", "grep", "find", "ls", "codemode"]);
 /** Calls whose content is the reason to look: they draw open, always. Editing and
  * writing is the work itself, so a card that hid the diff behind a click made the
@@ -416,58 +416,24 @@ export class ActivityBlocks {
         }
         if (expanded && location !== title && !["bash", "powershell"].includes(meta.toolName)) section("", textRows(location, "muted"));
         if (childSummary) {
-          if (!expanded) compact([childSummary], attention ? "warning" : "muted");
-          else {
-            const calls: string[] = [];
-            for (const call of childCalls!) {
-              const style = toolStateStyle(theme, call.state);
-              const split = call.label.indexOf("  ");
-              const name = split < 0 ? call.label : call.label.slice(0, split), target = split < 0 ? "" : call.label.slice(split + 2);
-              const extra = [call.state === "returned" ? "" : call.state, call.durationMs === undefined ? "" : call.durationMs < 1000 ? `${Math.round(call.durationMs)}ms` : `${(call.durationMs / 1000).toFixed(1)}s`, call.cost === undefined ? "" : `$${call.cost.toPrecision(3)}`].filter(Boolean).join(" · ");
-              const line = theme.style(style.marker, { fg: style.color }) + " " + theme.fg("toolTitle", name) + (target ? "  " + theme.fg("muted", target) : "") + (extra ? theme.fg("dim", " · " + extra) : "");
-              calls.push(...new Text(line, 0, 0).render(inner));
-              if (call.error) calls.push(...textRows("  " + call.error, "error"));
-            }
-            section("Recorded calls · " + childSummary, calls);
+          const calls: string[] = [];
+          for (const call of childCalls!) {
+            const style = toolStateStyle(theme, call.state);
+            const split = call.label.indexOf("  ");
+            const name = split < 0 ? call.label : call.label.slice(0, split), target = split < 0 ? "" : call.label.slice(split + 2);
+            const extra = [call.state === "returned" ? "" : call.state, call.durationMs === undefined ? "" : call.durationMs < 1000 ? `${Math.round(call.durationMs)}ms` : `${(call.durationMs / 1000).toFixed(1)}s`, call.cost === undefined ? "" : `$${call.cost.toPrecision(3)}`].filter(Boolean).join(" · ");
+            const line = theme.style(style.marker, { fg: style.color }) + " " + theme.fg("toolTitle", name) + (target ? "  " + theme.fg("muted", target) : "") + (extra ? theme.fg("dim", " · " + extra) : "");
+            calls.push(...new Text(line, 0, 0).render(inner));
+            if (call.error) calls.push(...textRows("  " + call.error, "error"));
           }
+          section("Recorded calls · " + childSummary, calls);
         }
-        if (!expanded) {
-          const activeChild = childCalls?.find(call => call.state === "running");
-          if (activeChild && (!output || meta.isPartial)) compact([activeChild.label + " · running"], "muted");
-          const structured = !meta.isPartial ? parseStructured(output) : undefined;
-          if (error) compact(structured ? renderStructured(structured, theme, inner).map(clean).filter(line => line.trim()).slice(0, 2) : compactLines(output || "No error text returned"), state === "cancelled" ? "warning" : "error");
-          else if (meta.toolName === "read" && meta.result) compact([`${lineCount(output)} returned lines`], "muted");
-          else if (structured) {
-            const summary = structuredSummary(structured);
-            compact(summary, summary.length > 1 ? "warning" : "muted");
-          }
-          else if (meta.toolName === "codemode" && parts.length > 1) compact([`${parts.length} output blocks`], "muted");
-          else compact(compactLines(output, 2, ["bash", "powershell", "codemode"].includes(meta.toolName)));
-          if (!body.length && !meta.result) compact(["Waiting for output…"], "muted");
-          else if (!body.length && meta.result) compact(["No text output"], "muted");
-          if (meta.toolName === "codemode" && childCalls?.length) {
-            // Reserve up to three action rows, prioritizing problems and live work.
-            // Keep execution order within the chosen subset; never infer from source.
-            const priority = childCalls.filter(call => ["failed", "cancelled", "running"].includes(call.state));
-            const chosen = new Set([...new Set([...priority, ...childCalls])].slice(0, 3));
-            for (const call of childCalls.filter(call => chosen.has(call))) {
-              const style = toolStateStyle(theme, call.state);
-              const label = sourceText(call.label).replace(/\r?\n/g, " ↵ ");
-              const suffix = ` · ${call.state}`;
-              const targetWidth = Math.max(1, inner - visibleWidth(suffix) - 2);
-              body.push(theme.style(style.marker, { fg: style.color }) + " "
-                + theme.fg("muted", fitLabel(label, targetWidth)) + theme.fg("dim", suffix));
-            }
-            const remaining = childCalls.length - chosen.size;
-            if (remaining) body.push(theme.fg("muted", fitLabel(`+${remaining} more recorded calls · expand to inspect`, inner)));
-          }
-        } else {
-          if (meta.toolName === "edit" && !error && typeof details.diff === "string") {
-            const counts = countDiffLines(details.diff);
-            section("Diff", new Text(renderDiff(sourceText(details.diff), { filePath: path }), 0, 0).render(inner),
-              diffCounts(theme, counts.additions, counts.deletions));
-          }
-          for (let i = 0; i < parts.length; i++) {
+        if (meta.toolName === "edit" && !error && typeof details.diff === "string") {
+          const counts = countDiffLines(details.diff);
+          section("Diff", new Text(renderDiff(sourceText(details.diff), { filePath: path }), 0, 0).render(inner),
+            diffCounts(theme, counts.additions, counts.deletions));
+        }
+        for (let i = 0; i < parts.length; i++) {
             if (!parts[i]) continue;
             const parsed = !meta.isPartial && (meta.toolName !== "read" || !language || language === "json") ? parseStructured(parts[i]) : undefined;
             const label = error ? state === "cancelled" ? "Stopped" : "Error" : parts.length > 1 ? `Result ${i + 1}` : "";
@@ -495,7 +461,6 @@ export class ActivityBlocks {
             const parsed = parseStructured(json(remaining));
             section("Arguments", parsed ? renderStructured(parsed, theme, inner) : textRows(json(remaining), "muted"));
           }
-        }
       }
       for (const notice of notices) body.push(...textRows(notice, "warning"));
       // A pinned card cannot be collapsed, so it offers no disclosure and its click

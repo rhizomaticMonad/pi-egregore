@@ -8,10 +8,9 @@ Files live in the configured Pi agent directory (default `~/.pi/agent`), not in 
 
 | Authority | Owns | When it changes |
 | --- | --- | --- |
-| `pi-egregore.json` | Input/footer, Tasks overview, Ask shell, eligible Transcript visuals, General name/density | One Save; Undo/Discard/audition do not write it |
-| `pi-footer.json` | Legacy visual fallback only when Egregore settings are absent | Read-only fallback; first Egregore Save writes the new file |
-| `pi-composer.json` | Composer enablement, work motion, header icons, runtime palette and work-summary preferences; read-only `pi-home.json` fallback if absent | `/composer` controls save immediately, separately |
-| `pi-tasks.json` | Tasks enablement/hidden state and independent fallback appearance | Tasks companion controls save separately |
+| `pi-egregore.json` | Input/footer, Tasks overview, Ask shell, eligible Transcript visuals, General name/density | One Save; Undo/Discard/audition do not write it (retired `pi-workspace.json` / `pi-footer.json` are never read) |
+| `pi-composer.json` | Composer enablement, work motion, header icons, and runtime palette preferences | `/composer` controls save immediately, separately (retired `pi-home.json` is never read) |
+| `pi-tasks.json` | Tasks enablement and dock hidden state (`enabled`, `hidden`) | `/tasks` controls save separately |
 | `pi-recaps.json` | Explicit recap enablement | `/recaps` or Egregore's owner-native recap picker saves immediately; not the Egregore Save |
 | Active session branch entries | Plans, accepted requests, posted questions/responses and recorded run facts | Owner-controlled domain mutations; appearance previews do not write these facts |
 
@@ -33,6 +32,7 @@ An atomic Egregore Save is not an atomic transaction across these authorities. U
 | --- | --- | --- |
 | Assistant status | Real state; hover Preview state options to see each state's label/style | Appearance only; real phase/duration stay unchanged |
 | Chat title | Static softly tinted badge in its actual slot; retains chosen foreground/weight | Not a chat rename control |
+| Agent attention | Other Pi agents or thoughts in this workspace (`waiting`, `unread`, `read`, `working`) from `/portal` or a connected launcher | Hidden when no sibling agent is active |
 | Sent time | Latest recorded user send, with real date/time format | Missing times stay hidden; not a live clock |
 | Directory | Full path/folder name from the real directory | Does not change working directory |
 | Vim mode | Actual installed editor mode | No mode is fabricated without Vim |
@@ -40,28 +40,27 @@ An atomic Egregore Save is not an atomic transaction across these authorities. U
 | Thinking level | Real selected level | Does not change model reasoning |
 | Context usage | Real capacity used; enable/format via its controls | Unknown is —, not invented usage |
 | Git status | Real local state and counts | No network fetch; hidden outside repositories |
+| Git branch | Current Git branch icon and name without status counts | Hidden outside repositories or on detached HEAD |
 | Next-step hint | Sourced active-task hint | No task creation, command insertion or execution |
-| Input box border | Real input perimeter | Native scroll hints and input behavior retain priority |
+| Input box border | Real input perimeter (turns in shared energy palette when motion is on, or holds theme color when still) | Native scroll hints and input behavior retain priority |
 
 ## Input: every control
 
 | Control (display wording where shortened) | Demonstration / reason for the control |
 | --- | --- |
-| Visible | Hide/show the part; its other settings remain available |
+| Show this element | Hide/show the part; its other settings remain available |
 | Position | Hover rail/footer candidates at the real terminal width |
-| Preview state | Hover all available assistant modes; Enter pins a demonstration, not a preference |
-| Text color | Hover theme/named colors; preserve the real value and source |
-| Prefix | Show `None` when empty; literal text before the real value |
-| Status text | Wording for the pinned state only |
-| State border color | Identify and audition the perimeter, not the status label |
-| Frame color | Base border or pinned-state override; Use default inherits |
-| Advanced settings | View-only disclosure, not a saved appearance value |
+| Preview appearance | Hover all available assistant modes; Enter pins a demonstration, not a preference |
+| Text color | Hover theme/named colors (omitted for fixed identity elements: Sent time, Directory, Model, Thinking); preserve the real value and source |
+| Label before value / Label before status | Show `None` when empty; literal text before the real value |
+| Text for this state | Wording for the pinned assistant state only |
+| More options | View-only disclosure, not a saved appearance value |
 | Bold text | Static emphasis; no color or wording change |
-| Earlier in group | Move within the existing slot, not to another slot |
-| Later in group | Same-slot ordering; endpoint explains why it cannot move |
-| Narrow-screen priority | Determines which part yields first; only visible when space is constrained |
+| Move earlier in this position | Move within the existing slot, not to another slot |
+| Move later in this position | Same-slot ordering; endpoint explains why it cannot move |
+| Keep space when narrow | Determines which part yields first; only visible when space is constrained |
 | Text format | `{value}` inserts sourced data; all other text is literal |
-| Group separator | One shared separator for parts in the same position |
+| Separator between elements | One shared separator for parts in the same position |
 | Custom color | Explicit entry only; hover never opens the input or applies invalid hex |
 
 ## Tasks: every control
@@ -89,7 +88,7 @@ These controls style Egregore's overview, not the stored plan or standalone fall
 | Bold active task | Static emphasis of the sourced active row |
 | Plan name | Objective: the current plan's name is the only dock title; position and color only |
 | Count position | Supported rails; exact counts stay sourced |
-| Overflow hint position | Route/count for a plan taller than the pane; ordinary plans show whole |
+| Overflow hint position | Route/count when open work exceeds the 8-row dock cap; shorter plans show whole |
 | Motion when [state] | State override or default; global off still wins |
 | Border when [state] | State-specific perimeter color |
 | Text when [state] | State-specific body color |

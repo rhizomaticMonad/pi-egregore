@@ -53,7 +53,7 @@ yet" placeholder. Blocked steps pin to the top, the rest is a window around the
 active step, the remainder collapses to `+ N more · /plan open`.
 
 ```
-┏ ◆ Plan · Auth token refresh ───────────── 2/6 ✓ ┓
+┏ ◆ Plan · Auth token refresh ━━━━━━━━━━━━━━━━━━━━━━━━━ 2/6 ✓ ┓
 ┃ ! S5  Needs the staging API key                 ┃
 ┃ ◉ S3  Wire the dock contract        dock.ts     ┃
 ┃ ○ S4  Renderer tests               test/*.ts    ┃
@@ -171,6 +171,7 @@ dropped. `plan_step` advances `status`: the first transition moves `approved` to
 | `/plan open` | Full-screen inspector: steps, evidence, history, search |
 | `/plan status` | The one-line status; opens the inspector in a terminal |
 | `/plan review` | Approval panel (handoff + model + notes in one screen) |
+| `/plan execute` | Alias for `/plan review` (resume or approve execution) |
 | `/plan list` | Pick a plan from `.pi/plans` and adopt it |
 | `/plan adopt <slug\|path>` | Adopt an existing ledger (survives machine changes) |
 | `/plan model [spec]` | Set the plan model for this session |
@@ -261,14 +262,9 @@ This is a heuristic fence, not a sandbox — a determined command can slip the
 allowlist. `planMode.strictTools: true` narrows the tool surface to a known
 read-only set. The OS-level sandbox is the real boundary.
 
-## Vendored Frame
+## Frame integration
 
-`frame.ts` and `text.ts` carry a vendored subset of pi-egregore's Frame
-primitives (MIT; source path in the file header). They are copied rather than
-imported so the personal package draws with its own copy instead of depending on
-the suite's workspace package and its bundled versions. `text.ts` also removes
-the extension's only runtime dependency on pi-tui for measurement, which keeps
-the renderers testable without pi's alias map.
+`frame.ts` is a reload-safe loader backed directly by `pi-embeddable-frame/primitives` (recorded under `vendored` in `workbench.json`), plus Plan Ledger's external-clock `createFrameController`. `dock.ts` imports the shared validators directly from `pi-agent-contracts/dock` and tags its snapshot with `kind: "checklist"`. `text.ts` provides grapheme-safe width measurement and wrapping so renderers stay testable standalone without Pi's alias map.
 
 ## Tests
 
@@ -279,18 +275,15 @@ suite's Node pipeline:
 npm run test:ledger
 ```
 
-`test/run.mjs` runs the 146 unit tests through jiti, the loader Pi itself uses;
-`test/smoke.mjs` loads the real extension with pi's alias map and drives session
-start → `/plan` → guard → append → ask → propose → approve (through the panel) →
-step transitions → resume → fresh-session handoff → slug rename → nudge cap →
-live widget. The runner and fixtures use `tmpdir()`, `process.execPath` and
-`node:path`, so they run on Windows, macOS and Linux.
-
-Every renderer is tested at 120/80/40/20 columns and asserted to fit: panel,
-inspector, plan frame, dialogs, execution card. `test/smoke.mjs` loads the real
-extension through jiti with pi's alias map and drives session start → `/plan` →
-guard → append → ask → propose → approve (through the panel) → step transitions
-→ resume → fresh-session handoff → slug rename → nudge cap → live widget.
+`test/run.mjs` runs the 149 unit tests through jiti, the loader Pi itself uses,
+covering every renderer (panel, inspector, plan frame, dialogs, execution card)
+at 120/80/40/20 columns. `test/smoke.mjs` loads the real extension with Pi's
+alias map and drives session start → `/plan` → guard → append → ask → propose →
+approve (through the panel) → step transitions → resume → fresh-session handoff
+→ slug rename → nudge cap → live widget. The runner and fixtures use `tmpdir()`,
+`process.execPath`, and `node:path`, so they run on Windows, macOS, and Linux.
+To inspect the real review and inspector surfaces interactively without touching
+disk or starting a model turn, run `ops/dev/pi -e ops/dev/preview/plan.ts`.
 
 ## Compaction and recovery
 

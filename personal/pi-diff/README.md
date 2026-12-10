@@ -115,10 +115,10 @@ events; every action above also has a keyboard path in regular mode.
 
 ## Craft
 
-The surface is a proof sheet: one heavy frame on the focused pane, hairlines on
-the rest, a one-cell margin for the cursor and the reviewed ink, bold titles,
-dim labels, right-aligned numbers and sentence-case words from the shared
-vocabulary. Long lines wrap under the text column; every rendered row closes
+The surface is a proof sheet: heavy `┏━┓┃` frames on every pane (with focused vs
+unfocused borders distinguished by color rather than thin hairlines), a one-cell
+margin for the cursor and the reviewed ink, bold titles, dim labels, right-aligned
+numbers and sentence-case words from the shared vocabulary. Long lines wrap under the text column; every rendered row closes
 its SGR state before the frame pads it, so a wrapped reverse-video emphasis
 cannot paint the rest of the row. The left column drops panes before clipping
 (four, then Changes + Commits, then Changes alone); below 50 columns the proof

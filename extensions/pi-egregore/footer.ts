@@ -53,19 +53,18 @@ export function registerEgregoreAppearance(pi: ExtensionAPI, egregore: EgregoreS
   let unreadableSettings = false, loadedSnapshot: string | undefined;
   const refresh = () => tui?.requestRender();
   let attentionSession = "";
-  // The attention contract is keyed by the Rex session, not Pi's own session id.
-  // The portal and this process share REX_SESSION, so the first publish is usable
-  // even before the footer context exists; do not wait for mount to accept it.
-  const rexSession = () => process.env.REX_SESSION?.trim() || undefined;
+  // The attention contract is keyed by the workspace session (REX_SESSION or
+  // PI_WORKSPACE_SESSION for non-Rex launchers like Chronomancer/tmux).
+  const workspaceSession = () => process.env.REX_SESSION?.trim() || process.env.PI_WORKSPACE_SESSION?.trim() || undefined;
   const requestAttention = () => {
-    const id = rexSession();
+    const id = workspaceSession();
     if (!id || attentionSession === id) return;
     attentionSession = id;
     pi.events?.emit?.(ATTENTION.request, { version: 1, sessionId: id });
   };
   const rememberAttention = (value: unknown) => {
     if (!isAttentionSnapshot(value)) return;
-    const id = rexSession();
+    const id = workspaceSession();
     if (!id || value.sessionId !== id) return;
     egregore.attention = value;
     refresh();

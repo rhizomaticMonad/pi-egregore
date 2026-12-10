@@ -1,6 +1,6 @@
 import { askChoice, askConfirm } from "../../lib/dialogs.ts";
 import { randomUUID } from "node:crypto";
-import { readFile, writeFile, rename } from "node:fs/promises";
+import { mkdir, readFile, writeFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
@@ -114,7 +114,11 @@ export function registerRecaps(pi: ExtensionAPI, enabled: () => boolean, deps: {
       const action = args.trim() || "status";
       if (action === "on" || action === "off") {
         const temp = configPath + "." + randomUUID() + ".tmp";
-        await writeFile(temp, JSON.stringify({ enabled: action === "on" }) + "\n", { mode: 0o600 }); await rename(temp, configPath);
+        try {
+          await mkdir(directory, { recursive: true });
+          await writeFile(temp, JSON.stringify({ enabled: action === "on" }) + "\n", { mode: 0o600 });
+          await rename(temp, configPath);
+        } finally { await rm(temp, { force: true }).catch(() => {}); }
         if (action === "off") for (const c of controllers) c.abort();
       } else if (action !== "status") { context.ui.notify("Usage: /recaps [on|off|status]", "warning"); return; }
       context.ui.notify(`Luna recaps: ${await allowed() ? "on" : "off"}; ${pending} queued/in flight here. Model: openai/${RECAP_MODEL}; Codex/OAuth required. No daily cap; one shared request at a time; no automatic retries. ${last}. Lock: ${join(directory, "luna-recap.lock")}`, "info");
