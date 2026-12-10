@@ -118,7 +118,8 @@ test("+ Note keeps the frame height and footer at tall and compact heights", () 
     const after = h.view().split("\n");
     assert.equal(after.length, before.length, `frame height at ${rows} rows`);
     assert.equal(after.at(-1), before.at(-1), `bottom rail at ${rows} rows`);
-    assert.match(after.at(-2)!, /Save note/);
+    const footerRow = after.slice(1, -1).filter((line) => line.replace(/[┃\s]/g, "").length > 0).at(-1) ?? "";
+    assert.match(footerRow, /Save note/);
   }
 });
 

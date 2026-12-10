@@ -21,8 +21,11 @@ function sheet(mode: "text" | "single-select") {
   const component = new TabbedQuestions(questions, questionViewport(tui), theme, getKeybindings(), () => {});
   const shell = frameQuestion(component, theme, tui);
   shell.focused = true;
-  /** The row above the bottom rail: the only place the active mode is stated. */
-  const hint = () => sanitizeDisplayText(shell.render(100).join("\n")).split("\n").slice(-2, -1)[0] ?? "";
+  /** The footer hint row inside the frame (last non-blank body row; spaced density pads below it). */
+  const hint = () => {
+    const body = sanitizeDisplayText(shell.render(100).join("\n")).split("\n").slice(1, -1);
+    return body.filter((line) => line.replace(/[┃\s]/g, "").length > 0).at(-1) ?? "";
+  };
   return { component, type: (data: string) => shell.handleInput(data), hint };
 }
 
