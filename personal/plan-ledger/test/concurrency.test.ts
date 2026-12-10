@@ -55,7 +55,7 @@ describe("serialized document writes", () => {
 		);
 		assert.equal(new Set(entries.map((entry) => entry.body)).size, 40);
 
-		await fs.rm(dir, { recursive: true, force: true });
+		await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 	});
 
 	test("concurrent appends of mixed kinds all survive", async () => {
@@ -82,7 +82,7 @@ describe("serialized document writes", () => {
 		const md = await readTextFile(file);
 		assert.ok(md);
 		assert.equal(parseDoc(md).entries.length, 24);
-		await fs.rm(dir, { recursive: true, force: true });
+		await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 	});
 
 	test("refuses to publish a document that loses ledger entries", async () => {
@@ -105,7 +105,7 @@ describe("serialized document writes", () => {
 		);
 		assert.equal(await readTextFile(file), withEntry);
 
-		await fs.rm(dir, { recursive: true, force: true });
+		await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 	});
 
 	test("a failed transform writes nothing and leaves the lock usable", async () => {
@@ -128,7 +128,7 @@ describe("serialized document writes", () => {
 		assert.equal(changed.changed, true);
 		assert.equal(parseDoc((await readTextFile(file)) ?? "").entries.length, 1);
 
-		await fs.rm(dir, { recursive: true, force: true });
+		await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 	});
 
 	test("no temp files survive a burst of concurrent whole-file writes", async () => {
@@ -136,6 +136,6 @@ describe("serialized document writes", () => {
 		await Promise.all(Array.from({ length: 20 }, (_, index) => writeTextFileAtomic(file, `version ${index}\n`)));
 		assert.deepEqual(await fs.readdir(dir), ["plan.md"]);
 		assert.match((await readTextFile(file)) ?? "", /^version \d+\n$/);
-		await fs.rm(dir, { recursive: true, force: true });
+		await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 	});
 });

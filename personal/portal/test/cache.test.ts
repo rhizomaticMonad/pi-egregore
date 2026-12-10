@@ -23,7 +23,7 @@ describe("portal shared snapshot cache", () => {
 			const other = await readFreshPortalCache("session:other", 15_000, 8_000, root);
 			assert.equal(other, undefined);
 		} finally {
-			rmSync(root, { recursive: true, force: true });
+			rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 		}
 	});
 });

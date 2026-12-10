@@ -82,7 +82,7 @@ describe("files", () => {
 		assert.equal(await readTextFile(file), null);
 		await writeTextFileAtomic(file, "# hello\n");
 		assert.equal(await readTextFile(file), "# hello\n");
-		await fs.rm(dir, { recursive: true, force: true });
+		await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 	});
 
 	test("listPlanFiles returns newest first and skips non-plans", async () => {
@@ -108,7 +108,7 @@ describe("files", () => {
 		assert.equal(files[0].status, "draft");
 
 		assert.deepEqual(await listPlanFiles(path.join(dir, "missing")), []);
-		await fs.rm(dir, { recursive: true, force: true });
+		await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 	});
 
 	test("moveTextFile moves without an orphan and refuses to clobber", async () => {
@@ -127,6 +127,6 @@ describe("files", () => {
 		assert.equal(await readTextFile(occupied), "# c\n");
 		assert.equal(await readTextFile(to), "# a\n");
 
-		await fs.rm(dir, { recursive: true, force: true });
+		await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 	});
 });

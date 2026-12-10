@@ -526,7 +526,7 @@ check(
 	resumePi.sent.some((s) => s.message?.customType === "plan-ledger-execution"),
 	"resume delivers the execution prompt",
 );
-await fs.rm(resumeCwd, { recursive: true, force: true });
+await fs.rm(resumeCwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 
 // Slug change: the document moves instead of leaving an orphan behind
 const slugCwd = await fs.mkdtemp(path.join(os.tmpdir(), "plan-ledger-slug-"));
@@ -564,7 +564,7 @@ check(afterRename.length === 1 && afterRename[0] === "renamed-queue-migration.md
 const moved = await fs.readFile(path.join(slugPlansDir, afterRename[0]), "utf8");
 check(/slug: renamed-queue-migration/.test(moved), "the moved document carries the new slug");
 check(/^### F1/m.test(moved), "the moved document keeps its ledger history");
-await fs.rm(slugCwd, { recursive: true, force: true });
+await fs.rm(slugCwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 
 // Silent planning turns get nudged, twice at most, then the harness stops asking
 const nudgeCwd = await fs.mkdtemp(path.join(os.tmpdir(), "plan-ledger-nudge-"));
@@ -579,7 +579,7 @@ check(nudgeCount() === 1, "a silent planning turn gets one nudge");
 await nudgePi.emit("agent_end", { type: "agent_end" }, nudgeCtx);
 await nudgePi.emit("agent_end", { type: "agent_end" }, nudgeCtx);
 check(nudgeCount() === 2, "nudges stop at two and there is no third");
-await fs.rm(nudgeCwd, { recursive: true, force: true });
+await fs.rm(nudgeCwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 
 // Live plan surface: framed widget + themed status, cleared when the mode ends
 const surfaceCwd = await fs.mkdtemp(path.join(os.tmpdir(), "plan-ledger-surface-"));
@@ -619,9 +619,9 @@ check(
 	surfaceUi.widgets.some((entry) => entry.id === "plan-ledger-status" && entry.widget === undefined),
 	"the legacy widget id is cleared",
 );
-await fs.rm(surfaceCwd, { recursive: true, force: true });
+await fs.rm(surfaceCwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 
-await fs.rm(cwd, { recursive: true, force: true });
+await fs.rm(cwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 
 console.log("");
 if (failures.length > 0) {
