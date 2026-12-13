@@ -134,6 +134,7 @@
     { "id": "ask", "source": "ops/dev/preview/ask.ts", "surface": "ask.consult" },
     { "id": "ask-history", "source": "ops/dev/preview/ask-history.ts", "surface": "ask.events" },
     { "id": "ask-posted", "source": "ops/dev/preview/ask-posted.ts", "surface": "ask.posted" },
+    { "id": "ask-review", "source": "ops/dev/preview/ask-review.ts", "surface": "ask.consult" },
     { "id": "diff", "source": "ops/dev/preview/diff.ts", "surface": "diff.viewer" },
     { "id": "plan", "source": "ops/dev/preview/plan.ts", "surface": "plan.review" },
     { "id": "portal", "source": "ops/dev/preview/portal.ts", "surface": "portal.roster" },

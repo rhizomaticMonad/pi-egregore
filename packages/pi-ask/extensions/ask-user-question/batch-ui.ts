@@ -1171,7 +1171,7 @@ export class TabbedQuestions {
 		if (width < 10) add(th.fg("muted", `${this.reviewing ? "Review" : `${this.activeTab + 1} of ${this.tabs.length}`}`));
 
 		if (this.reviewing) {
-			if (!compactHeight) blank();
+			// Review sits under the rail like a question: the frame owns the gap above it.
 			const answeredCount = this.tabs.filter((candidate) => this.isAnswered(candidate)).length;
 			const skippedCount = this.tabs.filter((tab) => tab.skipped).length;
 			const pendingCount = this.tabs.length - answeredCount - skippedCount;
@@ -1222,7 +1222,7 @@ export class TabbedQuestions {
 		const q = this.questions[this.activeTab];
 
 		if (this.clarificationMode) {
-			if (!compactHeight) blank();
+			// The ask-back prompt sits under the rail like a question: the frame owns the gap above it.
 			addWrapped(lines, th.fg("text", th.bold(this.options.ask?.prompt ?? "What are you wondering about?")), width);
 			blank();
 			appendCopyLines(lines, this.clarificationEditor.render(Math.max(1, width - 2)), line => ` ${sanitizeEditorFrame(th, line, Math.max(1, width - 2))}`, 1);

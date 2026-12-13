@@ -614,6 +614,23 @@ test("the question sits directly under the rail at every width", () => {
 	}
 });
 
+test("Review and the ask-back prompt sit directly under the rail too", () => {
+	for (const width of [47, 80, 135]) {
+		// An open note or a big terminal must not reintroduce the spacer either: both
+		// modes used to draw one blank row between the rail and their own heading.
+		const review = setupPlain([single]);
+		review.shell.handleInput("\x13");
+		assert.match(review.bare(width)[1], /Review \d+/, `width ${width}: Review leads the body`);
+		const asking = setupPlain([single]);
+		asking.shell.handleInput(keys.clarify);
+		assert.match(asking.bare(width)[1], /What are you wondering about\?/, `width ${width}: the ask-back prompt leads the body`);
+	}
+	// A short terminal keeps the same first row rather than trading it for the spacer.
+	const short = setupPlain([single], 16);
+	short.shell.handleInput("\x13");
+	assert.match(short.bare(80)[1], /Review \d+/, "a short frame keeps Review on the first body row");
+});
+
 test("opening the note keeps a choice sheet's height too", () => {
 	const h = setupPlain([single]);
 	const before = h.bare(80).length;

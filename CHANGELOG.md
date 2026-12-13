@@ -4,6 +4,13 @@ This file records source-workspace increments. It is not a published-release ann
 
 ## Unreleased
 
+### Ask: Review and the ask-back prompt sit under the rail
+
+- **What was wrong.** Two of Ask's screens drew a blank row between the frame's title rail and their own first line. The frame strips the sheet's leading `─` rule and draws the rail itself, so a `blank()` right after it was a gap with nothing above it. `05edc60` established the rule the rest of Ask already follows — content sits directly under the rail, as the consult sheet does — and Review and the ask-back editor were the two screens never converted, so the same heading started a row lower for no reason.
+- **What it is now.** Both headings lead the body. The gap above a screen has one owner, the frame, instead of each renderer deciding for itself whether to draw one.
+- **Why it cannot come back.** `panel-controls` renders Review and the ask-back prompt and fails unless their heading is the first body row, at 47, 80 and 135 columns and in a 16-row terminal — the short frame is the case that used to trade the row for the spacer. `ops/dev/preview/ask-review.ts` mounts both screens from the checkout so the spacing can be looked at directly.
+- Verified: `test:ask` 238, typecheck, and the change in its own Rex tab.
+
 ### General-usage polish, phone-friendly Frame primitives, Thought protocol, and docs overhaul
 
 - **Phone-friendly Frame & Dialogs.** `pi-embeddable-frame` adds `placeFrame`, `viewportMode` (`phone`/`compact`/`wide`), `isPhoneWidth`, `hintBar`, `scrollWindow`, `frameDivider`, `sectionHeader`, `inheritSurface`, `paintBorder`, and `validateFramePresentation`, plus OSC-safe `room()`, `ATTRIBUTES_OFF` before rail rules, and real `visibleWidth` for `marker`/`rail`. `lib/dialogs.ts` adopts scrolling, priority hint bars, copy projections, adaptive narrow insets, and mouse click/wheel support.
