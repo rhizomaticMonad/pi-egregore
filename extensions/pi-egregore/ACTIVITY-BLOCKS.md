@@ -19,7 +19,7 @@ A collapsed call is a single row on a left rail: status marker, tool name, targe
 | --- | --- | --- |
 | Read | Returned line count | |
 | Write | Input line count | |
-| Edit | Added/removed counts from the supplied diff | |
+| Edit | Added/removed counts (`+n −n` in `/diff`'s green/red grammar) from the supplied diff | |
 | Bash / PowerShell | Line count, or `exit N` when nonzero | First error line on failure; latest output line while running |
 | Grep / Find / List | Line count | Limit and truncation notices |
 | Codemode | Call count and wall time | Up to three child calls (problems and live work first), then `+N more` |
@@ -31,9 +31,7 @@ Success shows only the marker; `failed`, `cancelled` and `running` are written. 
 
 ## Readable expansion
 
-Click a collapsed row to expand it into a framed card. Click the card heading to collapse. Pi's tool-expansion shortcut (normally Ctrl+O) still controls native expansion.
-
-**Edit and Write always draw open.** Editing and writing is the work itself, so a card that hid its diff behind a click made you click every turn to see what happened. Neither card offers a disclosure or a click that folds it: the diff (Edit) and the input source (Write) are there on arrival, with the raw-payload row still live. The Edit's `Diff` heading carries `+n −n` in `/diff`'s own grammar — added green, removed red, and a side with nothing on it dim.
+Click a collapsed row to expand it into a framed card. Click the card heading to collapse. Pi's tool-expansion shortcut (normally Ctrl+O) controls native expansion for every tool uniformly, including Edit and Write: collapsed Edit shows `+n −n` in `/diff`'s green/red grammar (and a side with nothing on it dim), collapsed Write shows its input line count, and expanding reveals the full diff (with the same coloured `+n −n` beside the `Diff` heading) or written source, with the raw-payload row still live.
 
 - Scripts, shell commands, and written source render as actual lines, not JSON-escaped strings.
 - Single JSON objects/arrays and complete JSONL records get a readable nested view. Strings are decoded **once**. Literal backslash-n text stays literal; actual newline characters become lines.

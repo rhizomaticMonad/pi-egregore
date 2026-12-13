@@ -108,9 +108,10 @@ test("an assistant turn that draws no rows still stays inside one tool run", () 
   try {
     blocks.sync(root); frames.sync(root, () => theme);
     const rows = root.render(90).map(plain);
-    // One run: a spacer, the Read row, then the open Edit card, then the closing spacer.
-    assert.equal(rows[0].trim(), ""); assert.match(rows[1], /Read/); assert.match(rows[2], /Edit/);
-    assert.match(rows.at(-2), /^\s*┗/); assert.equal(rows.at(-1).trim(), "");
+    // One run: a spacer, the Read row, the Edit row, then the closing spacer.
+    assert.equal(rows.length, 4);
+    assert.equal(rows[0].trim(), ""); assert.match(rows[1], /┃ ✓ Read/); assert.match(rows[2], /┃ ✓ Edit/);
+    assert.equal(rows[3].trim(), "");
     assert.doesNotMatch(rows.join("\n"), /Assistant/);
   } finally { frames.dispose(); blocks.dispose(); }
 });
@@ -129,8 +130,11 @@ test("short output needs no expansion hint; full commands and Unicode targets su
     }
     assert.equal(click(a, a.render(90), 1)?.handled, true, "body click expands even a short card to show its arguments");
     assert.match(text(a.render(90)), /Arguments/);
-    assert.equal(click(a, a.render(90), 1), undefined, "expanded body remains selectable");
-    assert.equal(click(a, a.render(90))?.handled, true, "heading collapses");
+    const expandedRows = a.render(90), heading = expandedRows.findIndex(line => plain(line).includes("┏"));
+    assert.equal(heading, 1, "a first-in-run expanded card places its heading below the leading spacer");
+    assert.equal(click(a, expandedRows, 0), undefined, "leading spacer does not collapse the card");
+    assert.equal(click(a, expandedRows, heading + 1), undefined, "expanded body remains selectable");
+    assert.equal(click(a, expandedRows, heading)?.handled, true, "heading collapses");
     a.updateArgs({ path: "/tmp/" + "very-long-界面/".repeat(20) + "end.ts" });
     assert.match(text(a.render(40)), /…/);
     click(a, a.render(40), 0, 2, 40);

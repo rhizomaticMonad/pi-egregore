@@ -57,15 +57,23 @@ test('Read compact is a line count; expansion retains syntax/content and cleanup
   } finally { f.blocks.dispose(); }
 });
 
-test('Edit draws open: the diff and its coloured counts need no click, and errors stay visible', () => {
+test('Edit collapses to one counted row with coloured counts; expansion reveals the diff and folds on heading click', () => {
   const diff = Array.from({ length: 18 }, (_, n) => `${n % 2 ? '+' : '-'}${n + 1} change${n}`).join('\n');
   const f = fixture('edit', { path: '/tmp/example.ts', edits: [{ oldText: 'old\ntext', newText: 'new\ntext' }] }, textResult('Applied exact edit', { diff }));
   try {
+    const collapsedRows = f.node.render(90), collapsedText = collapsedRows.map(plain).join("\n"), collapsedRaw = collapsedRows.join("\n");
+    assert.match(collapsedText, /┃ ✓ Edit +example.ts +\+9 −9/);
+    assert.doesNotMatch(collapsedText, /change0|change17|old\\ntext|Arguments|Applied exact edit/);
+    assert.equal(collapsedRows.length, 3, "one rail row between run spacers");
+    assert.ok(collapsedRaw.includes(fgOf(theme.colors.success) + "+9"), "the collapsed added count is green");
+    assert.ok(collapsedRaw.includes(fgOf(theme.colors.error) + "−9"), "the collapsed removed count is red");
+    fits(f.node);
+    // Click expands into the framed diff card; heading click folds it back.
+    assert.equal(click(f.node, 1)?.handled, true);
     const rows = f.node.render(90), text = rows.map(plain).join("\n"), raw = rows.join("\n");
-    // The diff is the call's content, so the card is never collapsed and discloses nothing.
     assert.match(text, /Diff · \+9 −9/); assert.match(text, /change0/); assert.match(text, /change17/);
-    assert.match(text, /Applied exact edit/); assert.doesNotMatch(text, /▸|▾/);
-    assert.doesNotMatch(text, /old\\ntext|Arguments/); assert.ok(rows.length > 3, "open card, not one summary row");
+    assert.match(text, /Applied exact edit/); assert.match(text, /▾/);
+    assert.doesNotMatch(text, /old\\ntext|Arguments/); assert.ok(rows.length > 3, "expanded card");
     // `/diff`'s grammar: added green, removed red. The diff body wears the same two
     // colours; a card that drew them grey would answer "how much" but not "which".
     assert.ok(raw.includes(fgOf(theme.colors.success) + "+9"), "the added count is green");
@@ -73,10 +81,18 @@ test('Edit draws open: the diff and its coloured counts need no click, and error
     assert.ok(raw.includes(fgOf(theme.colors.toolDiffAdded) + "+2 "), "an added line is green");
     assert.ok(raw.includes(fgOf(theme.colors.toolDiffRemoved) + "-1 "), "a removed line is red");
     fits(f.node);
+    const heading = rows.findIndex(line => plain(line).includes("┏"));
+    assert.equal(click(f.node, heading + 1), undefined, "expanded body stays selectable");
+    assert.equal(click(f.node, heading)?.handled, true, "heading click collapses the card");
+    assert.equal(f.node.render(90).length, 3);
     // A side with nothing on it stays quiet rather than wearing the other side's colour.
     f.node.updateResult(textResult('Applied exact edit', { diff: '+1 only\n+1 added' }));
+    const zeroRaw = f.node.render(90).join("\n");
     assert.match(output(f.node), /\+2 −0/);
-    assert.ok(!output(f.node).includes(fgOf(theme.colors.error) + "−0"), "a zero count is not painted red");
+    assert.ok(!zeroRaw.includes(fgOf(theme.colors.error) + "−0"), "a zero count is not painted red on the rail");
+    f.node.setExpanded(true);
+    assert.ok(!f.node.render(90).join("\n").includes(fgOf(theme.colors.error) + "−0"), "a zero count is not painted red in the card");
+    f.node.setExpanded(false);
     f.node.updateResult({ ...textResult('No unique match'), isError: true });
     assert.match(output(f.node), /failed/); assert.match(output(f.node), /No unique match/); assert.doesNotMatch(output(f.node), /change0/);
   } finally { f.blocks.dispose(); }
@@ -95,14 +111,24 @@ for (const name of ['bash', 'powershell']) test(`${name} compact tail, early dia
   } finally { f.blocks.dispose(); }
 });
 
-test('Write draws open: the input is source, not escaped JSON, and there is nothing to disclose', () => {
+test('Write collapses to its input line count; expansion shows source, not escaped JSON, and folds again', () => {
   const f = fixture('write', { path: '/tmp/new.ts', content: 'const alpha = 1;\nconst beta = 2;' });
   try {
+    f.node.updateResult(textResult('Wrote file'));
+    const collapsed = f.node.render(90), collapsedText = collapsed.map(plain).join("\n");
+    assert.match(collapsedText, /┃ ✓ Write +new.ts +2 lines/);
+    assert.doesNotMatch(collapsedText, /Input content|const alpha|const beta|;\\nconst/);
+    assert.equal(collapsed.length, 3, "one rail row between run spacers");
+    fits(f.node);
+    f.node.setExpanded(true);
     const text = output(f.node), rows = f.node.render(90);
     assert.match(text, /Write +new.ts/); assert.match(text, /Input content/); assert.match(text, /const alpha/);
     assert.match(text, /const beta/); assert.doesNotMatch(text, /;\\nconst/);
-    assert.doesNotMatch(text, /▸|▾/); assert.ok(rows.length > 3, "open card, not one summary row");
-    f.node.updateResult(textResult('Wrote file')); assert.match(output(f.node), /const beta/); fits(f.node);
+    assert.match(text, /▾/); assert.ok(rows.length > 3, "expanded card");
+    fits(f.node);
+    const heading = rows.findIndex(line => plain(line).includes("┏"));
+    assert.equal(click(f.node, heading)?.handled, true, "heading click collapses Write");
+    assert.equal(f.node.render(90).length, 3);
     f.node.updateResult({ ...textResult('Permission denied'), isError: true }); assert.match(output(f.node), /Permission denied/);
   } finally { f.blocks.dispose(); }
 });

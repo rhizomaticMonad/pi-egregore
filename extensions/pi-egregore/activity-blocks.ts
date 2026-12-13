@@ -29,10 +29,6 @@ export function toolStateStyle(theme: Theme, state: VisualState, attention = fal
  * spacer above every self-drawn tool; dropping it lets these rows share the rail. */
 const SUITE_ROWS = new Set(["tasks", "consult", "ask_questions", "ask_user_question", "question_queue", "plan_read", "plan_append", "plan_step", "plan_propose"]);
 const BUILTINS = new Set(["read", "edit", "write", "bash", "powershell", "grep", "find", "ls", "codemode"]);
-/** Calls whose content is the reason to look: they draw open, always. Editing and
- * writing is the work itself, so a card that hid the diff behind a click made the
- * person click every turn to see what happened. */
-const ALWAYS_OPEN = new Set(["edit", "write"]);
 /** The counts grammar /diff draws on its change rows: added green, removed red,
  * and a side with nothing on it stays dim. */
 function diffCounts(theme: Theme, additions: number, deletions: number): string {
@@ -199,15 +195,15 @@ export class ActivityBlocks {
   private adopt(node: ToolExecutionComponent): void {
     const original = { render: node.render, handleMouse: node.handleMouse, invalidate: node.invalidate };
     const own = { render: Object.hasOwn(node, "render"), handleMouse: Object.hasOwn(node, "handleMouse"), invalidate: Object.hasOwn(node, "invalidate") };
-    let active = true, framedWidth = -1, expandable = false, raw = this.rawMode, rawRow = -1, rawLabelWidth = 0, webRows = 0, copyRevision = 0, openCard = false;
-    let cache: { args: unknown; result: unknown; expanded: boolean; width: number; theme: Theme; version: number; state: string; labels: string; rows: string[]; painted: string[]; expandable: boolean; rawRow: number } | undefined;
+    let active = true, framedWidth = -1, expandable = false, raw = this.rawMode, headerRow = 0, rawRow = -1, rawLabelWidth = 0, webRows = 0, copyRevision = 0;
+    let cache: { args: unknown; result: unknown; expanded: boolean; width: number; theme: Theme; version: number; state: string; labels: string; rows: string[]; painted: string[]; expandable: boolean; headerRow: number; rawRow: number } | undefined;
     const render = (width: number): string[] => {
       // Draw inside the place: the rightmost column stays free for the host's scrollbar.
       // `box` stays the node's own width: framing thresholds and the copy projection key
       // on it, while drawing narrows by the rail.
       const box = width;
       width = placeWidth(width);
-      framedWidth = -1; rawRow = -1; webRows = 0;
+      framedWidth = -1; headerRow = 0; rawRow = -1; webRows = 0;
       const meta = info(node), definition = meta?.toolDefinition;
       /** Place a card's rows and publish their copyable cells. Building a projection
        * reads and measures every row's cells, so it belongs to a repaint: a card whose
@@ -268,8 +264,7 @@ export class ActivityBlocks {
         (!BUILTINS.has(meta.toolName) && (definition?.renderCall || definition?.renderResult)) ||
         meta.result?.content?.some(c => c.type !== "text")) return fallback();
       // Preserve non-text graphics supplied by another decorator too.
-      const theme = this.theme(), children = this.nested.get(meta.toolCallId), state = phase(meta), pinned = ALWAYS_OPEN.has(meta.toolName);
-      const expanded = pinned || meta.expanded === true;
+      const theme = this.theme(), children = this.nested.get(meta.toolCallId), state = phase(meta), expanded = meta.expanded === true;
       const version = children?.version ?? -1;
       const appearance = this.presentation(), labels = appearance?.tools.status ?? this.labels();
       const edges = this.runEdges.get(node);
@@ -277,15 +272,15 @@ export class ActivityBlocks {
       const clock = state === "running" ? this.running(meta.toolCallId, state) : (this.started.delete(meta.toolCallId), "");
       const styleKey = `${appearance?.tools.identity ?? "quiet"}:${labels}:${this.density()}:${edges?.first}:${edges?.last}:${clock}`;
       if (cache && cache.args === meta.args && cache.result === meta.result && cache.expanded === expanded && cache.width === width && cache.theme === theme && cache.version === version && cache.state === state && cache.labels === styleKey) {
-        framedWidth = width; expandable = cache.expandable; rawRow = cache.rawRow;
+        framedWidth = width; expandable = cache.expandable; headerRow = cache.headerRow; rawRow = cache.rawRow;
         // These are the very rows this card published, with their projection, so nothing
         // between the two paints can have changed them: return them untouched.
         return cache.painted;
       }
       /** Store exactly what this paint returns, so the next unchanged frame costs nothing.
        * `body` is the card's own rows, which the click bounds measure. */
-      const store = (painted: string[], body: string[], canExpand: boolean, hitRow: number) => {
-        cache = { args: meta.args, result: meta.result, expanded, width, theme, version, state, labels: styleKey, rows: body, painted, expandable: canExpand, rawRow: hitRow };
+      const store = (painted: string[], body: string[], canExpand: boolean, topRow: number, hitRow: number) => {
+        cache = { args: meta.args, result: meta.result, expanded, width, theme, version, state, labels: styleKey, rows: body, painted, expandable: canExpand, headerRow: topRow, rawRow: hitRow };
         return painted;
       };
       // What the native card draws is a property of the card and its args, not of the frame:
@@ -293,7 +288,7 @@ export class ActivityBlocks {
       const native = original.render.call(node, width);
       // A card the host draws nothing for, or one carrying image placement payloads, keeps
       // its native rows exactly; appending frame cells to a graphics payload would corrupt it.
-      if (!native.length || hasGraphics(native)) { forgetCopyProjection(node); return store(native, native, !!meta.result, -1); }
+      if (!native.length || hasGraphics(native)) { forgetCopyProjection(node); return store(native, native, !!meta.result, 0, -1); }
       const a = record(meta.args), details = record(meta.result?.details), inner = width - 4;
       const error = state === "failed" || state === "cancelled";
       // Persisted Codemode summaries survive reload. Event-only summaries are a
@@ -363,12 +358,18 @@ export class ActivityBlocks {
         const exit = details.exitCode ?? details.exit_code;
         const structured = error ? undefined : structuredDetail(output, meta.isPartial);
         const lines = (n: number, unit = "line") => `${n} ${unit}${n === 1 ? "" : "s"}`;
+        const editDiff = meta.toolName === "edit" && state === "returned" && !attention && !(typeof exit === "number" && exit !== 0) && typeof details.diff === "string"
+          ? countDiffLines(details.diff) : undefined;
         const detail = state === "preparing" ? "…" : state === "running" ? clock
           : state === "failed" && typeof exit === "number" && exit !== 0 ? `exit ${exit}` : state === "failed" || state === "cancelled" ? state
           : attention ? failures ? `${failures} failed` : stopped ? `${stopped} cancelled` : `${unfinished} pending`
           : typeof exit === "number" && exit !== 0 ? `exit ${exit}`
+          : meta.toolName === "write" && typeof a.content === "string" ? lines(lineCount(a.content))
           : meta.toolName === "codemode" ? [childCalls?.length ? lines(childCalls.length, "call") : "", duration].filter(Boolean).join(" · ")
           : structured?.detail ?? (output ? lines(lineCount(output)) : "");
+        const styledDetail = editDiff
+          ? diffCounts(theme, editDiff.additions, editDiff.deletions)
+          : theme.style(detail, { fg: state === "returned" && !attention && !(typeof exit === "number" && exit !== 0) ? theme.colors.dim : color });
         const notes: string[] = [];
         if (error) {
           const structured = parseStructured(output);
@@ -386,7 +387,7 @@ export class ActivityBlocks {
         const identity = appearance?.tools.identity === "matched" ? theme.style(name, { fg: color, bold: true }) : theme.fg("text", name);
         const rows = toolRows({ theme, width, marker: statusMarker, markerColor: color, railColor: toolRailColor(theme, state, attention),
           name: identity, target: theme.fg("muted", sourceText(target).replace(/\r?\n/g, " ↵ ")),
-          detail: theme.style(detail, { fg: state === "returned" && !attention && !(typeof exit === "number" && exit !== 0) ? theme.colors.dim : color }), notes });
+          detail: styledDetail, notes });
         if (meta.toolName === "codemode" && childCalls?.length) {
           // Up to three child rows, problems and live work first, in execution order.
           const priority = childCalls.filter(call => ["failed", "cancelled", "running"].includes(call.state));
@@ -403,7 +404,7 @@ export class ActivityBlocks {
         expandable = !!meta.result || Object.keys(a).length > 0 || !!childCalls?.length;
         framedWidth = width;
         const spaced = this.spaced(node, rows, width);
-        return store(paint(spaced, false), spaced, expandable, -1);
+        return store(paint(spaced, false), spaced, expandable, 0, -1);
       }
       if (expanded && raw) {
         section("Raw output", textRows(outputText(meta.result) || "(no text output)"));
@@ -463,10 +464,7 @@ export class ActivityBlocks {
           }
       }
       for (const notice of notices) body.push(...textRows(notice, "warning"));
-      // A pinned card cannot be collapsed, so it offers no disclosure and its click
-      // toggles nothing; the raw-payload row stays live either way.
-      expandable = !pinned && (!!meta.result || Object.keys(a).length > 0 || !!childCalls?.length || expanded);
-      openCard = expanded;
+      expandable = !!meta.result || Object.keys(a).length > 0 || !!childCalls?.length || expanded;
       if (expanded) {
         if (this.density() === "spaced" && body.length) body.push("");
         rawRow = body.length + 1;
@@ -485,24 +483,24 @@ export class ActivityBlocks {
       for (const line of body) rows.push(composerSurface(theme, theme.style("┃", { fg: rail }) + composerSurface(theme, " " + fitLabel(line, inner) + " ", width - 2) + theme.style("┃", { fg: rail }), width));
       rows.push(composerRail(theme, width, "", "", false, rail));
       framedWidth = width;
-      // A card keeps the run's blank edges exactly like a one-row tool: an open Edit
-      // beside a Bash row must not touch it. The leading blank is part of the drawn
-      // rows, so the raw-payload hit row moves with it.
+      // A card keeps the run's blank edges exactly like a one-row tool: an expanded
+      // card beside a Bash row must not touch it. The leading blank is part of the
+      // drawn rows, so both the heading and raw-payload hit rows move with it.
       const spaced = this.spaced(node, rows, width);
-      if (rawRow >= 0 && this.runEdges.get(node)?.first) rawRow++;
-      return store(paint(spaced, true), spaced, expandable, rawRow);
+      if (this.runEdges.get(node)?.first) { headerRow = 1; if (rawRow >= 0) rawRow++; }
+      return store(paint(spaced, true), spaced, expandable, headerRow, rawRow);
     };
     const handleMouse: ToolExecutionComponent["handleMouse"] = event => {
       // Both the row bounds and the click target come from the width actually painted.
       const painted = placeWidth(event.width);
       if (!active || framedWidth !== painted) return original.handleMouse.call(node, event);
       if (event.type === "click" && event.button === "left" && !event.shift && !event.alt && !event.ctrl &&
-        openCard && event.y === rawRow && event.x >= 3 && event.x < 3 + rawLabelWidth) {
+        info(node)?.expanded && event.y === rawRow && event.x >= 3 && event.x < 3 + rawLabelWidth) {
         raw = !raw; cache = undefined; this.repaint();
         return { handled: true, target: { component: node, originX: event.screenX - event.x, originY: event.screenY - event.y, width: event.width, height: event.height } };
       }
       if (expandable && event.type === "click" && event.button === "left" && !event.shift && !event.alt && !event.ctrl &&
-        event.y >= 0 && event.y < (cache?.rows.length ?? webRows) && (event.y === 0 || !info(node)?.expanded)) {
+        event.y >= 0 && event.y < (cache?.rows.length ?? webRows) && (event.y === headerRow || !info(node)?.expanded)) {
         node.setExpanded(!info(node)?.expanded); cache = undefined; this.repaint();
         return { handled: true, target: { component: node, originX: event.screenX - event.x, originY: event.screenY - event.y, width: event.width, height: event.height } };
       }

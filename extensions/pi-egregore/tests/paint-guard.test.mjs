@@ -24,9 +24,8 @@ for (const Renderer of [TuiMainScreen, TuiAltScreen]) test(`${Renderer.name}: fi
     chat.addChild(edit);
     tui.renderNow(true);
     const painted = writes.map(plain).join("");
-    // The Edit card draws open: its frame and coloured counts arrive on the first paint.
-    assert.match(painted, /┏ ✓ Edit {2}example\.md/);
-    assert.match(painted, /Diff · \+1 −1/);
+    // The Edit row arrives decorated on the rail with its +n −n counts on the first paint.
+    assert.match(painted, /┃ ✓ Edit +example\.md +\+1 −1/);
     assert.ok(writes[0].startsWith("\x1b[?2026h\x1b[?25l"));
     assert.equal(writes.length, 1, "ordinary repaint and cursor restore are one write");
     assert.ok(writes[0].endsWith("\x1b[?2026l"));

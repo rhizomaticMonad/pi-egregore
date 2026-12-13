@@ -9,11 +9,11 @@
  * The rules this preview exists for: every row in a run shares one column, so a
  * self-rendering suite tool must not be narrowed and railed a second time by the host in
  * either state; a refused call must name the next call in its row and show the whole
- * report in its card; and Edit and Write draw open with no disclosure, their content
- * being the call (the Edit's counts wear /diff's green/red). Click a refused card to
- * expand it; resize the pane and the rails stay together at every width. The calls and
- * the plan are synthetic: nothing is executed, recorded or answered, and no model turn
- * starts.
+ * report in its card; and Edit and Write sit collapsed on the same rail (`+n −n` in
+ * `/diff`'s green/red on Edit, input line count on Write) and expand on click or Ctrl+O.
+ * Click any row to expand or collapse it; resize the pane and the rails stay together at
+ * every width. The calls and the plan are synthetic: nothing is executed, recorded or
+ * answered, and no model turn starts.
  */
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
@@ -47,9 +47,9 @@ const text = (value: string) => ({ content: [{ type: "text" as const, text: valu
  * colours off them, so a sample without them draws every line as context (grey). */
 const EDIT_DIFF = [
 	" 33 // does.",
-	"-34 // Click a collapsed row to expand it into a framed card.",
-	"+34 // Editing and writing draw open: the diff is the call.",
-	"+35 // Nothing behind a click needs finding.",
+	"-34 // Edit and Write were pinned open with no collapse.",
+	"+34 // Edit and Write collapse to one rail row like every other tool.",
+	"+35 // Click the row or press Ctrl+O to inspect the diff or source.",
 	" 35 const body: string[] = [];",
 ].join("\n");
 const tasks = (op: string, id: string, status: string) => ({ op, id, status });
@@ -99,10 +99,10 @@ async function mount(ctx: ExtensionContext): Promise<void> {
 			isError: true,
 		});
 		add("bash", { command: "cargo fmt" }, createBashToolDefinition(ctx.cwd), text("Formatted 24 files"));
-		// Edit and Write draw open: what they changed is the call, not a detail behind a click.
-		add("edit", { path: `${ctx.cwd}/extensions/pi-egregore/activity-blocks.ts`, edits: [{ oldText: "collapsed", newText: "open" }] },
+		// Edit and Write collapse to the same rail: Edit carries +n −n, Write carries its line count.
+		add("edit", { path: `${ctx.cwd}/extensions/pi-egregore/activity-blocks.ts`, edits: [{ oldText: "open", newText: "collapsed" }] },
 			createEditToolDefinition(ctx.cwd), { ...text("Applied exact edit"), details: { diff: EDIT_DIFF } });
-		add("write", { path: `${ctx.cwd}/notes/example.ts`, content: "export const still = true;\nexport const open = true;\n" },
+		add("write", { path: `${ctx.cwd}/notes/example.ts`, content: "export const still = true;\nexport const collapsed = true;\n" },
 			createWriteToolDefinition(ctx.cwd), text("Wrote 2 lines"));
 		blocks.sync(root);
 		return { invalidate() {}, render(width: number) {
