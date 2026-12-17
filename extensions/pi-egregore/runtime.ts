@@ -89,6 +89,7 @@ export default function egregore(pi: ExtensionAPI) {
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
   let timerDue = Infinity;
+  const ENERGY_FRAME_MS = 66;
   let installed = false;
   let surfaces: SurfaceScope | undefined;
   let previousEditor: EditorFactory;
@@ -226,12 +227,16 @@ export default function egregore(pi: ExtensionAPI) {
     const transition = state.clock.transitionAt > 0 && now - state.clock.transitionAt < 800;
     // Moving frames redraw at one cadence so a reply and Tasks travel equally smoothly.
     const sweeping = taskAnimated || replySweeping(now, state.editorFocused?.() ?? true);
-    const delay = sweeping || animated && transition ? 40 : energized ? 66 : animated || themeLease.awaitingReload ? 100 : 1000;
+    const delay = sweeping || animated && transition ? 40 : energized ? ENERGY_FRAME_MS : animated || themeLease.awaitingReload ? 100 : 1000;
     timerDue = now + delay;
     timer = setTimeout(tick, delay);
     timer.unref();
   };
   const wake = () => { lastMessageScan = 0; stopTimer(); refresh(); if (installed) tick(); };
+  // A keystroke restores the energy's cadence at once after an idle pause.
+  state.onInput = () => {
+    if (installed && composerEnergyMoving(state, Date.now()) && timerDue - Date.now() > ENERGY_FRAME_MS) { stopTimer(); tick(); }
+  };
 
   function restoreTiming(ctx: ExtensionContext) {
     state.taskPanel?.reset();

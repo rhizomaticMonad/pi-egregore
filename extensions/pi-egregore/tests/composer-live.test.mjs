@@ -515,6 +515,24 @@ test("a phone keeps the checklist and yields every row while a question waits", 
   assert.match(resumed[1], /Which boundary\?/, "and still leads with the waiting question");
 });
 
+test("a keystroke wakes the idle energy through both editor paths", () => {
+  let woke = 0, now = 10000;
+  const egregore = state(); egregore.onInput = () => woke++;
+  const tui = { terminal: { rows: 40 }, requestRender() {} };
+  const fullCtx = { ...ctx, cwd: "/tmp", model: { id: "test-model" }, getContextUsage: () => ({ percent: 24, contextWindow: 200000 }) };
+  const native = new ComposerEditor(tui, getEditorTheme(), kb, () => fullCtx, egregore, () => "medium", () => now);
+  const vim = new ModalEditor(tui, getEditorTheme(), kb);
+  const cleanup = dressComposerEditor(vim, () => fullCtx, egregore, () => now, () => 40);
+  try {
+    for (const editor of [native, vim]) {
+      now += 1000; const before = woke;
+      editor.handleInput("a");
+      assert.equal(egregore.lastInputAt, now);
+      assert.equal(woke, before + 1, "an input event tells the live loop at once");
+    }
+  } finally { cleanup(); }
+});
+
 test("a quick double Escape on an empty, idle Composer opens /paths; the first Escape still reaches Pi", () => {
   const egregore = state(); let opened = 0, now = 10000, escapes = 0;
   egregore.openPaths = () => { opened++; };

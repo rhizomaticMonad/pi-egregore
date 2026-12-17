@@ -133,7 +133,7 @@ A test that only exercises the happy path does not satisfy this law.
 - A preview may animate its own disposable demo, but it must not start a model turn or write a real timestamp.
 - No new timer merely because an extension loaded.
 
-The one standing exception is the Composer's shared **energy** (`extensions/pi-egregore/energy.ts`): it turns in Chronomancer's depth palette on the wall clock, honors `motion off`, holds still under a dialog, and leaves words, labels and native input alone. It is recorded in `workbench.json` and must stay within that boundary.
+The one standing exception is the Composer's shared **energy** (`extensions/pi-egregore/energy.ts`): it turns in Chronomancer's depth palette on the wall clock, honors `motion off`, holds still under a dialog, and leaves words, labels and native input alone. It asks for its own redraws only while the session works or the prompt was touched within 30 s (`ENERGY_IDLE_MS`); an untouched idle prompt keeps its wall-clock colour on repaint and the next key wakes the cadence at once. It is recorded in `workbench.json` and must stay within that boundary.
 
 ### 10. The bench record is part of the change
 

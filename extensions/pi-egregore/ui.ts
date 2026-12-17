@@ -61,6 +61,7 @@ export class ComposerEditor extends CustomEditor {
   private lastEscape = 0;
   override handleInput(data: string): void {
     this.homeState.lastInputAt = this.now();
+    this.homeState.onInput?.();
     // A quick second Escape on an empty draft, with nothing running, opens /paths.
     // The first one still reaches Pi, so Escape keeps its meaning everywhere else.
     if (matchesKey(data, Key.escape) && !this.getText().trim() && !this.homeState.clock.active && this.homeState.openPaths) {

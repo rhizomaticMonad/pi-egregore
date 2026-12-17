@@ -87,7 +87,7 @@ export function dressComposerEditor(editor: EditorComponent, ctx: () => Extensio
       }));
   };
   const handleInput = function(data: string) {
-    if (active && !isKeyRelease(data)) egregore.lastInputAt = now();
+    if (active && !isKeyRelease(data)) { egregore.lastInputAt = now(); egregore.onInput?.(); }
     return original.handleInput?.call(editor, data);
   };
   const handleMouse = function(event: TuiMouseEvent) {

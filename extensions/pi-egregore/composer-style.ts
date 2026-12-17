@@ -66,10 +66,17 @@ export function composerMessageRail(theme: Theme, width: number, egregore: Egreg
 export function composerEnergized(egregore: EgregoreState): boolean {
   return egregore.prefs.enabled && !egregore.chronomancerDay && !egregore.footerPickerOpen;
 }
-/** Whether the energy turns: motion on, and the shared lap not still. */
+/** How long after the last key an idle prompt keeps asking for energy redraws; live work is unaffected. */
+export const ENERGY_IDLE_MS = 30_000;
+
+/** Whether the energy asks for its own redraws: motion on, the shared lap not still, no dialog holding,
+ *  and the session either working or touched within ENERGY_IDLE_MS. An untouched idle prompt keeps the
+ *  wall clock's colour when it does repaint (composerFrame) but stops waking the terminal for it. */
 export function composerEnergyMoving(egregore: EgregoreState, now: number): boolean {
   return composerEnergized(egregore) && egregore.prefs.motion !== "off" && egregore.layout?.motion !== "off"
-    && egregore.promptDepth === 0 && sharedGyre().moving(now);
+    && egregore.promptDepth === 0 && sharedGyre().moving(now)
+    && (egregore.clock.active || egregore.compacting
+      || (egregore.lastInputAt > 0 && now - egregore.lastInputAt < ENERGY_IDLE_MS));
 }
 
 /** The frame's rules wear the energy, turning on the wall clock in step with Chronomancer

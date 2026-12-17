@@ -10,7 +10,7 @@ const { visibleWidth } = await jiti.import("@earendil-works/pi-tui");
 const { along, wallTurn, Gyre, SharedGyre, heldPhase, energizeRow, energyPath, readEnergyLap, ENERGY_ANCHORS, GYRE_CELLS } =
   await jiti.import(join(source, "energy.ts"));
 
-const { composerFrame, composerRail, composerSurface, composerEnergyMoving } = await jiti.import(join(source, "composer-style.ts"));
+const { composerFrame, composerRail, composerSurface, composerEnergyMoving, ENERGY_IDLE_MS } = await jiti.import(join(source, "composer-style.ts"));
 const { DEFAULTS, RunClock } = await jiti.import(join(source, "state.ts"));
 const { useSharedGyre } = await jiti.import(join(source, "energy.ts"));
 
@@ -97,10 +97,18 @@ test("the Composer's rules turn in the energy while its words, cursor and size s
       assert.equal(frame[3], rows[3], "rows past the frame are left alone");
       assert.equal(frame.join("").split(CURSOR_MARKER).length - 1, 1);
     }
-    assert.equal(composerEnergyMoving(egregore, Date.now()), true);
+    const now = Date.now();
+    assert.equal(composerEnergyMoving(egregore, now), false, "an untouched idle prompt asks for no redraws");
+    egregore.lastInputAt = now - ENERGY_IDLE_MS;
+    assert.equal(composerEnergyMoving(egregore, now), false, "the energy rests after the idle window");
+    egregore.lastInputAt = now - 1000;
+    assert.equal(composerEnergyMoving(egregore, now), true, "typing turns the energy's own redraws on");
+    egregore.lastInputAt = 0; egregore.clock.begin(1000);
+    assert.equal(composerEnergyMoving(egregore, now), true, "live work keeps the energy redrawing while untouched");
+    egregore.clock.settle(2000, "done");
     egregore.promptDepth = 1;
     assert.deepEqual(at(3000), at(1000), "a dialog holds the energy where it stood");
-    assert.equal(composerEnergyMoving(egregore, Date.now()), false, "and asks for no redraws");
+    assert.equal(composerEnergyMoving(egregore, now), false, "and asks for no redraws");
     egregore.promptDepth = 0; egregore.chronomancerDay = "2026-12-04";
     assert.deepEqual(at(3000), rows, "Chronomancer's red mode keeps its own frame");
     egregore.chronomancerDay = undefined; egregore.prefs.motion = "off";

@@ -512,6 +512,24 @@ test("approved composer has one real working indicator, no context capsule, and 
   } finally { await h.close(); }
 });
 
+test("an idle Composer stops asking for energy redraws and a keystroke restores them at once", async () => {
+  const { useSharedGyre, SharedGyre } = await jiti.import(join(source, "energy.ts"));
+  const dir = mkdtempSync(join(tmpdir(), "energy-live-")), file = join(dir, "energy.json");
+  writeFileSync(file, JSON.stringify({ version: 1, speed: "rush", lap: 0.9 }));
+  useSharedGyre(new SharedGyre(file, 0));
+  const h = await harness();
+  try {
+    await h.emit("session_start");
+    await new Promise(resolve => setTimeout(resolve, 300)); // let the footer's first git poll settle
+    const before = h.renders;
+    await new Promise(resolve => setTimeout(resolve, 250));
+    assert.equal(h.renders, before, "an untouched idle prompt does not repaint for the energy");
+    h.editor.handleInput("a");
+    await new Promise(resolve => setTimeout(resolve, 120));
+    assert.ok(h.renders > before, "a keystroke wakes the energy at once");
+  } finally { await h.close(); useSharedGyre(); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+});
+
 for (const order of ["before", "after"]) test(`composer adopts pi-vim installed ${order} Egregore without replacing its instance or losing animation`, async () => {
   const { ModalEditor } = await jiti.import(join(source, "../../node_modules/pi-vim/index.ts"));
   const h = await harness();

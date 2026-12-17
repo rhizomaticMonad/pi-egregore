@@ -1,5 +1,14 @@
 # Isolated workspace acceptance (Pi 1.0.0)
 
+## Composer energy rests while idle (2026-12-15)
+
+Changed in this checkout, uncommitted at the time of writing. No appearance, Composer or Tasks preference was written, no session record was edited, and nothing was deployed. No model turn was started.
+
+- **What changed:** the Composer energy's 66 ms redraw timer had no inactivity gate, so every open Pi session repainted ~15 times a second forever (~20% CPU on each of ten idle processes on this Mac). `composerEnergyMoving` now asks for redraws only while the session works or the prompt was touched within `ENERGY_IDLE_MS` (30 s); the frame still draws the wall clock's current colour when anything repaints it, and both editor paths call `state.onInput` so the next key restores the 66 ms cadence immediately instead of waiting for the 1 s idle tick.
+- **Automated:** `test:egregore` 379/379, including a moving-energy runtime loop that requests no renders while untouched, wakes on one keystroke, both editor input paths invoking the hook, and the existing composer frame/energy checks; `test:workbench` 6/6; `npm run typecheck` exits 0 for the root and `pi-ask`.
+- **Hands-on (working checkout in Rex tab "Composer energy: rests when idle"):** idle preview process read `0:00.97 → 0:01.04` CPU over 6 s (~1.2%, against 12–24% per process in the ten deployed-release sessions on the same Mac); one Escape key (empty draft, no effect) read `0:01.23 → 0:01.92` over 5 s (~14%, showing the cadence woke); after the 30 s idle window it read `0:05.38 → 0:05.42` over 5 s (~0.8%, back at rest).
+- **Not measured:** long-idle behaviour over hours, and how the 15 fps → rest transition looks in other terminals; the behaviour is pinned by the tests above.
+
 ## Startup listing: one rail, one column, one line per section (2026-12-08)
 
 Changed in this checkout, uncommitted at the time of writing. No appearance, task, question or Composer preference was written, no session record was edited, and nothing was deployed. No model turn was started.

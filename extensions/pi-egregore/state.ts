@@ -164,6 +164,8 @@ export interface EgregoreState {
   promptBlocksWork?: (kind: string) => boolean;
   compacting: boolean;
   lastInputAt: number;
+  /** Tells the live loop the Composer was touched, so an idle energy frame resumes at once. */
+  onInput?: () => void;
   /** Coalesced real tool-start feedback; ephemeral and never persisted. */
   activityEventAt?: number;
 }
