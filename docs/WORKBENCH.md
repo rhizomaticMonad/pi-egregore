@@ -57,6 +57,7 @@ Beside the suite, the `personal` package loads portable extensions. They use the
 - **Pi Diff** (`/diff`): the repository workbench (Changes, Branches, Commits, Stash), the review stream, the activity ledger and this session's edit/write baselines.
 - **Plan Ledger** (`/plan`): planning state and its own transcript surfaces; approval hands live status to Tasks.
 - **Portal** (`/portal`): a Rex roster; it publishes attention and keeps its visit book, but Egregore owns the Composer presentation.
+- **Rex orchestration** (`rex`, `irc`, `/rex`): spawning named subagents in Rex tabs under `pi-rex.json` v1's host/root/depth/model rules, plus the same-machine agent mailbox; Portal stays the read-only roster and attention owner.
 - **Recall**: returns an interrupted prompt to the Composer through a one-row, non-capturing ghost band.
 - **Text Me** (`/textme`, `text_me`): per-session iMessage attention; no visual surface.
 - **At-path navigation** and **Session ID**: completion and `/sid`; no visual surface.

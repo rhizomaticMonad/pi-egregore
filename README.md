@@ -63,6 +63,7 @@ Beside the core suite, the checkout includes a second package under `personal/pa
 | **Diff** | `/diff` | Framed Git diff viewer with hunk staging, commits, branches, and inline review notes | `personal/pi-diff/README.md` |
 | **Context** | `/context` | Animated token-usage and compaction meter across session sources | `personal/context/README.md` |
 | **Portal** | `/portal` | Multi-agent switcher for Rex sessions and spawned thought terminals, waiting agents first | `personal/portal/README.md` |
+| **Rex orchestration** | `rex`, `irc`, `/rex` | Named subagents in Rex tabs with per-host rules and model roles, plus a same-machine agent mailbox | `personal/rex/README.md` |
 | **Recall** | `Shift+Escape`, `/recall` | Rewinds the branch and restores the interrupted prompt above your draft | `personal/recall/README.md` |
 | **@ Path Nav** | `@` in editor | Scoped directory-by-directory path completion (`@@` for recursive search) | `personal/at-path-navigation/README.md` |
 | **Text Me** | `/textme`, `text_me` | Optional remote message bridge for waiting questions and check-ins | `personal/text-me/README.md` |

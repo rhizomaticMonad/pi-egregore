@@ -20,12 +20,13 @@
       "./pi-diff/index.ts",
       "./plan-ledger/index.ts",
       "./portal/index.ts",
+      "./rex/index.ts",
       "./recall/index.ts",
       "./at-path-navigation/index.ts",
       "./text-me/index.ts"
     ]
   },
   "egregoreSync": {
-    "requiredCommands": ["sid", "context", "diff", "plan", "portal", "recall", "textme"]
+    "requiredCommands": ["sid", "context", "diff", "plan", "portal", "rex", "recall", "textme"]
   }
 }

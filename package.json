@@ -90,7 +90,7 @@
     "typescript": "7.0.2"
   },
   "scripts": {
-    "test": "npm run typecheck && npm run test:frame && npm run test:contracts && npm run test:workbench && npm run test:text-me && npm run test:ask && npm run test:egregore && npm run test:tasks && npm run test:examples && npm run test:shapes && npm run test:harness && npm run test:suite && npm run test:ledger && npm run test:recall && npm run test:portal && npm run test:dev && npm run test:personal",
+    "test": "npm run typecheck && npm run test:frame && npm run test:contracts && npm run test:workbench && npm run test:text-me && npm run test:ask && npm run test:egregore && npm run test:tasks && npm run test:examples && npm run test:shapes && npm run test:harness && npm run test:suite && npm run test:ledger && npm run test:recall && npm run test:portal && npm run test:rex && npm run test:dev && npm run test:personal",
     "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspace=pi-ask",
     "dev": "bash ops/dev/pi",
     "test:frame": "node --test packages/pi-frame/test/*.test.mjs",
@@ -110,6 +110,7 @@
     "eval:harness": "node eval/harness/cli.mjs",
     "pack:check": "npm pack --dry-run --workspace=pi-embeddable-frame && npm pack --dry-run --workspace=pi-ask && npm pack --dry-run",
     "test:portal": "node personal/portal/test/run.mjs",
+    "test:rex": "node personal/rex/test/run.mjs",
     "test:dev": "node --test tests/dev-launcher.test.mjs"
   }
 }

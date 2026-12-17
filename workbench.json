@@ -25,11 +25,12 @@
         "personal/pi-diff/index.ts",
         "personal/plan-ledger/index.ts",
         "personal/portal/index.ts",
+        "personal/rex/index.ts",
         "personal/recall/index.ts",
         "personal/at-path-navigation/index.ts",
         "personal/text-me/index.ts"
       ],
-      "requiredCommands": ["sid", "context", "diff", "plan", "portal", "recall", "textme"]
+      "requiredCommands": ["sid", "context", "diff", "plan", "portal", "rex", "recall", "textme"]
     }
   ],
   "owners": [
@@ -42,6 +43,7 @@
     { "id": "context", "path": "personal/context", "owns": "The /context overlay and its local context attribution." },
     { "id": "pi-diff", "path": "personal/pi-diff", "owns": "The /diff repo workbench (Changes, Branches, Commits, Stash), its read model, review stream and marks, the activity ledger, the daily git operations and this session's edit/write baselines." },
     { "id": "portal", "path": "personal/portal", "owns": "The /portal Rex roster, visit book and the published attention snapshot." },
+    { "id": "rex", "path": "personal/rex", "owns": "Rex orchestration: the rex spawn/wait/capture/close tool, the irc same-machine agent mailbox tool, /rex, and the single pi-rex.json v1 rules/model-role/agent-preset authority." },
     { "id": "recall", "path": "personal/recall", "owns": "Taking back your last message — Shift+Escape recalls an interrupted run, or the branch's last sent message when nothing runs — through the non-capturing ghost band." },
     { "id": "at-path-navigation", "path": "personal/at-path-navigation", "owns": "Scoped @ path completion. No visual surface." },
     { "id": "text-me", "path": "personal/text-me", "owns": "Per-session iMessage attention, the /textme command and the text_me tool." },
@@ -88,7 +90,9 @@
     { "name": "plan_append", "owner": "plan-ledger", "registrar": "personal/plan-ledger/tools.ts", "renderer": "personal/plan-ledger/render.ts", "shell": "self", "fallback": "native" },
     { "name": "plan_step", "owner": "plan-ledger", "registrar": "personal/plan-ledger/tools.ts", "renderer": "personal/plan-ledger/render.ts", "shell": "self", "fallback": "native" },
     { "name": "plan_propose", "owner": "plan-ledger", "registrar": "personal/plan-ledger/tools.ts", "renderer": "personal/plan-ledger/render.ts", "shell": "self", "fallback": "native" },
-    { "name": "text_me", "owner": "text-me", "registrar": "personal/text-me/index.ts", "renderer": "native", "shell": "native", "fallback": "native", "reason": "Sending is operational; the default Pi tool card carries the arguments and result without a competing visual grammar." }
+    { "name": "text_me", "owner": "text-me", "registrar": "personal/text-me/index.ts", "renderer": "native", "shell": "native", "fallback": "native", "reason": "Sending is operational; the default Pi tool card carries the arguments and result without a competing visual grammar." },
+    { "name": "rex", "owner": "rex", "registrar": "personal/rex/index.ts", "renderer": "native", "shell": "native", "fallback": "native", "reason": "Spawn/wait/capture/close are operational calls; the default Pi tool card carries the arguments and ids without a competing visual grammar." },
+    { "name": "irc", "owner": "rex", "registrar": "personal/rex/index.ts", "renderer": "native", "shell": "native", "fallback": "native", "reason": "Agent-to-agent messaging is operational prose; the default Pi tool card carries the message and receipts without a competing visual grammar." }
   ],
   "decoratedTools": [
     "read", "edit", "write", "bash", "powershell", "grep", "find", "ls", "codemode",
@@ -108,6 +112,7 @@
     { "name": "diff", "owner": "pi-diff", "registrar": "personal/pi-diff/index.ts" },
     { "name": "plan", "owner": "plan-ledger", "registrar": "personal/plan-ledger/index.ts" },
     { "name": "portal", "owner": "portal", "registrar": "personal/portal/index.ts" },
+    { "name": "rex", "owner": "rex", "registrar": "personal/rex/index.ts" },
     { "name": "recall", "owner": "recall", "registrar": "personal/recall/index.ts" },
     { "name": "textme", "owner": "text-me", "registrar": "personal/text-me/index.ts" }
   ],
@@ -115,6 +120,7 @@
     { "file": "pi-egregore.json", "owner": "egregore", "version": 1, "scope": "appearance", "save": "transactional /egregore Save" },
     { "file": "pi-composer.json", "owner": "egregore", "version": null, "scope": "Composer operation", "save": "immediate /composer control" },
     { "file": "pi-tasks.json", "owner": "tasks", "version": null, "scope": "Tasks enablement and fallback", "save": "immediate /tasks control" },
+    { "file": "pi-rex.json", "owner": "rex", "version": 1, "scope": "Rex orchestration rules, model roles, agent presets and per-host roots", "save": "operator-managed" },
     { "file": "pi-recaps.json", "owner": "egregore", "version": null, "scope": "optional recap inference", "save": "immediate /recaps control" },
     { "file": "client.json", "owner": "text-me", "version": null, "scope": "private gateway endpoint and token", "save": "operator-managed", "readOnly": true },
     { "file": "energy.json", "owner": "external", "version": null, "scope": "shared Chronomancer energy clock", "save": "Chronomancer", "readOnly": true },

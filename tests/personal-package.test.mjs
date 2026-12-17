@@ -13,9 +13,9 @@ const loader = join(hostModules, "@earendil-works/pi-coding-agent/dist/core/exte
 test("personal package cold-loads every declared entry and command", { timeout: 60_000 }, async () => {
   const manifest = JSON.parse(readFileSync(join(checkout, "personal/package.json"), "utf8"));
   assert.deepEqual(manifest.pi.extensions, [
-    "./session-id.ts", "./context/index.ts", "./pi-diff/index.ts", "./plan-ledger/index.ts", "./portal/index.ts", "./recall/index.ts", "./at-path-navigation/index.ts", "./text-me/index.ts",
+    "./session-id.ts", "./context/index.ts", "./pi-diff/index.ts", "./plan-ledger/index.ts", "./portal/index.ts", "./rex/index.ts", "./recall/index.ts", "./at-path-navigation/index.ts", "./text-me/index.ts",
   ]);
-  assert.deepEqual(manifest.egregoreSync.requiredCommands, ["sid", "context", "diff", "plan", "portal", "recall", "textme"]);
+  assert.deepEqual(manifest.egregoreSync.requiredCommands, ["sid", "context", "diff", "plan", "portal", "rex", "recall", "textme"]);
 
   const agent = mkdtempSync(join(tmpdir(), "pi-personal-agent-"));
   const project = mkdtempSync(join(tmpdir(), "pi-personal-project-"));
@@ -26,9 +26,9 @@ test("personal package cold-loads every declared entry and command", { timeout: 
     const entries = manifest.pi.extensions.map(path => join(checkout, "personal", path));
     const result = await loadExtensions(entries, project);
     assert.deepEqual(result.errors, []);
-    assert.equal(result.extensions.length, 8);
+    assert.equal(result.extensions.length, 9);
     const commands = result.extensions.flatMap(extension => [...extension.commands.keys()]);
-    for (const name of ["sid", "context", "diff", "plan", "portal", "recall", "textme"]) assert.ok(commands.includes(name), name);
+    for (const name of ["sid", "context", "diff", "plan", "portal", "rex", "recall", "textme"]) assert.ok(commands.includes(name), name);
   } finally {
     if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previous;
