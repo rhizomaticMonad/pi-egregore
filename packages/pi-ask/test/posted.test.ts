@@ -566,3 +566,19 @@ test('the automatic offer starts on the summary in the composer place and collap
   assert.equal(h.messages.length, 0);
   });
 });
+
+test('a posted question wraps in the transcript on a phone and keeps its urgency detail', async () => {
+  const h = harness(); await h.emit('session_start');
+  const question = 'Which release boundary keeps the handoff local, or sends it to the studio today?';
+  const result = await h.call({ op: 'post', question: { ...input, question } });
+  const colors = Object.fromEntries(['accent', 'muted', 'warning', 'error', 'success'].map(k => [k, parseColor(k === 'accent' ? '#bbadff' : '#a2a9b5')]));
+  const theme: any = { ...plainTheme, colors, style: (t: string) => t };
+  for (const width of [32, 40, 48]) {
+    const rows = h.tools.get('question_queue').renderResult(result, {}, theme).render(width);
+    for (const row of rows) assert.ok(visibleWidth(row) <= width, `width ${width}`);
+    const view = sanitizeDisplayText(rows.join(' ').replace(/┃/g, ' ')).replace(/\s+/g, ' ');
+    assert.ok(view.includes(question), `width ${width}: the whole question is present`);
+    assert.match(view, /waiting on you/, `width ${width}: urgency stays visible`);
+    assert.doesNotMatch(sanitizeDisplayText(rows.join('\n')), /…/, `width ${width}: the question is wrapped, not cut`);
+  }
+});

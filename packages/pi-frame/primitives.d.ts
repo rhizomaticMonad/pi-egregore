@@ -64,6 +64,8 @@ export interface ToolRowOptions {
   notes?: string[];
   indent?: number;
   bold?: boolean;
+  /** Treat target as prose that wraps over the lines it needs instead of a one-row label. */
+  wrapTarget?: boolean;
   surface?: (text: string, width: number) => string;
 }
 /** One collapsed tool call as a rail row plus optional indented note rows. */

@@ -468,6 +468,20 @@ test("the collapsed summary wins the row over optional hints", () => {
 	assert.doesNotMatch(text, /PgUp\/PgDn scroll/, "scrolling yields before the question is cut");
 });
 
+test("a phone-width collapsed summary gives the question its row before any hint", () => {
+	const tui: any = { terminal: { rows: 40 }, requestRender() {}, scrollBy() {} };
+	const summary = "Which release boundary keeps the handoff local, or sends it to the studio today?";
+	const rail = { focused: false, invalidate() {}, render: () => [], handleInput() {},
+		getHeaderLabel: () => "Blocks stated boundary · 1 of 2", getCollapsedSummary: () => summary };
+	const shell = frameQuestion(rail, plainTheme, tui, { startCollapsed: true, onExpand() {}, onDismiss() {} });
+	const rows = shell.render(40).map((row: string) => stripVTControlCharacters(row));
+	assert.equal(rows.length, 3);
+	assert.ok(rows.every((row: string) => visibleWidth(row) === 40));
+	const text = sanitizeDisplayText(rows.join("\n"));
+	assert.match(text, /Which release boundary keeps the/, "the summary uses the row, not a hint reserve");
+	assert.doesNotMatch(text, /Esc dismiss|F2 More/, "optional hints yield whole before the question loses room");
+});
+
 test("a host that owns the summary closes the panel through onCollapse", () => {
 	const tui: any = { terminal: { rows: 40 }, requestRender() {} };
 	let collapses = 0;

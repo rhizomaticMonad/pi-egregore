@@ -272,8 +272,7 @@ export function frameQuestion(component: any, theme: any, tui: any, options: Que
     const title = ` ${appearance.title} `, expand = " Expand ";
     const inner = width - 4;
     // The question is the summary; hints take what is left after it, not the other way round.
-    const reserve = summary ? Math.min(visibleWidth(summary), Math.floor(inner * 0.55)) : 0;
-    const packed = packHints(hints, Math.max(0, inner - reserve - (summary ? 2 : 0)));
+    const packed = packHints(hints, Math.max(0, inner - (summary ? Math.min(visibleWidth(summary), inner) + 2 : 0)));
     const hintText = packed.text;
     const progressColor = appearance.labels === "matched" ? accent
       : theme.colors?.muted ? mixColors(accent, theme.colors.muted, .55) : accent;

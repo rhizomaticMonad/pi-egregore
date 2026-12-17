@@ -24,7 +24,7 @@ const WIDGET = "pi-ask:ask-history-preview";
 /** Three answer shapes: a picked option with a note, a written answer, and a skip. */
 const questions = [
 	{ question: "Should a fold you make stick?", mode: "single-select" },
-	{ question: "Which cut-off is actually biting, and roughly how bad?", mode: "text" },
+	{ question: "Which cut-off is actually biting, and roughly how bad does the layout get when a long question meets a phone-width pane?", mode: "text" },
 	{ question: "How much freedom should the layout give?", mode: "single-select" },
 ];
 const details = {

@@ -112,3 +112,15 @@ test('a short dock keeps the question and the active task; headers yield first',
  const egregore=taskPanelRows(theme,80,{version:1,sessionId:'s',id:'pi-tasks',title:'Photos',rows,more},taskPanelDefaults(),{state:'working',active:false,progress:0,phase:0},5).map(plain).join('\n');
  assert.match(egregore,/◉ Shortlist photos/,'the Egregore dock keeps the active task at its default height');
 });
+
+test('a long posted question wraps whole in the dock instead of being pre-cut', () => {
+ const long = { ...q, question: 'Which release boundary keeps the handoff local, or sends it to the studio today and who owns the final check?' };
+ let p = plan(['Review sources']); p = update(p, 't1', { status: 'active' });
+ const { rows } = attentionDockRows(p, true, [long], 'p1');
+ assert.equal(rows[0].text, `? ${long.question}`, 'the dock publishes the whole question for the shared wrap rule');
+ const dock = { version: 1, sessionId: 's', id: 'pi-tasks', title: 'Plan', summary: '0 of 1 done', rows, more: 0, hint: 'Alt+A answer' };
+ const phone = taskPanelRows(theme, 40, dock, taskPanelDefaults(), { state: 'working', active: false, progress: 0, phase: 0 }, 7).map(plain).join(' ').replace(/[┃┏┓┗┛━]/g, ' ').replace(/\s+/g, ' ');
+ assert.match(phone, /Which release boundary keeps the handoff/);
+ assert.match(phone, /local, or sends it to the studio today/);
+ assert.match(phone, /who owns the final check\?/, 'the question end survives on a phone');
+});

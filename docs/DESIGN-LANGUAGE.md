@@ -119,7 +119,7 @@ The fallback is part of the contract, not an afterthought. At minimum, test the 
 - **No Ask:** Tasks still works and shows questions as unavailable.
 - **No Tasks:** Ask and Egregore still work; no task state is invented.
 - **Non-TUI:** domain tools still work; visual surfaces close or notify instead of opening.
-- **Narrow width:** labels truncate, optional hints yield, the frame may unframe, and the content stays usable.
+- **Narrow width:** labels may truncate, optional hints yield, the frame may unframe, and the content stays usable. Content wraps rather than disappearing: a tool row's prose target wraps (`toolRows({ wrapTarget: true })`), notes wrap, and only a label is shortened with `…`.
 - **Unsupported host shape:** native Pi rendering replaces the adapter.
 - **Motion off:** the surface is static; no timer keeps running.
 - **Failure:** a read or save error preserves the prior state and says what happened.

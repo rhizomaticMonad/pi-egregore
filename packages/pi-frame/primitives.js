@@ -1,4 +1,4 @@
-import { foregroundAnsi, mixColors, parseColor, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { foregroundAnsi, mixColors, parseColor, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
 const toColor = value => typeof value === "string" && value.startsWith("#") ? parseColor(value) : value;
 const SGR = /\x1b\[[0-9;:]*m/g;
@@ -236,8 +236,14 @@ export function paintFramePerimeter(rows, { theme, width, bottom = rows.length -
 /** One collapsed tool call: rail, status marker, name, target and a quiet detail
  * at the right edge, plus optional indented note rows (an error, a child call).
  * Labels may carry ANSI styling; the caller owns colors and state. Consecutive
- * rows share the rail, so a turn's calls read as one block without boxes. */
-export function toolRows({ theme, width, marker = "", markerColor, rail = HEAVY.vertical, railColor, name = "", nameWidth = 8, target = "", detail = "", notes = [], indent = 0, bold = true, surface }) {
+ * rows share the rail, so a turn's calls read as one block without boxes.
+ *
+ * `target` is a label by default, shortened to fit one row. A caller whose target
+ * is prose the person must read sets `wrapTarget`: the target then takes the lines
+ * its own words need, aligned under the target column, and the detail keeps its
+ * right edge or follows right-aligned instead of disappearing. Notes always wrap
+ * inside the note column, so an error or an answer is never cut mid-sentence. */
+export function toolRows({ theme, width, marker = "", markerColor, rail = HEAVY.vertical, railColor, name = "", nameWidth = 8, target = "", detail = "", notes = [], indent = 0, bold = true, wrapTarget = false, surface }) {
   width = Math.max(0, Math.floor(width));
   const railW = visibleWidth(rail);
   const lead = ink(theme, rail, railColor) + " " + " ".repeat(Math.max(0, indent));
@@ -249,14 +255,30 @@ export function toolRows({ theme, width, marker = "", markerColor, rail = HEAVY.
   const headWidth = visibleWidth(head);
   const pad = Math.max(1, markerW + nameWidth - headWidth + 1);
   const room = width - leadWidth - headWidth - pad;
-  detail = visibleWidth(detail) > Math.floor(room / 2) ? "" : detail;
-  const targetRoom = Math.max(0, room - (detail ? visibleWidth(detail) + 2 : 0));
-  const shown = fit(target, targetRoom);
-  const gap = Math.max(detail ? 2 : 0, room - visibleWidth(shown) - visibleWidth(detail));
-  const rows = [cover(fit(lead + head + " ".repeat(pad) + shown + (detail ? " ".repeat(gap) + detail : ""), width), width, surface)];
+  const detailW = visibleWidth(detail);
+  const rows = [];
+  if (wrapTarget && room > 0) {
+    const lines = wrapTextWithAnsi(String(target ?? ""), room);
+    if (detail) {
+      const last = lines.length - 1, lastW = visibleWidth(lines[last]);
+      if (lastW + 2 + detailW <= room) lines[last] += " ".repeat(room - lastW - detailW) + detail;
+      else for (const line of wrapTextWithAnsi(detail, room)) lines.push(" ".repeat(Math.max(0, room - visibleWidth(line))) + line);
+    }
+    const tail = lead + " ".repeat(headWidth + pad), start = lead + head + " ".repeat(pad);
+    lines.forEach((line, index) => rows.push(cover((index ? tail : start) + line, width, surface)));
+  } else {
+    detail = detailW > Math.floor(room / 2) ? "" : detail;
+    const targetRoom = Math.max(0, room - (detail ? detailW + 2 : 0));
+    const shown = fit(target, targetRoom);
+    const gap = Math.max(detail ? 2 : 0, room - visibleWidth(shown) - visibleWidth(detail));
+    rows.push(cover(fit(lead + head + " ".repeat(pad) + shown + (detail ? " ".repeat(gap) + detail : ""), width), width, surface));
+  }
   const noteLead = lead + " ".repeat(markerW);
   const noteRoom = Math.max(0, width - leadWidth - markerW);
-  for (const note of notes) rows.push(cover(noteLead + fit(note, noteRoom), width, surface));
+  for (const note of notes) {
+    if (noteRoom <= 0) { rows.push(cover(noteLead, width, surface)); continue; }
+    for (const line of wrapTextWithAnsi(String(note ?? ""), noteRoom)) rows.push(cover(noteLead + line, width, surface));
+  }
   return rows;
 }
 

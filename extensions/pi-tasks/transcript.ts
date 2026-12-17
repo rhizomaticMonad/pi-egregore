@@ -134,7 +134,7 @@ export function taskResultRows(details: TaskCardDetails, args: Args & { title?: 
   const p = details.plan, rail = taskFrameColor(theme);
   const row = (glyph: string, tone: Tone, name: string, target: string, detail = progress(p), notes: string[] = []) => toolRows({
     theme, width, marker: glyph, markerColor: theme.colors[tone], railColor: rail,
-    name: theme.fg("text", name), target, detail: theme.fg("dim", detail), notes,
+    name: theme.fg("text", name), target, detail: theme.fg("dim", detail), notes, wrapTarget: true,
   });
   const title = (t: Task) => cleanText(t.title);
   if (details.plans) return row("·", "muted", "Plans", theme.fg("muted", `${details.plans.length} saved`), "");

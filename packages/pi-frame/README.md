@@ -72,7 +72,7 @@ await ctx.ui.custom((tui, theme, _kb, done) => ({
 }), placement.custom);
 ```
 
-Every frame is drawn with the heavy rule, `┏━┓┃`, whatever its weight: a drawn line rather than a hairline, the same weight the rest of the terminal's borders use. Rounded corners exist only in the thin weight, so a rounded frame made heavy edges meet thin corners; one weight all the way round keeps the perimeter honest. `weight: "heavy"` still marks what wants attention now (an input, a question, live work); show that with color and bold labels. For one collapsed tool call or action, use `toolRows` so it joins the shared rail in the transcript.
+Every frame is drawn with the heavy rule, `┏━┓┃`, whatever its weight: a drawn line rather than a hairline, the same weight the rest of the terminal's borders use. Rounded corners exist only in the thin weight, so a rounded frame made heavy edges meet thin corners; one weight all the way round keeps the perimeter honest. `weight: "heavy"` still marks what wants attention now (an input, a question, live work); show that with color and bold labels. For one collapsed tool call or action, use `toolRows` so it joins the shared rail in the transcript. A `target` is a one-row label by default; a surface whose target is prose sets `wrapTarget` so it wraps under the target column instead of ending in an ellipsis, and its `detail` stays on the last line or its own right-aligned row. Note rows always wrap inside the note column so an error or answer is never cut mid-sentence.
 
 Frame describes placement. Your extension still owns mounting, focus, input, state and redraws.
 

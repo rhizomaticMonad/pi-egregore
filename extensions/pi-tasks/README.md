@@ -19,7 +19,7 @@ A visible checklist for substantial work. The agent keeps named plans of tasks i
 - **Glyphs:** `✓` done, `◉` in progress (with `· paused` when the agent isn't running), `!` blocked with its reason, `○` not started (with `· after …` when it waits on another task), `–` dropped.
 - **Phases:** when a plan defines more than one phase, each phase with open work keeps a header in plan order. A phase with more than one task shows its progress (`Research · 2/3`); a one-task phase needs only its name. A finished phase leaves the dock with its tasks: the summary counts it and `/tasks` still browses it.
 - **Session name:** creating, switching, or renaming a plan sets the session name to that plan's title. There is no naming prompt at startup. `/name` still sets a name by hand, and a hand-set name is never overwritten.
-- **Questions** the agent posted for you lead the dock as `?` rows. Click one, or press `Alt+A`, to answer every waiting question in one sheet; `/questions` and the `/tasks` panel open it too. Once you answer, the row goes away.
+- **Questions** the agent posted for you lead the dock as `?` rows. Click one, or press `Alt+A`, to answer every waiting question in one sheet; `/questions` and the `/tasks` panel open it too. A long question publishes its whole text so the shared wrap rule can break it across rows (only a question taller than the whole dock is marked as cut), never a silent 120-character slice. Once you answer, the row goes away.
 - **When every task is done or dropped,** the dock shows `✓ Plan finished` for about four seconds and then gets out of the way. The plan stays in `/tasks history`.
 - Use `/tasks hide` to hide it while keeping the plan.
 
@@ -35,7 +35,7 @@ Each Tasks call is one row on the shared tool rail. The verb is the change, and 
 ┃   waiting for the shop to reopen
 ```
 
-Click a row, or press Pi's expand key, to see the full checklist with notes and evidence. A refused call reads `× Tasks … failed` with its reason beneath; expanding it shows the whole report — what was wrong, and the arguments Pi or the tool actually received.
+A long plan or task title wraps under its target column on a narrow terminal instead of ending in an ellipsis, and a blocked reason wraps beneath it. Click a row, or press Pi's expand key, to see the full checklist with notes and evidence. A refused call reads `× Tasks … failed` with its reason beneath; expanding it shows the whole report — what was wrong, and the arguments Pi or the tool actually received.
 
 ## Commands
 

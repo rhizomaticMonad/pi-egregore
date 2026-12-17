@@ -416,7 +416,7 @@ export function registerPostedQuestions(pi: ExtensionAPI, lock: <T>(fn: () => Pr
 function postedRows(result: any, theme: any, width: number): string[] {
   const accent = questionAccent(theme), d = result.details, q: PostedQuestion | undefined = d?.question;
   const row = (marker: string, color: any, name: string, target: string, detail = '', notes: string[] = []) =>
-    toolRows({ theme, width, marker, markerColor: color, railColor: accent, name: theme.fg('text', name), target, detail, notes });
+    toolRows({ theme, width, marker, markerColor: color, railColor: accent, name: theme.fg('text', name), target, detail, notes, wrapTarget: true });
   if (!d) return row('×', theme.colors?.error, 'Question', '', theme.fg('error', 'failed'), [theme.fg('error', sanitizeDisplayText(result.content?.map((c: any) => c.text ?? '').join(' ') ?? ''))]);
   if (!q) {
     const waiting = (d.questions ?? []).filter((x: PostedQuestion) => unresolved(projectQuestion(x))).length;

@@ -126,6 +126,20 @@ test("a free-form answer keeps its own line breaks", () => {
   assert.match(view, /second line/);
 });
 
+test("a long question wraps on a phone instead of ending in an ellipsis", () => {
+  const question = "Which release boundary keeps the handoff local, or sends it to the studio today?";
+  const batch = { details: { status: "answered", questions: [{ question, mode: "single-select" }], answers: [{ questionIndex: 0, answer: { type: "option", label: "Keep it local" }, note: "The boundary belongs to this machine." }] } };
+  for (const width of [32, 40, 48]) {
+    const rows = questionResult(batch, {}, styledTheme, {}).render(width);
+    const view = plain(questionResult(batch, {}, styledTheme, {}), width);
+    assert.ok(rows.every((line: string) => visibleWidth(line) <= width), `width ${width}`);
+    assert.doesNotMatch(view, /…/, `width ${width}: the question is wrapped, not cut`);
+    const flat = view.replace(/┃/g, " ").replace(/\s+/g, " ");
+    assert.ok(flat.includes(question), `width ${width}: the whole question is present`);
+    assert.match(view, /✓ Keep it local/);
+  }
+});
+
 test("only a picked option carries the check; a written answer carries no choice marker", () => {
   // The collapsed row and the expanded card agree: ✓ means "I chose this option".
   const choice = { details: { questions: [{ question: "Fold how?", mode: "single-select" }], answers: [{ questionIndex: 0, answer: { type: "option", label: "Snap at half the floor" } }] } };

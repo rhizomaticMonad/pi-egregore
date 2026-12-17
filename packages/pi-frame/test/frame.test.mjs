@@ -254,6 +254,23 @@ test("toolRows lays out marker, name, target and right-aligned detail at every w
   assert.match(child, /^┃ {3}× Read +file5 +failed$/);
 });
 
+test("toolRows wraps a prose target and its notes on a phone instead of ending them in ellipses", () => {
+  const target = "Which release boundary keeps the handoff local, or sends it to the studio today?";
+  const note = "A long answer note that must stay whole when the pane is narrow and the text needs several rows.";
+  for (const width of [32, 40, 48]) {
+    const rows = toolRows({ theme, width, marker: "?", markerColor: "accent", railColor: "accent", name: "Asked",
+      target, detail: "waiting on you", notes: [note], wrapTarget: true });
+    for (const row of rows) assert.ok(visibleWidth(row) <= width, `width ${width}`);
+    const flat = plain(rows.map(row => row.replace(/┃/g, " ")).join(" ")).replace(/\s+/g, " ");
+    assert.ok(flat.includes(target), `width ${width}: the full question survives`);
+    assert.ok(flat.includes(note), `width ${width}: the full note survives`);
+    assert.ok(flat.includes("waiting on you"), `width ${width}: the detail is kept on a wrapped row`);
+    assert.doesNotMatch(plain(rows.join("\n")), /…/, `width ${width}: no ellipsis cuts the prose`);
+  }
+  const [wide] = toolRows({ theme, width: 120, marker: "?", name: "Asked", target, detail: "waiting on you", wrapTarget: true });
+  assert.match(plain(wide), /^┃ \? Asked +Which release boundary.*waiting on you$/);
+});
+
 test("placements give each kind of surface one weight, one mounting style and a bounded height", async () => {
   const { framePlacement, FRAME_PLACEMENTS } = await jiti.import(fileURLToPath(new URL("../index.js", import.meta.url)));
   assert.deepEqual(Object.keys(FRAME_PLACEMENTS), ["input", "panel", "dock", "transcript"]);

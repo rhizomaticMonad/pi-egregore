@@ -1485,3 +1485,29 @@ test("a first implicit plan takes the task's name", async () => {
     assert.equal((await h.call({ op: "plans" })).details.plans[0].title, "Fix the sink");
   } finally { await h.close(); }
 });
+
+test('a collapsed task transcript row wraps a long title instead of ending in an ellipsis', async () => {
+  const h = await harness();
+  try {
+    await h.emit("session_start");
+    const title = "Review Unicode 界面 and all the long implementation details through the final acceptance checkpoint";
+    const initial = JSON.parse((await h.call({ op: "list" })).content[0].text);
+    const planTitle = "Plan title that also runs long enough to need more than one row on a phone";
+    const created = await h.call({ op: "create", revision: initial.revision, title: planTitle, items: [{ title }] });
+    const args = { op: "create", revision: initial.revision, title: planTitle, items: [{ title }] };
+    const tool = h.tools.get("tasks");
+    const createdRows = tool.renderResult(created, { expanded: false }, theme, { args }).render(32).map(plain).join(" ").replace(/┃/g, " ").replace(/\s+/g, " ");
+    assert.match(createdRows, /Plan title that also runs/, "the created plan title wraps on a phone");
+    const revision = JSON.parse(created.content[0].text).revision;
+    const updateArgs = { op: "update", revision, id: "t1", changes: { status: "active" } };
+    const updated = await h.call(updateArgs);
+    for (const width of [32, 40, 48]) {
+      const component = tool.renderResult(updated, { expanded: false }, theme, { args: updateArgs });
+      const rows = component.render(width);
+      for (const row of rows) assert.ok(visibleWidth(row) <= width, `width ${width}`);
+      const view = rows.map(plain).join("").replace(/┃/g, " ").replace(/\s+/g, "");
+      assert.ok(view.includes(title.replace(/\s+/g, "")), `width ${width}: the whole task title wraps`);
+      assert.doesNotMatch(view, /…/, `width ${width}: no truncated title`);
+    }
+  } finally { await h.close(); }
+});

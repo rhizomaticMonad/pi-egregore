@@ -649,11 +649,7 @@ export class WrappedChoiceList {
 			// The inline editor replaces the generic description line beneath this row.
 			if (customActive || detail === "label") return lines;
 			const descriptionPrefix = " ".repeat(Math.min(visibleWidth(prefix), Math.max(0, width - 4)));
-			const descriptionWidth = Math.max(0, width - visibleWidth(descriptionPrefix));
-			lines.push(truncateToWidth(
-				`${descriptionPrefix}${truncateToWidth(this.theme.fg("muted", item.description ?? ""), descriptionWidth)}`,
-				width,
-			));
+			addWrappedWithPrefix(lines, descriptionPrefix, this.theme.fg("muted", item.description ?? ""), width);
 			return lines;
 		}
 
