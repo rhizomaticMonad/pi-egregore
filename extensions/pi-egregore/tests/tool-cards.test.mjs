@@ -57,7 +57,7 @@ test('Read compact is a line count; expansion retains syntax/content and cleanup
   } finally { f.blocks.dispose(); }
 });
 
-test('Edit collapses to one counted row with coloured counts; expansion reveals the diff and folds on heading click', () => {
+test('Edit collapses to one counted row with coloured counts; expansion reveals the diff and folds on body or heading click', () => {
   const diff = Array.from({ length: 18 }, (_, n) => `${n % 2 ? '+' : '-'}${n + 1} change${n}`).join('\n');
   const f = fixture('edit', { path: '/tmp/example.ts', edits: [{ oldText: 'old\ntext', newText: 'new\ntext' }] }, textResult('Applied exact edit', { diff }));
   try {
@@ -82,8 +82,11 @@ test('Edit collapses to one counted row with coloured counts; expansion reveals 
     assert.ok(raw.includes(fgOf(theme.colors.toolDiffRemoved) + "-1 "), "a removed line is red");
     fits(f.node);
     const heading = rows.findIndex(line => plain(line).includes("┏"));
-    assert.equal(click(f.node, heading + 1), undefined, "expanded body stays selectable");
-    assert.equal(click(f.node, heading)?.handled, true, "heading click collapses the card");
+    assert.equal(click(f.node, heading + 1)?.handled, true, "expanded body click collapses the card");
+    assert.equal(f.node.render(90).length, 3);
+    assert.equal(click(f.node, 1)?.handled, true);
+    const reopened = f.node.render(90), reopenedHeading = reopened.findIndex(line => plain(line).includes("┏"));
+    assert.equal(click(f.node, reopenedHeading)?.handled, true, "heading click collapses the card");
     assert.equal(f.node.render(90).length, 3);
     // A side with nothing on it stays quiet rather than wearing the other side's colour.
     f.node.updateResult(textResult('Applied exact edit', { diff: '+1 only\n+1 added' }));
@@ -246,14 +249,17 @@ test('generic JSON, JSONL, duplicate keys and exact numbers are readable; raw ha
   } finally { f.blocks.dispose(); }
 });
 
-test('generic text sanitizes controls and expanded body/modifier clicks remain selectable', () => {
+test('generic text sanitizes controls, collapses on a body click and keeps modified clicks selectable', () => {
   const f = fixture('mcp.demo.lookup', { query: 'item', many: [1,2,3] }, textResult('Hello\x1b]52;c;secret\x07\n' + 'long 界面 line '.repeat(60)));
   try {
     assert.match(output(f.node), /lookup +item +2 lines/); assert.doesNotMatch(f.node.render(90).join(''), /\x1b\]52/); assert.equal(f.node.render(90).length, 3);
     f.node.setExpanded(true); assert.match(output(f.node), /Arguments/); fits(f.node);
-    assert.equal(click(f.node, 2), undefined);
+    assert.equal(click(f.node, 2)?.handled, true, "expanded body click collapses");
+    assert.equal(f.node.render(90).length, 3, "back to the compact rail row");
+    f.node.setExpanded(true);
     const rows = f.node.render(90), y = rows.findIndex(row => plain(row).includes('Raw payload'));
     assert.equal(f.node.handleMouse({ type:'click',button:'left',x:3,y,width:90,height:rows.length,screenX:3,screenY:y,ctrl:true }), undefined);
+    assert.equal(f.node.render(90).length, rows.length, "modified click leaves the card expanded");
     f.node.invalidate(); assert.match(output(f.node), /Hello/); assert.doesNotMatch(output(f.node), /secret/);
   } finally { f.blocks.dispose(); }
 });

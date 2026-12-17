@@ -499,12 +499,14 @@ export class ActivityBlocks {
         raw = !raw; cache = undefined; this.repaint();
         return { handled: true, target: { component: node, originX: event.screenX - event.x, originY: event.screenY - event.y, width: event.width, height: event.height } };
       }
+      const expanded = info(node)?.expanded === true;
+      const paintedRows = cache?.rows.length ?? webRows, cardEnd = paintedRows - (this.runEdges.get(node)?.last ? 1 : 0);
       if (expandable && event.type === "click" && event.button === "left" && !event.shift && !event.alt && !event.ctrl &&
-        event.y >= 0 && event.y < (cache?.rows.length ?? webRows) && (event.y === headerRow || !info(node)?.expanded)) {
-        node.setExpanded(!info(node)?.expanded); cache = undefined; this.repaint();
+        event.y >= 0 && event.y < paintedRows && (!expanded || (event.y >= headerRow && event.y < cardEnd))) {
+        node.setExpanded(!expanded); cache = undefined; this.repaint();
         return { handled: true, target: { component: node, originX: event.screenX - event.x, originY: event.screenY - event.y, width: event.width, height: event.height } };
       }
-      // Expanded text, modified clicks, drags and wheel events stay passive for selection/scrolling.
+      // Modified clicks, drags and wheel events stay passive for selection/scrolling.
       return undefined;
     };
     const invalidate = () => { cache = undefined; original.invalidate.call(node); };

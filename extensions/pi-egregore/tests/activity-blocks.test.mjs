@@ -133,8 +133,11 @@ test("short output needs no expansion hint; full commands and Unicode targets su
     const expandedRows = a.render(90), heading = expandedRows.findIndex(line => plain(line).includes("┏"));
     assert.equal(heading, 1, "a first-in-run expanded card places its heading below the leading spacer");
     assert.equal(click(a, expandedRows, 0), undefined, "leading spacer does not collapse the card");
-    assert.equal(click(a, expandedRows, heading + 1), undefined, "expanded body remains selectable");
-    assert.equal(click(a, expandedRows, heading)?.handled, true, "heading collapses");
+    assert.equal(click(a, expandedRows, heading + 1)?.handled, true, "expanded body click collapses the card");
+    assert.doesNotMatch(text(a.render(90)), /Arguments/);
+    assert.equal(click(a, a.render(90), heading)?.handled, true, "collapsed row expands again");
+    assert.equal(click(a, a.render(90), heading)?.handled, true, "heading collapses");
+    assert.doesNotMatch(text(a.render(90)), /Arguments/);
     a.updateArgs({ path: "/tmp/" + "very-long-界面/".repeat(20) + "end.ts" });
     assert.match(text(a.render(40)), /…/);
     click(a, a.render(40), 0, 2, 40);

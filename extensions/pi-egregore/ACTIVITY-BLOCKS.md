@@ -31,7 +31,7 @@ Success shows only the marker; `failed`, `cancelled` and `running` are written. 
 
 ## Readable expansion
 
-Click a collapsed row to expand it into a framed card. Click the card heading to collapse. Pi's tool-expansion shortcut (normally Ctrl+O) controls native expansion for every tool uniformly, including Edit and Write: collapsed Edit shows `+n −n` in `/diff`'s green/red grammar (and a side with nothing on it dim), collapsed Write shows its input line count, and expanding reveals the full diff (with the same coloured `+n −n` beside the `Diff` heading) or written source, with the raw-payload row still live.
+Click a collapsed row to expand it into a framed card. Click anywhere inside the expanded card to collapse it. Pi's tool-expansion shortcut (normally Ctrl+O) controls native expansion for every tool uniformly, including Edit and Write: collapsed Edit shows `+n −n` in `/diff`'s green/red grammar (and a side with nothing on it dim), collapsed Write shows its input line count, and expanding reveals the full diff (with the same coloured `+n −n` beside the `Diff` heading) or written source, with the raw-payload row still live.
 
 - Scripts, shell commands, and written source render as actual lines, not JSON-escaped strings.
 - Single JSON objects/arrays and complete JSONL records get a readable nested view. Strings are decoded **once**. Literal backslash-n text stays literal; actual newline characters become lines.
@@ -40,7 +40,7 @@ Click a collapsed row to expand it into a framed card. Click the card heading to
 - Codemode shows **Script · submitted** before **Recorded calls** and results. Submitted source is not proof that every line ran. Compact action rows use recorded calls only, prioritizing failed, cancelled and running calls before routine calls; the selected subset keeps execution order. Each action is one terminal row, shortened with `…` when necessary. Expand to inspect full targets and commands. Missing call metadata never causes source parsing or invented actions.
 - Child calls retain their separate state, available error text, duration and reported cost. Successful child text is neutral, with a colored status symbol; entire rows no longer glow green.
 - Other tool inputs follow results. Targets already shown in the header and requested edits already represented by a supplied diff are not duplicated; raw arguments remain available.
-- Expanded body clicks, modified clicks, drags and wheel events remain available for selection and scrolling, except the small explicit raw/readable link.
+- Modified clicks, drags and wheel events remain available for selection and scrolling; the run's blank edge rows stay inert, and the small explicit raw/readable link still toggles the view instead of collapsing the card.
 
 ## Raw access
 

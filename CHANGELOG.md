@@ -4,6 +4,12 @@ This file records source-workspace increments. It is not a published-release ann
 
 ## Unreleased
 
+### Clicking an expanded tool card folds it back
+
+- **What was wrong.** Once a tool card was expanded, only its heading or the keyboard shortcut could fold it; clicking the body was ignored, so the same row that opened it did not close it.
+- **What it is now.** Clicking anywhere inside an expanded card collapses it, matching the collapsed row's click. The raw/readable link still switches views, the run's blank edge rows stay inert, and modified clicks, drags and wheel events remain passive for selection and scrolling.
+- **Why it cannot come back.** `activity-blocks.test` and `tool-cards.test` pin body-click collapse, leading-spacer inertness, raw-link toggling and modified-click passivity.
+
 ### Ask: Review and the ask-back prompt sit under the rail
 
 - **What was wrong.** Two of Ask's screens drew a blank row between the frame's title rail and their own first line. The frame strips the sheet's leading `─` rule and draws the rail itself, so a `blank()` right after it was a gap with nothing above it. `05edc60` established the rule the rest of Ask already follows — content sits directly under the rail, as the consult sheet does — and Review and the ask-back editor were the two screens never converted, so the same heading started a row lower for no reason.
